@@ -1,11 +1,11 @@
 import { breakout } from '../games/breakout/module.ts';
 import type { GameModule, PixelPicture } from '../games/contract.ts';
+import { minesweeper } from '../games/minesweeper/module.ts';
 import { pinball } from '../games/pinball/module.ts';
-import { iconGrid } from '../ui/pixel/arcadeIconData.ts';
 
 /**
  * 옛 게임 목록 — 잠금 조건과 "준비 중" 표시를 가진다 (Task 13에서 없어진다).
- * 옮긴 게임(games/<id>/)의 이름·설명·아이콘·그림·순위표는 그 모듈의 것을 쓰고, 여기에는 잠금 조건만 더한다.
+ * 게임의 이름·설명·아이콘·그림·순위표는 게임 모듈(games/<id>/)의 것을 쓰고, 여기에는 잠금 조건만 더한다.
  * 새 게임은 games/index.ts에 등록한다.
  */
 
@@ -30,8 +30,8 @@ export interface GameDef {
   description: string;
   /** 16×16 칸 지도 */
   icon: readonly string[];
-  /** 메인 화면 오락기 그림 (옮긴 게임만. 나머지는 components/GameArt.tsx가 그린다) */
-  art?: () => PixelPicture;
+  /** 메인 화면 오락기 그림 (66×42) */
+  art: () => PixelPicture;
   /** null이면 처음부터 열려 있다 */
   unlock: UnlockRule | null;
   /** 화면이 아직 없으면 false — 열려도 "준비 중"으로 보인다 */
@@ -56,17 +56,9 @@ export const GAMES: GameDef[] = [
   },
   {
     id: 'minesweeper',
-    name: '지뢰찾기',
-    description: '숫자를 보고 지뢰를 피해 칸을 열어요',
-    icon: iconGrid('bomb').map,
+    ...fromModule(minesweeper),
     unlock: { kind: 'score', gameId: 'pinball', score: 30000 },
     playable: true,
-    boards: [
-      { id: 'minesweeper.easy', label: '지뢰찾기 초급' },
-      { id: 'minesweeper.normal', label: '지뢰찾기 중급' },
-      { id: 'minesweeper.hard', label: '지뢰찾기 고급' },
-    ],
-    scoreNote: '연 칸·맞힌 깃발·클리어·빠른 시간으로 매긴 점수예요',
   },
   {
     id: 'breakout',

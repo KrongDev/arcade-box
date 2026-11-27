@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as breakout from '../src/games/breakout/rules.ts';
 import { CATALOG } from '../src/game/catalog.ts';
 import { GAMES } from '../src/game/registry.ts';
-import { COIN_VALUE, DIFFICULTIES } from '../src/minesweeper/board.ts';
+import { COIN_VALUE, DIFFICULTIES } from '../src/games/minesweeper/board.ts';
 import * as pinball from '../src/games/pinball/engine/index.ts';
 
 /**

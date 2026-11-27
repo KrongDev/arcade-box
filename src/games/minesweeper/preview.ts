@@ -1,36 +1,31 @@
-import { mixHex } from '../ui/color.ts';
-import { CURRENCY } from '../game/currency.ts';
-import type { LegacyItem, MapLook, TileLook } from '../game/catalog.ts';
-import type { PixelPicture } from '../games/contract.ts';
-import { iconGrid } from '../ui/pixel/arcadeIconData.ts';
-import { Raster } from '../ui/pixel/pixelRaster.ts';
+import type { PixelPicture } from '../contract.ts';
+import { mixHex } from '../../ui/color.ts';
+import { paletteColor } from '../../ui/pixel/arcadeIconData.ts';
+import { Raster } from '../../ui/pixel/pixelRaster.ts';
+import { MINESWEEPER_COIN } from './coin.ts';
+import { MINESWEEPER_ICONS } from './icon.ts';
+import type { MapLook, MinesweeperItem, TileLook } from './items.ts';
 
 /**
- * 상점 아이템 미리보기 (아직 옮기지 않은 지뢰찾기) — 실제 게임 색으로 그린 20×25칸 픽셀 그림.
- * 이펙트가 있으면 함께 보여 준다. 게임 화면(지뢰찾기 칸)과 같은 칸 그림체다. 아이템마다 한 번만 계산한다.
- * 옮긴 게임의 미리보기는 그 게임 폴더의 preview.ts에 있다.
+ * 상점 미리보기 — 실제 게임 색으로 그린 20×25칸 픽셀 그림. 이펙트가 있으면 함께 보여 준다.
+ * 게임 화면(지뢰찾기 칸)과 같은 칸 그림체다. 아이템마다 한 번만 계산한다.
  */
 const W = 20;
 const H = 25;
 
 const cache = new Map<string, PixelPicture>();
 
-export function legacyPreview(item: LegacyItem): PixelPicture {
+export function itemPreview(item: MinesweeperItem): PixelPicture {
   let picture = cache.get(item.id);
   if (!picture) {
-    picture = { w: W, h: H, paths: draw(item).paths() };
+    const r =
+      item.slot === 'tile'
+        ? drawTile(item.look, !!item.ability?.shield)
+        : drawMap(item.look, item.ability?.extraCoins?.[0] ?? 0, !!item.effect?.coinGlow);
+    picture = { w: W, h: H, paths: r.paths() };
     cache.set(item.id, picture);
   }
   return picture;
-}
-
-function draw(item: LegacyItem): Raster {
-  switch (item.slot) {
-    case 'tile':
-      return drawTile(item.look, !!item.ability?.shield);
-    case 'map':
-      return drawMap(item.look, item.ability?.extraCoins?.[0] ?? 0, !!item.effect?.coinGlow);
-  }
 }
 
 const DIGIT: Record<'1' | '2', string[]> = {
@@ -111,7 +106,8 @@ function drawMap(l: MapLook, extra: number, glow: boolean): Raster {
   // 그라데이션 바탕을 다섯 칸짜리 띠로 끊어 칠한다
   for (let band = 0; band < 5; band++) r.rect(0, band * 5, W, 5, mixHex(top, bottom, band / 4));
   if (l.motif) {
-    const { map, color } = iconGrid(l.motif);
+    const map = MINESWEEPER_ICONS[l.motif];
+    const color = paletteColor;
     const fade = mixHex(top, bottom, 0.85);
     r.stamp(map, 2, 10, (ch) => {
       const c = color(ch);
@@ -120,7 +116,7 @@ function drawMap(l: MapLook, extra: number, glow: boolean): Raster {
   }
   // 숨은 동전 수: 맵이 좋을수록 많다(기본 1 · 숲 3 · 섬 4 · 신전 6)
   const coins = extra > 0 ? Math.min(6, 2 + extra) : 1;
-  const coin = CURRENCY.minesweeper;
+  const coin = MINESWEEPER_COIN;
   const order = [0, 4, 2, 3, 5, 1];
   for (let i = 0; i < 6; i++) {
     const x = 1 + (i % 3) * 6;

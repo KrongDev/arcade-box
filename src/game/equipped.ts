@@ -1,15 +1,4 @@
-import {
-  defaultItem,
-  getItem,
-  getLegacyItem,
-  slotKey,
-  type Effect,
-  type LegacyItem,
-  type MapLook,
-  type Price,
-  type ShopItem,
-  type TileLook,
-} from './catalog';
+import { defaultItem, getItem, slotKey, type Price, type ShopItem } from './catalog';
 import type { GameId } from './registry';
 import type { SaveData } from './save';
 
@@ -29,43 +18,4 @@ export function equippedItemId(save: SaveData, game: GameId, slot: string): stri
 
 export function isEquipped(save: SaveData, item: ShopItem): boolean {
   return equippedItemId(save, item.game, item.slot) === item.id;
-}
-
-/** 아직 옮기지 않은 게임(지뢰찾기)에 장착한 아이템 (모양 포함) */
-export function equippedItem(save: SaveData, game: 'minesweeper', slot: LegacyItem['slot']): LegacyItem {
-  const item = getLegacyItem(equippedItemId(save, game, slot));
-  if (!item) throw new Error(`no item for ${game}.${slot}`);
-  return item;
-}
-
-export function tileLook(save: SaveData): TileLook {
-  return equippedItem(save, 'minesweeper', 'tile').look as TileLook;
-}
-
-export function mapLook(save: SaveData): MapLook {
-  return equippedItem(save, 'minesweeper', 'map').look as MapLook;
-}
-
-/** 지뢰찾기에 장착한 발판·맵의 능력과 이펙트 */
-export interface MinesweeperGear {
-  tile: LegacyItem;
-  map: LegacyItem;
-  coinValue: number;
-  shield: number;
-  /** 초급·중급·고급에 더해지는 숨은 동전 수 */
-  extraCoins: [number, number, number];
-  effect: Effect;
-}
-
-export function minesweeperGear(save: SaveData): MinesweeperGear {
-  const tile = equippedItem(save, 'minesweeper', 'tile');
-  const map = equippedItem(save, 'minesweeper', 'map');
-  return {
-    tile,
-    map,
-    coinValue: tile.ability?.coinValue ?? 0,
-    shield: tile.ability?.shield ?? 0,
-    extraCoins: map.ability?.extraCoins ?? [0, 0, 0],
-    effect: { ...tile.effect, ...map.effect },
-  };
 }

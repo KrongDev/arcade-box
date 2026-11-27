@@ -11,7 +11,7 @@ function fakeSave(over: Partial<SaveHostApi['save']> = {}) {
   const calls: string[] = [];
   const reports: unknown[] = [];
   const api: SaveHostApi = {
-    save: { best: { pinball: 500 }, bestScore: { 'minesweeper.easy': 300 }, bestTime: { 'minesweeper.easy': 41 }, cleared: ['minesweeper.easy'], ...over },
+    save: { coins: { minesweeper: 42 }, best: { pinball: 500 }, bestScore: { 'minesweeper.easy': 300 }, bestTime: { 'minesweeper.easy': 41 }, cleared: ['minesweeper.easy'], ...over },
     equippedItemId: (slot) => `item.${slot}`,
     addCoins: (game, amount) => void calls.push(`coins ${game} ${amount}`),
     recordScore: (game, score) => {
@@ -34,9 +34,11 @@ function fakeSave(over: Partial<SaveHostApi['save']> = {}) {
   return { api, calls, reports };
 }
 
-test('equipped는 그 게임 자리의 장착 아이템을, record는 그 순위표의 기록을 준다', () => {
+test('coins는 그 게임의 코인을, equipped는 그 게임 자리의 장착 아이템을, record는 그 순위표의 기록을 준다', () => {
   const { api } = fakeSave();
   const host = createSaveHost(() => api, 'minesweeper', () => undefined);
+  assert.equal(host.coins(), 42);
+  assert.equal(createSaveHost(() => api, 'breakout', () => undefined).coins(), 0);
   assert.equal(host.equipped('tile'), 'item.tile');
   assert.deepEqual(host.record('minesweeper.easy'), { best: 300, bestSeconds: 41, cleared: true });
   assert.deepEqual(host.record('minesweeper.hard'), { best: null, bestSeconds: null, cleared: false });

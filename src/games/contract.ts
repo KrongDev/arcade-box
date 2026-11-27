@@ -76,6 +76,8 @@ export interface RunOutcome {
 }
 
 export interface GameHost {
+  /** 지금 가진 코인 (게임 안 코인 표시) */
+  coins(): number;
   /** 그 자리에 장착한 아이템 ID (가진 것이 없으면 기본 아이템) */
   equipped(slot: string): string;
   record(boardId: string): BoardRecord;

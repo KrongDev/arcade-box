@@ -10,6 +10,7 @@ import type { GameHost, RunOutcome } from '../games/contract.ts';
 /** 옛 저장(game/save-context.ts의 SaveApi)에서 쓰는 만큼 */
 export interface SaveHostApi {
   save: {
+    coins: Partial<Record<GameId, number>>;
     best: Partial<Record<GameId, number>>;
     bestScore: Partial<Record<string, number>>;
     bestTime: Partial<Record<string, number>>;
@@ -32,6 +33,8 @@ type SavedRunReport =
 /** getApi는 부를 때마다 지금 저장을 준다 (화면이 다시 그려져도 host는 그대로 쓴다) */
 export function createSaveHost(getApi: () => SaveHostApi, gameId: GameId, onExit: () => void): GameHost {
   return {
+    // 코인은 아직 게임마다 따로다 (표 D1, Task 11에서 하나로)
+    coins: () => getApi().save.coins[gameId] ?? 0,
     equipped: (slot) => getApi().equippedItemId(slot),
     record(boardId) {
       const { save } = getApi();

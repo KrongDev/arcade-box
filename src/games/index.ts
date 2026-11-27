@@ -1,5 +1,6 @@
 import { breakout } from './breakout/module.ts';
 import type { GameModule } from './contract.ts';
+import { minesweeper } from './minesweeper/module.ts';
 import { pinball } from './pinball/module.ts';
 
 /**
@@ -8,6 +9,7 @@ import { pinball } from './pinball/module.ts';
  */
 export const GAME_MODULES: GameModule[] = [
   pinball,
+  minesweeper,
   breakout,
 ];
 

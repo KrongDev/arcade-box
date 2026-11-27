@@ -1,0 +1,6 @@
+/* 지뢰찾기 결과 창 (ResultDialog.tsx) — 예전 pages/Minesweeper.css에서 규칙을 그대로 옮겼다 */
+
+/* 결과 창이 판을 너무 가리지 않게 — 끝난 판을 살짝 비쳐 보이게 */
+.game-overlay.is-soft {
+  background: rgba(25, 31, 40, 0.3);
+}

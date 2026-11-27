@@ -8,21 +8,13 @@ export type ArcadeIconName =
   | 'bag'
   | 'trophy'
   | 'coin'
-  | 'bomb'
-  | 'flag'
-  | 'shield'
-  | 'shovel'
   | 'signal'
   | 'party'
   | 'unlock'
   | 'boom'
-  | 'sparkle'
   | 'medal1'
   | 'medal2'
   | 'medal3'
-  | 'pine'
-  | 'palm'
-  | 'temple'
   | 'cabinet'
   | 'gear';
 
@@ -128,78 +120,6 @@ const MAPS: Record<Exclude<ArcadeIconName, 'medal1' | 'medal2' | 'medal3'>, stri
     '.....AAAAAA.....',
     '................',
   ],
-  bomb: [
-    '...........YO...',
-    '..........Y.....',
-    '.........N......',
-    '........N.......',
-    '......SSS.......',
-    '.....DDDDDD.....',
-    '...DDDDDDDDDD...',
-    '..DDWWDDDDDDDD..',
-    '..DDWDDDDDDDDD..',
-    '.DDDDDDDDDDDDDD.',
-    '.DDDDDDDDDDDDDD.',
-    '.DDDDDDDDDDDDDD.',
-    '..DDDDDDDDDDDD..',
-    '..dDDDDDDDDDDd..',
-    '....dddddddd....',
-    '................',
-  ],
-  flag: [
-    '................',
-    '...sRRR.........',
-    '...sRRRRRR......',
-    '...sRRRRRRRRR...',
-    '...sRRRRRRRRRRR.',
-    '...sRRRRRRRRrr..',
-    '...sRRRRRRrr....',
-    '...sRRRrr.......',
-    '...s............',
-    '...s............',
-    '...s............',
-    '...s............',
-    '..sss...........',
-    '.SSSSS..........',
-    '................',
-    '................',
-  ],
-  shield: [
-    '................',
-    '..BBBBBBBBBBBB..',
-    '..BbbBBBBBBBBB..',
-    '..BbBBBBBBBBWB..',
-    '..BBBBBBBBBWWB..',
-    '..BBBBBBBBWWBB..',
-    '..BBWBBBBWWBBB..',
-    '..BBWWBBWWBBBB..',
-    '...BBWWWWBBBB...',
-    '...BBBWWBBBBB...',
-    '....BBBBBBBC....',
-    '.....BBBBBC.....',
-    '......BBCC......',
-    '.......CC.......',
-    '................',
-    '................',
-  ],
-  shovel: [
-    '................',
-    '...........nnnn.',
-    '...........nNNn.',
-    '...........nNn..',
-    '..........N.n...',
-    '.........N......',
-    '........N.......',
-    '.......N........',
-    '...SS.N.........',
-    '..SSSSs.........',
-    '.SSSSSSs........',
-    '.SWSSSSs........',
-    '.SSSSSs.........',
-    '..SSss..........',
-    '...s............',
-    '................',
-  ],
   signal: [
     '................',
     '.....ssssss.....',
@@ -272,78 +192,6 @@ const MAPS: Record<Exclude<ArcadeIconName, 'medal1' | 'medal2' | 'medal3'>, stri
     '.......O........',
     '................',
   ],
-  sparkle: [
-    '................',
-    '......Y.........',
-    '......Y.........',
-    '.....YYY........',
-    '.....YyY........',
-    '.YYYYyWyYYYY.P..',
-    '.....YyY....PpP.',
-    '.....YYY.....P..',
-    '......Y.........',
-    '......Y.....B...',
-    '...........BbB..',
-    '............B...',
-    '................',
-    '................',
-    '................',
-    '................',
-  ],
-  pine: [
-    '.......G........',
-    '......GGG.......',
-    '.....GGgGG......',
-    '....GGGGGGG.....',
-    '......GGG.......',
-    '....GGGGgGG.....',
-    '...GGGGGGGGG....',
-    '..GGGgGGGGGGG...',
-    '.....GGGGG......',
-    '...GGGGGGgGGG...',
-    '..GGGGGGGGGGGG..',
-    '.GGgGGGGGGGGGGG.',
-    '.......nn.......',
-    '.......nn.......',
-    '......nnnn......',
-    '................',
-  ],
-  palm: [
-    '....GGG...GGG...',
-    '..GGGGGG.GGGGGG.',
-    '.GG...GGGGG...GG',
-    '.G...GGnGGG....G',
-    '....G..n...G....',
-    '.......n........',
-    '.......n........',
-    '......n.........',
-    '......n.........',
-    '......n.........',
-    '.....n..........',
-    '.....n..........',
-    '..TTTTTTTTTTT...',
-    '.TTTTTTTTTTTTTT.',
-    'tttttttttttttttt',
-    '................',
-  ],
-  temple: [
-    '................',
-    '......YYYY......',
-    '......YyyY......',
-    '......AAAA......',
-    '....YYYYYYYY....',
-    '....YyyyyyyY....',
-    '....AAAAAAAA....',
-    '..YYYYYYYYYYYY..',
-    '..YyyyyyyyyyyY..',
-    '..AAAAAAAAAAAA..',
-    'YYYYYYnnnnYYYYYY',
-    'YyyyyynnnnyyyyyY',
-    'YYYYYYnnnnYYYYYY',
-    'AAAAAAnnnnAAAAAA',
-    '................',
-    '................',
-  ],
   cabinet: [
     '................',
     '..PPPPPPPPPPPP..',
@@ -407,9 +255,9 @@ const MEDAL_TINT: Record<1 | 2 | 3, Record<string, string>> = {
   3: { F: '#eda673', e: '#f8cfae', E: '#8a4f22' },
 };
 
-/** 아이콘 칸 지도와 색 — 다른 칸 그림(상점 미리보기)에 아이콘을 찍을 때 쓴다 */
-export function iconGrid(name: Exclude<ArcadeIconName, 'medal1' | 'medal2' | 'medal3'>): { map: string[]; color: (ch: string) => string | undefined } {
-  return { map: MAPS[name], color: (ch) => PAL[ch] };
+/** 칸 지도 글자 하나의 색 — 다른 칸 그림(상점 미리보기)에 아이콘을 찍을 때 쓴다 */
+export function paletteColor(ch: string): string | undefined {
+  return PAL[ch];
 }
 
 /** 같은 색 칸을 path 하나로 묶는다 */

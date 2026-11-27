@@ -41,7 +41,7 @@ export const LAYERS: Record<string, string[]> = {
  * 다만 게임(games/)은 이 폴더들을 가져오지 않는다 (필요한 것은 GameHost로 받는다).
  * 늘 실제로 남은 폴더와 같다: 옮길 때마다 줄이고, Task 13에서 빈 배열이 된다.
  */
-export const LEGACY: string[] = ['game', 'pages', 'components', 'minesweeper'];
+export const LEGACY: string[] = ['game', 'pages'];
 
 /** 600줄을 넘어도 되는 파일 (그림 자료만 있는 파일)과 그 까닭. 경로는 src 기준 */
 export const BIG_DATA_FILES: Record<string, string> = {};

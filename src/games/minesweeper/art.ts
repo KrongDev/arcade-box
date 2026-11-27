@@ -1,21 +1,12 @@
+import type { PixelPicture } from '../contract.ts';
+import { Raster } from '../../ui/pixel/pixelRaster.ts';
+
 /**
- * 홈 오락기 화면에 띄우는 게임 그림 — 픽셀 아이콘과 같은 그림체(칸 하나 = 한 색).
- * 66×42칸을 계산해 같은 색 칸을 path 하나로 묶어 그린다. 처음 한 번만 계산한다.
- * 옮긴 게임은 그 모듈의 art()를 쓰고, 아직 옮기지 않은 게임(지뢰찾기)만 여기서 그린다.
- * 글자 대신 그림이라 aria-hidden이다(게임 이름은 화면 글자로 따로 읽힌다).
+ * 메인 화면 오락기에 띄우는 지뢰찾기 그림 (66×42칸) — 픽셀 아이콘과 같은 그림체(칸 하나 = 한 색).
+ * 닫힌 칸·숫자·깃발·지뢰가 섞인 판과 반짝이는 동전 하나.
  */
-
-import type { PixelPicture as PixelPictureData } from '../games/contract.ts';
-import { getGame, type GameId } from '../game/registry';
-import { PixelPicture } from '../ui/pixel/PixelPicture';
-import { Raster } from '../ui/pixel/pixelRaster';
-
 const W = 66;
 const H = 42;
-
-function raster(bg: string): Raster {
-  return new Raster(W, H, bg);
-}
 
 // 위쪽에 판을 두고 아래는 게임 이름 자리로 비워 둔다(화면 아래에 이름이 겹친다)
 const MS_ROWS = ['cc1oo1ccc', 'c2oooo1cf', 'f1o12occ1', 'c2oob1cc2'];
@@ -23,8 +14,8 @@ const NUM: Record<string, string[]> = {
   '1': ['.X.', 'XX.', '.X.', '.X.', 'XXX'],
   '2': ['XX.', '..X', '.X.', 'X..', 'XXX'],
 };
-function minesweeperPaths() {
-  const r = raster('#0e2730');
+function paint(): PixelPicture {
+  const r = new Raster(W, H, '#0e2730');
   for (let x = 2; x < W; x += 8) for (let y = (x / 8) % 2 ? 3 : 7; y < H; y += 8) r.put(x, y, '#1b4450');
   const size = 5;
   const gap = 1;
@@ -59,18 +50,13 @@ function minesweeperPaths() {
   );
   // 반짝이는 민트 동전 하나
   r.disc(left + 6 * (size + gap) + 2.5, top + 2 * (size + gap) + 2.5, 1.6, '#3ccfa4');
-  return r.paths();
+  return { w: W, h: H, paths: r.paths() };
 }
 
+let cached: PixelPicture | null = null;
 
-const cache: Partial<Record<GameId, PixelPictureData>> = {};
-function pictureOf(id: GameId): PixelPictureData {
-  const art = getGame(id).art;
-  if (art) return art();
-  cache[id] ??= { w: W, h: H, paths: minesweeperPaths() };
-  return cache[id];
-}
-
-export function GameArt({ id }: { id: GameId }) {
-  return <PixelPicture picture={pictureOf(id)} fit="slice" />;
+/** 처음 한 번만 계산한다 */
+export function minesweeperArt(): PixelPicture {
+  cached ??= paint();
+  return cached;
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
-import { GameArt } from '../components/GameArt';
+import { PixelPicture } from '../ui/pixel/PixelPicture';
 import { Coin, Lock } from '../ui/icons/gameIcons';
 import { RewardPopup } from '../ui/RewardPopup';
 import { Check, ChevronLeft, ChevronRight, Close } from '../ui/icons/icons';
@@ -392,7 +392,7 @@ function GameScreen({ game, save }: { game: GameDef; save: SaveData }) {
   if (unlocked) {
     return (
       <>
-        <GameArt id={game.id} />
+        <PixelPicture picture={game.art()} fit="slice" />
         <div className="machine-title">
           <h2 className="machine-name">
             <span className="ab-stripe">{game.name}</span>
@@ -407,7 +407,7 @@ function GameScreen({ game, save }: { game: GameDef; save: SaveData }) {
   return (
     <>
       <span className="machine-art-dim">
-        <GameArt id={game.id} />
+        <PixelPicture picture={game.art()} fit="slice" />
       </span>
       <div className="machine-locked">
         <h2 className="machine-name">

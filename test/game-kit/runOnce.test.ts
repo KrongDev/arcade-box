@@ -7,6 +7,7 @@ function fakeHost() {
   const calls: unknown[] = [];
   const outcome: RunOutcome = { coins: 12, capped: false, isBest: true, best: 900, isBestTime: false, bestSeconds: null, firstClear: false };
   const host: GameHost = {
+    coins: () => 0,
     equipped: () => 'x',
     record: () => ({ best: null, bestSeconds: null, cleared: false }),
     finishRun: (run) => {

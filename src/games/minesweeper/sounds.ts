@@ -1,4 +1,4 @@
-import { noise, soundTable, tone } from '../ui/sound/engine.ts';
+import { noise, soundTable, tone } from '../../ui/sound/engine.ts';
 
 /**
  * 지뢰찾기 소리 표 — 높이·길이·파형은 예전 ui/sound/engine.ts의 값 그대로다.

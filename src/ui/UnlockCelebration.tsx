@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { haptic } from './haptic';
 import { playSfx } from './sound/engine';
-import { unlockHeadline, unlockName, type UnlockNotice } from '../game/unlocks';
 import { GameIcon } from './pixel/ArcadeIcon';
-import { getGame } from '../game/registry';
 import './styles/game-dialog.css';
 import './styles/unlock.css';
 
@@ -105,6 +103,13 @@ function prefersReducedMotion(): boolean {
   }
 }
 
+/** 새로 열린 것 하나 — 그림(16×16 칸 지도), 이름 줄, 머리말 */
+export interface UnlockNotice {
+  icon: readonly string[];
+  name: string;
+  headline: string;
+}
+
 export function UnlockCelebration({ notices, onDone }: { notices: UnlockNotice[]; onDone: () => void }) {
   const [reduced] = useState(prefersReducedMotion);
   const [index, setIndex] = useState(0);
@@ -190,12 +195,12 @@ export function UnlockCelebration({ notices, onDone }: { notices: UnlockNotice[]
             </h2>
             <p className="unlock-name">
               <span className="unlock-icon">
-                <GameIcon icon={getGame(notice.gameId).icon} size={32} />
+                <GameIcon icon={notice.icon} size={32} />
               </span>
-              {unlockName(notice)}
+              {notice.name}
             </p>
             <p id="unlock-desc" className="unlock-desc">
-              {unlockHeadline(notice)}
+              {notice.headline}
             </p>
             <button type="button" className="btn btn-primary unlock-button" onClick={advance} autoFocus>
               {last ? '좋아요' : '다음'}

@@ -1,10 +1,8 @@
 import { useCallback, useState } from 'react';
 import { SaveProvider } from '../game/SaveProvider';
 import type { GameId } from '../game/registry';
-import { findGame } from '../games/index.ts';
 import Home from '../pages/Home';
 import Leaderboard from '../pages/Leaderboard';
-import Minesweeper from '../pages/Minesweeper';
 import Settings from '../pages/Settings';
 import Shop from '../pages/Shop';
 import { GameScreen } from './GameScreen';
@@ -22,8 +20,7 @@ function App() {
 
   return (
     <SaveProvider>
-      {screen.kind === 'game' && (findGame(screen.id) ? <GameScreen id={screen.id} onExit={goHome} /> : null)}
-      {screen.kind === 'game' && screen.id === 'minesweeper' && <Minesweeper onExit={goHome} />}
+      {screen.kind === 'game' && <GameScreen id={screen.id} onExit={goHome} />}
       {screen.kind === 'shop' && <Shop game={game} onGameChange={setGame} onExit={goHome} />}
       {screen.kind === 'settings' && <Settings onExit={goHome} />}
       {screen.kind === 'leaderboard' && <Leaderboard game={game} onExit={goHome} />}

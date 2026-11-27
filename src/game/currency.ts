@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { BREAKOUT_COIN } from '../games/breakout/coin.ts';
+import { MINESWEEPER_COIN } from '../games/minesweeper/coin.ts';
 import { PINBALL_COIN } from '../games/pinball/coin.ts';
 import type { GameId } from './registry.ts';
 
@@ -19,9 +20,9 @@ export interface CurrencyColor {
 }
 
 export const CURRENCY: Record<GameId, CurrencyColor> = {
-  minesweeper: { face: '#3ccfa4', light: '#a8f0dc', side: '#14896a', lcd: '#5fe0bc', ink: '#0b6e50', soft: '#dcf6ec', edge: '#9fe3cc' },
-  // 옮긴 게임은 그 게임 폴더의 코인 색을 쓴다
+  // 게임 폴더의 코인 색
   pinball: PINBALL_COIN,
+  minesweeper: MINESWEEPER_COIN,
   breakout: BREAKOUT_COIN,
 };
 
