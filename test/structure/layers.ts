@@ -10,7 +10,9 @@ const BELOW_DOMAINS = ['sync', 'api', 'ui', 'platform'];
 
 /**
  * 폴더 → 가져와도 되는 다른 폴더들. 자기 폴더 안과 src 바로 아래 파일(main.tsx 등, 맨 위 단)은 따로 본다.
- * games/contract.ts(타입뿐)는 platform·ui·game-kit을 뺀 어느 폴더에서나 `import type`으로 가져와도 된다.
+ * games/contract.ts(타입뿐)는 platform·ui·game-kit을 뺀 어느 폴더에서나 타입으로만 가져온다
+ * (`import type { … }`이나 이름마다 type을 붙인 `import { type A }`).
+ * 도메인·sync·api·platform은 다른 폴더에 그 폴더의 index.ts로만 보인다.
  * games/index.ts(등록 목록)는 app만 가져온다.
  */
 export const LAYERS: Record<string, string[]> = {

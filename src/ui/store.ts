@@ -19,7 +19,8 @@ export function createStore<T>(initial: T): Store<T> {
       const resolved = typeof next === 'function' ? (next as (prev: T) => T)(value) : next;
       if (Object.is(resolved, value)) return;
       value = resolved;
-      for (const listener of [...listeners]) listener();
+      // 알리는 도중에 끊긴 구독자는 건너뛰고, 도중에 더한 구독자는 이번에는 부르지 않는다
+      for (const listener of [...listeners]) if (listeners.has(listener)) listener();
     },
     subscribe(listener) {
       listeners.add(listener);

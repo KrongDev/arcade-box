@@ -105,7 +105,6 @@ export const api = {
   deleteMe: () => authed<{ deleted: boolean }>('DELETE', '/v1/me'),
   importSave: (save: unknown) => authed<ServerSnapshot>('POST', '/v1/me/import', { save }),
   attendance: (gameId: string) => authed<ServerSnapshot>('POST', '/v1/me/attendance', { gameId }),
-  adReward: (gameId: string) => authed<ServerSnapshot>('POST', '/v1/me/ad-reward', { gameId }),
   run: (report: RunReport) => authed<ServerSnapshot>('POST', '/v1/me/runs', report),
   buy: (itemId: string) => authed<ServerSnapshot>('POST', `/v1/me/items/${encodeURIComponent(itemId)}/buy`),
   equip: (itemId: string) => authed<ServerSnapshot>('PUT', '/v1/me/equipped', { itemId }),

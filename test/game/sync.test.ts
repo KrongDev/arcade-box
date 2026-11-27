@@ -13,7 +13,6 @@ const SNAP: ServerSnapshot = {
   equipped: {},
   settings: { sound: true, haptic: true },
   attendanceClaimedToday: false,
-  adRewardsLeft: 3,
   imported: true,
   serverDate: '2026-11-20',
 };
@@ -30,7 +29,6 @@ function fakeServer() {
     me: reply('me'),
     importSave: reply('import'),
     attendance: reply('attendance'),
-    adReward: reply('adReward'),
     buy: reply('buy'),
     equip: reply('equip'),
     settings: reply('settings'),

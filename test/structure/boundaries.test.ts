@@ -92,6 +92,23 @@ test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면
     `import { y } from './../b/y.ts';`,
   ];
   for (const form of forms) assert.deepEqual(check({ 'games/a/x.ts': form }), ['game: games/a/x.ts → games/b/y.ts'], form);
-  // 7. 모르는 폴더 (잡동사니 폴더를 만들지 않는다)
+  // 7. src 바로 아래 파일(main.tsx, App.tsx)은 맨 위 단이라 아래 단이 가져오지 않는다
+  assert.deepEqual(check({ 'ui/z.ts': `import App from '../App';` }), ['direction: ui/z.ts → App']);
+  assert.deepEqual(check({ 'platform/z.ts': `import '../main.tsx';` }), ['direction: platform/z.ts → main.tsx']);
+  assert.deepEqual(check({ 'wallet/z.ts': `export { x } from '../main.tsx';` }), ['direction: wallet/z.ts → main.tsx']);
+  // 8. CSS의 @import url(…) (따옴표가 있든 없든)
+  assert.deepEqual(check({ 'ui/styles/x.css': `@import url('../../game-kit/action-game.css');` }), ['direction: ui/styles/x.css → game-kit/action-game.css']);
+  assert.deepEqual(check({ 'ui/styles/x.css': `@import url(../../game-kit/action-game.css);` }), ['direction: ui/styles/x.css → game-kit/action-game.css']);
+  // 9. 주석 속 따옴표가 import를 가리지 않고, 주석 속 import는 세지 않는다
+  assert.deepEqual(check({ 'games/a/x.ts': `import {\n  y, // don't\n  z,\n} from '../b/y.ts';` }), ['game: games/a/x.ts → games/b/y.ts']);
+  assert.deepEqual(check({ 'games/a/x.ts': `/* it's */ import { y } from '../b/y.ts';` }), ['game: games/a/x.ts → games/b/y.ts']);
+  assert.deepEqual(check({ 'ui/x.ts': `// import { y } from '../game-kit/y.ts';\n/* import '../game-kit/z.ts'; */\nconst url = 'http://example.com';` }), []);
+  // 10. platform은 index로만 (폰 구현을 바로 가져오면 브라우저에서도 폰 구현이 돈다)
+  assert.deepEqual(check({ 'ui/x.ts': `import { createNativePlatform } from '../platform/native/index.ts';` }), ['internal: ui/x.ts → platform/native/index.ts']);
+  assert.deepEqual(check({ 'ui/x.ts': `import type { Insets } from '../platform/types.ts';` }), ['internal: ui/x.ts → platform/types.ts']);
+  // 11. 약속은 타입으로만: 이름마다 type을 붙인 꼴도 타입 import다
+  assert.deepEqual(check({ 'shop/x.ts': `import { type GameModule, type GameHost } from '../games/contract.ts';` }), []);
+  assert.deepEqual(check({ 'shop/x.ts': `import { type GameModule, slotKey } from '../games/contract.ts';` }), ['contract: shop/x.ts → games/contract.ts']);
+  // 12. 모르는 폴더 (잡동사니 폴더를 만들지 않는다)
   assert.deepEqual(check({ 'utils/strings.ts': `export const x = 1;` }), ['unknown: utils/strings.ts → utils']);
 });

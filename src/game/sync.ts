@@ -9,7 +9,6 @@ import type { RunReport, ServerSnapshot } from './server-types.ts';
 
 export type SyncOp =
   | { kind: 'attendance'; gameId: string }
-  | { kind: 'adReward'; gameId: string }
   | { kind: 'run'; report: RunReport }
   | { kind: 'buy'; itemId: string }
   | { kind: 'equip'; itemId: string }
@@ -21,7 +20,6 @@ export interface SyncApi {
   me(): Promise<ServerSnapshot>;
   importSave(save: unknown): Promise<ServerSnapshot>;
   attendance(gameId: string): Promise<ServerSnapshot>;
-  adReward(gameId: string): Promise<ServerSnapshot>;
   run(report: RunReport): Promise<ServerSnapshot>;
   buy(itemId: string): Promise<ServerSnapshot>;
   equip(itemId: string): Promise<ServerSnapshot>;
@@ -199,8 +197,6 @@ export class SyncEngine {
     switch (op.kind) {
       case 'attendance':
         return a.attendance(op.gameId);
-      case 'adReward':
-        return a.adReward(op.gameId);
       case 'run':
         return a.run(op.report);
       case 'buy':

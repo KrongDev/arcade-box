@@ -80,7 +80,6 @@ function SettingsMain({ onExit }: { onExit: () => void }) {
         />
       </section>
 
-
       <section className="settings-group" aria-labelledby="settings-help">
         <h2 id="settings-help" className="settings-group-title">
           도움말

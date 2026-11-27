@@ -54,7 +54,8 @@ export const webPlatform: Platform = {
       if (document.hidden) {
         hiddenAt = Date.now();
       } else if (hiddenAt !== null) {
-        const away = Date.now() - hiddenAt;
+        // 벽시계로 잰다. 뒤에 있는 동안 기기 시간이 뒤로 가면 0으로 본다
+        const away = Math.max(0, Date.now() - hiddenAt);
         hiddenAt = null;
         handler(away);
       }

@@ -30,13 +30,55 @@ export interface ImportRef {
   typeOnly: boolean;
 }
 
-/** 소스에서 import를 뽑는다: import … from, export … from, import '…'(CSS의 @import 포함), import('…') */
-export function importsOf(source: string): ImportRef[] {
+/**
+ * 주석을 지운다 (글자열은 그대로 둔다). 주석 속 따옴표가 import를 가리거나 주석 속 import가 세어지지 않게 한다.
+ * CSS에는 // 주석이 없다 (url(https://…)을 주석으로 보면 안 된다).
+ * 정규식 글자(/['"]/ 같은)는 글자열로 잘못 볼 수 있지만, import는 파일 맨 위에 있어서 영향이 없다.
+ */
+export function stripComments(source: string, css = false): string {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const c = source[i];
+    const next = source[i + 1];
+    if (c === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end === -1 ? source.length : end + 2;
+      out += ' ';
+    } else if (!css && c === '/' && next === '/') {
+      const end = source.indexOf('\n', i);
+      i = end === -1 ? source.length : end;
+    } else if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      while (j < source.length && source[j] !== c) j += source[j] === '\\' ? 2 : 1;
+      out += source.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** `import type { … }`, 또는 이름마다 type을 붙인 `import { type A, type B }` */
+function isTypeOnly(clause: string): boolean {
+  if (/^\s*type\b/.test(clause)) return true;
+  const braces = /^\s*\{([^}]*)\}\s*$/.exec(clause);
+  if (!braces) return false;
+  const names = braces[1].split(',').map((n) => n.trim()).filter(Boolean);
+  return names.length > 0 && names.every((n) => /^type\s/.test(n));
+}
+
+/** 소스에서 import를 뽑는다: import … from, export … from, import '…'(CSS의 @import 포함), import('…'), CSS의 @import url(…) */
+export function importsOf(source: string, css = false): ImportRef[] {
+  const code = stripComments(source, css);
   const found: ImportRef[] = [];
-  for (const m of source.matchAll(/\b(?:import|export)\b([^'"`;]*?)\bfrom\s*['"`]([^'"`]+)['"`]/g))
-    found.push({ spec: m[2], typeOnly: /^\s*type\b/.test(m[1]) });
-  for (const m of source.matchAll(/\bimport\s*['"`]([^'"`]+)['"`]/g)) found.push({ spec: m[1], typeOnly: false });
-  for (const m of source.matchAll(/\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g)) found.push({ spec: m[1], typeOnly: false });
+  for (const m of code.matchAll(/\b(?:import|export)\b([^'"`;]*?)\bfrom\s*['"`]([^'"`]+)['"`]/g))
+    found.push({ spec: m[2], typeOnly: isTypeOnly(m[1]) });
+  for (const m of code.matchAll(/\bimport\s*['"`]([^'"`]+)['"`]/g)) found.push({ spec: m[1], typeOnly: false });
+  for (const m of code.matchAll(/\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g)) found.push({ spec: m[1], typeOnly: false });
+  for (const m of code.matchAll(/@import\s+url\(\s*['"]?([^'")\s]+)['"]?\s*\)/g)) found.push({ spec: m[1], typeOnly: false });
   return found;
 }
 
@@ -56,8 +98,11 @@ export interface Violation {
   to: string;
 }
 
-/** 다른 폴더에 index.ts로만 보이는 폴더: 도메인과 sync, api */
-const INDEX_ONLY = new Set([...DOMAINS, 'sync', 'api']);
+/**
+ * 다른 폴더에 index.ts로만 보이는 폴더: 도메인과 sync, api, platform.
+ * platform은 폰 구현(native/)을 바로 가져오면 브라우저에서도 폰 구현이 돌게 되므로 index로만 쓴다.
+ */
+const INDEX_ONLY = new Set([...DOMAINS, 'sync', 'api', 'platform']);
 /** games/contract.ts를 가져오면 안 되는 아래 단 */
 const BELOW_GAMES = new Set(['platform', 'ui', 'game-kit']);
 
@@ -74,13 +119,18 @@ export function findViolations(sources: Record<string, string>, layers: Record<s
       out.push({ rule: 'unknown', from, to: a });
       continue;
     }
-    for (const { spec, typeOnly } of importsOf(source)) {
+    for (const { spec, typeOnly } of importsOf(source, from.endsWith('.css'))) {
       if (!spec.startsWith('.')) continue; // 패키지
       let to = posix.normalize(posix.join(posix.dirname(from), spec));
       if (to.startsWith('..')) continue; // src 밖
       // 폴더를 가져오면 그 폴더의 index다 ('../platform' → platform/index)
       if (!to.includes('/') && isFolder(to)) to = `${to}/index`;
       const b = areaOf(to);
+      // src 바로 아래 파일(main.tsx 등)은 맨 위 단이라 아래 단이 가져오지 않는다
+      if (b === ROOT) {
+        out.push({ rule: 'direction', from, to });
+        continue;
+      }
       if (legacy.includes(b) || !(b in layers)) continue; // 옮기지 않은 폴더, 모르는 폴더(그 파일에서 잡는다)
       const target = stem(to);
 
@@ -135,7 +185,7 @@ export function nativeImporters(sources: Record<string, string>): string[] {
   const out: string[] = [];
   for (const [path, source] of Object.entries(sources)) {
     if (path.startsWith('platform/native/')) continue;
-    for (const { spec } of importsOf(source)) if (NATIVE_PACKAGE.test(spec)) out.push(`${path} → ${spec}`);
+    for (const { spec } of importsOf(source, path.endsWith('.css'))) if (NATIVE_PACKAGE.test(spec)) out.push(`${path} → ${spec}`);
   }
   return out;
 }

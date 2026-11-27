@@ -3,7 +3,6 @@ import type { GameId } from './registry.ts';
 /**
  * 아이템 카탈로그 — 모든 아이템은 고유 ID를 가진다. v1은 앱 번들에 들어 있고,
  * v2에서는 같은 형식을 서버에서 읽어 온다.
- * 유료 아이템은 콘솔에 등록하는 인앱결제 상품 ID(iapSku)와 1:1로 연결한다.
  *
  * 등급: 무료는 기본, 코인 아이템은 값에 따라 고급·희귀, 유료는 전설.
  * 능력은 코인 얻는 양에만 영향을 준다(점수·순위에는 영향 없음). 지뢰 보호는 판을 이어 가게 해 주지만
@@ -92,7 +91,7 @@ export interface Effect {
   coinGlow?: boolean;
 }
 
-export type Price = { type: 'free' } | { type: 'coin'; amount: number } | { type: 'paid'; krw: number; iapSku: string | null };
+export type Price = { type: 'free' } | { type: 'coin'; amount: number } | { type: 'paid'; krw: number };
 
 interface ItemBase {
   id: string;
@@ -117,12 +116,8 @@ export const SLOT_NAMES: Record<Slot, string> = { table: '판', ball: '공', til
 
 const FREE: Price = { type: 'free' };
 const coin = (amount: number): Price => ({ type: 'coin', amount });
-/**
- * krw는 사용자가 내는 판매가(부가세 포함)다. 콘솔에는 공급가(= 판매가 ÷ 1.1)를 넣고, 판매가는 콘솔이 계산한다.
- * 화면은 콘솔에서 불러온 표시 가격을 먼저 쓰고, 못 불러오면 이 값을 보여 준다(docs/iap-products.md).
- * iapSku는 콘솔에 인앱결제 상품을 등록한 뒤 받은 상품 코드로 채운다.
- */
-const paid = (krw: number): Price => ({ type: 'paid', krw, iapSku: null });
+/** krw는 사용자가 내는 판매가(부가세 포함)다. 유료 아이템은 아직 팔지 않는다 (결제는 3번 작업) */
+const paid = (krw: number): Price => ({ type: 'paid', krw });
 
 export const CATALOG: ShopItem[] = [
   // ── 핀볼 — 판: 판 위 동전이 더 자주 나와요 ──

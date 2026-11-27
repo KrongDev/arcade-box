@@ -14,8 +14,6 @@ export type ArcadeIconName =
   | 'flag'
   | 'shield'
   | 'shovel'
-  | 'tv'
-  | 'receipt'
   | 'signal'
   | 'party'
   | 'unlock'
@@ -238,42 +236,6 @@ const MAPS: Record<Exclude<ArcadeIconName, 'medal1' | 'medal2' | 'medal3'>, stri
     '.SSSSSs.........',
     '..SSss..........',
     '...s............',
-    '................',
-  ],
-  tv: [
-    '................',
-    '....d......d....',
-    '.....d....d.....',
-    '......d..d......',
-    '.BBBBBBBBBBBBBB.',
-    '.BWWWWWWWWWWWBB.',
-    '.BWWWRWWWWWWWBB.',
-    '.BWWWRRWWWWWWBB.',
-    '.BWWWRRRWWWWWBB.',
-    '.BWWWRRWWWWWWBB.',
-    '.BWWWRWWWWWWWBB.',
-    '.BWWWWWWWWWWWBB.',
-    '.BBBBBBBBBBBBBB.',
-    '.CCCCCCCCCCCCCC.',
-    '...CC......CC...',
-    '................',
-  ],
-  receipt: [
-    '................',
-    '...SSSSSSSSSS...',
-    '...SWWWWWWWWS...',
-    '...SWssssssWS...',
-    '...SWWWWWWWWS...',
-    '...SWssssWWWS...',
-    '...SWWWWWWWWS...',
-    '...SWsssWWWWS...',
-    '...SWWWWWWWWS...',
-    '...SWWWWWYYWS...',
-    '...SWWWWYYYYS...',
-    '...SWWWWWYYWS...',
-    '...SWWWWWWWWS...',
-    '...SWSWWSWWSS...',
-    '...S.S..S..S....',
     '................',
   ],
   signal: [

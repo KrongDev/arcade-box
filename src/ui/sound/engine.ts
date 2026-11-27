@@ -40,7 +40,6 @@ export type Sfx =
   | 'bonus';
 
 let enabled = true;
-let suspended = false;
 
 /** iOS는 오디오 장치를 못 잡으면 resume()을 InvalidStateError로 거절한다. 효과음 하나 못 내는 일이라 조용히 넘긴다 */
 function quiet(p: Promise<void> | undefined): void {
@@ -48,13 +47,6 @@ function quiet(p: Promise<void> | undefined): void {
 }
 let ctx: AudioContext | null = null;
 
-/** 광고·결제처럼 다른 화면이 소리를 내는 동안 효과음을 멈춘다 */
-export function setSfxSuspended(on: boolean): void {
-  suspended = on;
-  if (!ctx) return;
-  if (on) quiet(ctx.suspend());
-  else if (enabled && !document.hidden) quiet(ctx.resume());
-}
 const lastPlayed = new Map<Sfx, number>();
 
 export function setSoundEnabled(on: boolean): void {
@@ -77,7 +69,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
     if (document.hidden) quiet(ctx.suspend());
-    else if (enabled && !suspended) quiet(ctx.resume());
+    else if (enabled) quiet(ctx.resume());
   });
 }
 
@@ -114,7 +106,7 @@ function noise(ac: AudioContext, at: number, dur: number, gain: number) {
 const MIN_GAP: Partial<Record<Sfx, number>> = { blast: 90, bumper: 45, open: 40, flip: 30, sling: 40, target: 30, rollover: 40, paddle: 40, brick: 35, brickTough: 35, spinner: 45 };
 
 export function playSfx(name: Sfx): void {
-  if (!enabled || suspended || (typeof document !== 'undefined' && document.hidden)) return;
+  if (!enabled || (typeof document !== 'undefined' && document.hidden)) return;
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? 0) < (MIN_GAP[name] ?? 0)) return;
   lastPlayed.set(name, now);

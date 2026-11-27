@@ -67,101 +67,6 @@
   color: var(--color-text-subtle);
 }
 
-/* 광고 보상 — 검은 화면 판 */
-.shop-ad {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-  padding: var(--space-4);
-  border-radius: 18px;
-  background: var(--bezel);
-  box-shadow: 0 5px 0 #b9bcc5;
-  color: var(--color-text-inverse);
-}
-
-.shop-ad-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: #2a2c38;
-}
-
-.shop-ad-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.shop-ad-title {
-  margin: 0;
-  font-size: var(--font-size-body);
-  font-weight: 700;
-}
-
-.shop-ad-desc {
-  margin: var(--space-1) 0 0;
-  font-size: var(--font-size-caption);
-  line-height: 1.45;
-  color: #c9cbe0;
-}
-
-.shop-ad-button {
-  min-width: 96px;
-  background: var(--cur-face);
-  box-shadow: 0 4px 0 var(--cur-side);
-  color: var(--color-text-strong);
-}
-
-.shop-ad-button:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--cur-side);
-}
-
-/* 코인·유료 탭 — 둘로 나뉜 스위치, 고른 쪽에 하늘색 불 */
-.shop-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-radius: 18px;
-  background: var(--color-bg-canvas);
-  box-shadow: inset 0 2px 0 var(--line-strong);
-}
-
-.shop-tab {
-  min-height: 44px;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  color: var(--color-text-subtle);
-  font: inherit;
-  font-family: var(--font-pixel);
-  font-size: var(--font-size-body-small);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.shop-tab.is-active {
-  background: var(--brand-primary);
-  box-shadow:
-    0 3px 0 var(--brand-primary-dark),
-    0 0 14px 3px var(--led-glow);
-  color: var(--color-text-strong);
-}
-
-.shop-notice {
-  margin: var(--space-3) 0 0;
-  padding: var(--space-3);
-  border-radius: 14px;
-  background: var(--brand-primary-soft);
-  font-size: var(--font-size-caption);
-  line-height: 1.5;
-  color: var(--color-text-subtle);
-}
-
 .shop-section {
   margin-top: var(--space-5);
 }
@@ -207,13 +112,6 @@
   box-shadow: 0 4px 0 var(--line-strong);
 }
 
-.shop-item.is-paid {
-  box-shadow:
-    inset 0 0 0 2px var(--brand-primary),
-    0 4px 0 var(--line-strong),
-    0 0 16px 3px var(--led-glow);
-}
-
 .shop-item-frame {
   display: block;
   overflow: hidden;
@@ -254,21 +152,11 @@
   background: #b35400;
 }
 
-.shop-item-tier.tier-legend {
-  background: var(--brand-pink);
-}
-
 .shop-item-name {
   margin: var(--space-1) 0 0;
   font-size: var(--font-size-body-small);
   font-weight: 700;
   color: var(--color-text-strong);
-}
-
-.shop-item-price {
-  margin: 0;
-  font-size: var(--font-size-caption);
-  color: var(--color-text-subtle);
 }
 
 /* 가격 버튼 — 입체 */
@@ -291,14 +179,7 @@
   cursor: pointer;
 }
 
-.shop-item.is-paid .shop-item-button {
-  background: var(--brand-primary);
-  box-shadow: 0 4px 0 var(--brand-primary-dark);
-  color: var(--color-text-strong);
-}
-
-.shop-item-button.is-secondary,
-.shop-item.is-paid .shop-item-button.is-secondary {
+.shop-item-button.is-secondary {
   background: var(--color-bg);
   box-shadow:
     0 0 0 2px var(--line) inset,
@@ -311,12 +192,7 @@
   box-shadow: 0 1px 0 var(--cur-side);
 }
 
-.shop-item.is-paid .shop-item-button:active:not(:disabled) {
-  box-shadow: 0 1px 0 var(--brand-primary-dark);
-}
-
-.shop-item-button:disabled,
-.shop-item.is-paid .shop-item-button:disabled {
+.shop-item-button:disabled {
   background: var(--color-bg-canvas);
   box-shadow: 0 4px 0 var(--line-strong);
   color: var(--color-text-hint);

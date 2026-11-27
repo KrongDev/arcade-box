@@ -14,7 +14,6 @@ export interface ServerSnapshot {
   equipped: Record<string, string>;
   settings: { sound: boolean; haptic: boolean };
   attendanceClaimedToday: boolean;
-  adRewardsLeft: number;
   imported: boolean;
   serverDate: string;
 }
