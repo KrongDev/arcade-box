@@ -19,7 +19,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
       - run: npm ci
+      # 앱 테스트의 왕복 테스트(test/integration)와 목록 테스트가 서버를 이 프로세스 안에서 띄운다 (PGlite, DB 서비스 없음)
+      - run: npm ci
+        working-directory: server
       - run: npm run lint
       - run: npm test
       # 폰 앱과 브라우저가 같은 웹 빌드(dist/)를 쓴다 (Gradle 빌드는 docs/android.md대로 로컬에서)

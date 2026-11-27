@@ -1,0 +1,394 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ApiError } from '../../src/api/index.ts';
+import { isTooFast, keepForRetry, readQueue, RETRY_DELAYS, SyncQueue, TOO_FAST_DELAY_MS, type QueueOp, type QueueState } from '../../src/sync/index.ts';
+
+const run = (key: string, coins = 10, day: string | null = '2026-11-27'): QueueOp => ({
+  kind: 'run',
+  key,
+  report: { boardId: 'pinball', coins, score: 1000 + coins },
+  expected: coins,
+  day,
+  gameVersion: null,
+});
+
+const offline = () => new ApiError(0, 'network', '연결 없음');
+const rejected = (status: number, code: string) => new ApiError(status, code, '거절');
+
+/**
+ * 가짜 서버와 저장소를 붙인 대기열. send는 기본으로 통과하고, 테스트가 `answers`에 실패를 넣어 둘 수 있다.
+ * 예약한 다시 보내기는 `timers`에 쌓이고 테스트가 직접 부른다 (가짜 시계).
+ */
+function setup(opts: { stored?: unknown; send?: (op: QueueOp) => Promise<unknown> } = {}) {
+  const sent: QueueOp[] = [];
+  const failures: unknown[] = [];
+  const timers: Array<{ fn: () => void; ms: number }> = [];
+  const dropped: Array<{ op: QueueOp; error: unknown }> = [];
+  const answered: QueueOp[] = [];
+  const states: QueueState[] = [];
+  let saved: unknown = opts.stored ?? null;
+  const queue = new SyncQueue({
+    send:
+      opts.send ??
+      (async (op) => {
+        const fail = failures.shift();
+        if (fail) throw fail;
+        sent.push(op);
+        return { ok: true };
+      }),
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => saved,
+    save: async (ops) => {
+      saved = JSON.stringify(ops);
+    },
+    schedule: (fn, ms) => timers.push({ fn, ms }),
+    onSent: (op) => answered.push(op),
+    onDropped: (op, error) => dropped.push({ op, error }),
+    onChange: (s) => states.push(s),
+  });
+  return { queue, sent, failures, timers, dropped, answered, states, saved: () => readQueue(saved) };
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test('enqueue한 것을 차례로 보내고, 보낸 것은 저장된 대기열에서 빠진다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.queue.enqueue(run('key-aaaa1'));
+  t.queue.enqueue(run('key-aaaa2'));
+  assert.equal(await t.queue.flush(), true);
+  assert.deepEqual(
+    t.sent.map((op) => (op.kind === 'run' ? op.key : op.kind)),
+    ['key-aaaa1', 'key-aaaa2'],
+  );
+  assert.deepEqual(t.answered.length, 2);
+  assert.deepEqual(t.saved(), []);
+  assert.deepEqual(t.queue.state(), { size: 0, pendingCoins: 0, sending: false, waiting: false });
+});
+
+test('연결 실패면 남겨 두고 3초, 10초, 30초, 60초, 300초 간격으로 다시 보낸다', async () => {
+  assert.deepEqual(RETRY_DELAYS, [3000, 10000, 30000, 60000, 300000]);
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(offline(), offline(), offline());
+  t.queue.enqueue(run('key-bbbb1'));
+  assert.equal(await t.queue.flush(), false, '보내는 중인 것을 함께 기다리고, 연결 문제로 멈췄으면 false');
+  assert.equal(t.queue.state().waiting, true);
+  assert.equal(t.saved().length, 1, '저장된 대기열에 남는다');
+  assert.equal(t.timers.length, 1, '예약은 한 번에 하나다');
+  const delays: number[] = [];
+  while (t.timers.length > 0) {
+    const timer = t.timers.shift()!;
+    delays.push(timer.ms);
+    timer.fn();
+    await settle();
+    await settle();
+  }
+  assert.deepEqual(delays, [3000, 10000, 30000]);
+  assert.equal(t.sent.length, 1);
+  assert.equal(t.queue.state().waiting, false);
+  assert.equal(t.queue.state().size, 0);
+});
+
+test('다시 보내는 간격은 실패할 때마다 늘고 성공하면 처음으로 돌아간다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(offline(), offline(), offline(), offline(), offline(), offline());
+  t.queue.enqueue(run('key-cccc1'));
+  await settle();
+  const delays: number[] = [];
+  while (t.timers.length > 0) {
+    const timer = t.timers.shift()!;
+    delays.push(timer.ms);
+    timer.fn();
+    await settle();
+    await settle();
+  }
+  assert.deepEqual(delays, [3000, 10000, 30000, 60000, 300000, 300000]);
+  assert.equal(t.sent.length, 1);
+  // 다시 실패하면 3초부터
+  t.failures.push(offline());
+  t.queue.enqueue(run('key-cccc2'));
+  await settle();
+  assert.equal(t.timers[0]?.ms, 3000);
+});
+
+test('규칙으로 거절된 판(403 game_locked)은 버리고 onDropped를 부른다. 뒤의 것은 계속 보낸다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(rejected(403, 'game_locked'));
+  t.queue.enqueue(run('key-dddd1', 30));
+  t.queue.enqueue(run('key-dddd2', 20));
+  assert.equal(await t.queue.flush(), true);
+  assert.equal(t.dropped.length, 1);
+  assert.equal(t.dropped[0].op.kind === 'run' && t.dropped[0].op.key, 'key-dddd1');
+  assert.equal((t.dropped[0].error as ApiError).code, 'game_locked');
+  assert.deepEqual(
+    t.sent.map((op) => op.kind === 'run' && op.key),
+    ['key-dddd2'],
+  );
+  assert.equal(t.queue.state().pendingCoins, 0);
+});
+
+test('세션 문제(401)는 규칙 거절이 아니다: 버리지 않고 남겼다가 다시 보낸다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(rejected(401, 'unauthorized'));
+  t.queue.enqueue(run('key-eeee1', 65));
+  assert.equal(await t.queue.flush(), false);
+  assert.equal(t.dropped.length, 0);
+  assert.equal(t.queue.state().pendingCoins, 65, '번 코인을 잃지 않는다');
+  assert.equal(t.saved().length, 1);
+  t.timers.shift()!.fn();
+  await settle();
+  await settle();
+  assert.equal(t.sent.length, 1);
+  assert.equal(t.queue.state().size, 0);
+});
+
+test('keepForRetry: 버리는 것은 JSON 오류 답을 준 규칙 거절(400·403·404·409 …)뿐이다', () => {
+  const keep = (e: unknown) => keepForRetry(e);
+  assert.equal(keep(offline()), true);
+  assert.equal(keep(rejected(500, 'internal')), true);
+  assert.equal(keep(rejected(503, 'board_unavailable')), true);
+  assert.equal(keep(rejected(429, 'too_fast')), true);
+  assert.equal(keep(rejected(429, 'rate_limited')), true);
+  assert.equal(keep(rejected(401, 'unauthorized')), true);
+  assert.equal(keep(rejected(408, 'timeout')), true);
+  // 공용 와이파이의 로그인 페이지처럼 JSON이 아닌 200·4xx 답은 서버의 거절이 아니다
+  assert.equal(keep(new ApiError(200, 'bad_response', 'x')), true);
+  assert.equal(keep(new ApiError(403, 'bad_response', 'x')), true);
+  // 서버에 닿기 전의 알 수 없는 실패도 버리지 않는다 (코인을 잃지 않게)
+  assert.equal(keep(new TypeError('x')), true);
+  for (const [status, code] of [
+    [400, 'invalid_coins'],
+    [403, 'game_locked'],
+    [403, 'stage_locked'],
+    [404, 'not_found'],
+    [409, 'idempotency_mismatch'],
+    [413, 'body_too_large'],
+  ] as const)
+    assert.equal(keep(rejected(status, code)), false, code);
+  assert.equal(isTooFast(rejected(429, 'too_fast')), true);
+  assert.equal(isTooFast(rejected(429, 'rate_limited')), false);
+});
+
+test('too_fast면 버리지 않고 간격을 두고 다시 보낸다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(rejected(429, 'too_fast'));
+  t.queue.enqueue(run('key-ffff1'));
+  t.queue.enqueue(run('key-ffff2'));
+  assert.equal(await t.queue.flush(), false);
+  assert.equal(t.dropped.length, 0);
+  assert.equal(t.timers.length, 1);
+  assert.equal(t.timers[0].ms, TOO_FAST_DELAY_MS);
+  assert.ok(TOO_FAST_DELAY_MS > 3000, '서버의 판 사이 3초보다 길게 기다린다');
+  // 연결이 없는 것이 아니다: 보내는 중으로 보인다
+  assert.equal(t.queue.state().waiting, false);
+  t.timers.shift()!.fn();
+  await settle();
+  await settle();
+  await settle();
+  assert.equal(t.sent.length, 2);
+  assert.equal(t.queue.state().size, 0);
+});
+
+test('설정은 마지막 값 하나로 합친다. 장착은 같은 게임·자리의 앞 것을 지운다', async () => {
+  const t = setup();
+  t.failures.push(offline());
+  await t.queue.start();
+  t.queue.enqueue({ kind: 'settings', patch: { sound: false } });
+  await settle();
+  t.queue.enqueue({ kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' });
+  t.queue.enqueue({ kind: 'settings', patch: { haptic: false } });
+  t.queue.enqueue({ kind: 'equip', gameId: 'pinball', slot: 'table', productId: 'pinball.table.sunset' });
+  t.queue.enqueue({ kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.emerald' });
+  t.queue.enqueue({ kind: 'settings', patch: { sound: true } });
+  await settle();
+  assert.deepEqual(t.saved(), [
+    { kind: 'equip', gameId: 'pinball', slot: 'table', productId: 'pinball.table.sunset' },
+    { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.emerald' },
+    { kind: 'settings', patch: { sound: true, haptic: false } },
+  ]);
+});
+
+test('보내는 중인 설정에는 합치지 않는다 (보낸 뒤 지우면 새 값을 잃는다)', async () => {
+  let release: (() => void) | null = null;
+  const sent: QueueOp[] = [];
+  const t = setup({
+    send: async (op) => {
+      sent.push(op);
+      if (sent.length === 1) await new Promise<void>((r) => (release = r));
+      return {};
+    },
+  });
+  await t.queue.start();
+  t.queue.enqueue({ kind: 'settings', patch: { sound: false } });
+  await settle();
+  assert.equal(sent.length, 1);
+  t.queue.enqueue({ kind: 'settings', patch: { haptic: false } });
+  release!();
+  assert.equal(await t.queue.flush(), true);
+  assert.deepEqual(
+    sent.map((op) => op.kind === 'settings' && op.patch),
+    [{ sound: false }, { haptic: false }],
+  );
+});
+
+test('pendingCoins는 남은 판의 expected를 더한 값이다', async () => {
+  const t = setup();
+  t.failures.push(offline());
+  await t.queue.start();
+  t.queue.enqueue(run('key-gggg1', 65));
+  t.queue.enqueue({ kind: 'settings', patch: { sound: false } });
+  t.queue.enqueue({ ...run('key-gggg2', 400), expected: 20 } as QueueOp);
+  await settle();
+  assert.equal(t.queue.state().pendingCoins, 85);
+  assert.equal(t.queue.state().size, 3);
+  assert.equal(t.states.at(-1)?.pendingCoins, 85, 'onChange로 알린다');
+});
+
+test('앱을 껐다 켜도(새 SyncQueue + 같은 저장) 남은 판을 같은 키로 보낸다', async () => {
+  const first = setup();
+  first.failures.push(offline());
+  await first.queue.start();
+  first.queue.enqueue(run('key-hhhh1', 65));
+  await settle();
+  const stored = JSON.stringify(first.saved());
+
+  const second = setup({ stored });
+  await second.queue.start();
+  assert.equal(second.states[0].pendingCoins, 65, '켜자마자 못 보낸 코인이 보인다');
+  assert.equal(await second.queue.flush(), true);
+  assert.equal(second.sent.length, 1);
+  assert.equal(second.sent[0].kind === 'run' && second.sent[0].key, 'key-hhhh1');
+});
+
+test('readQueue: 깨진 JSON, 배열이 아닌 값, 모르는 kind, 키가 없는 판은 버리고 맞는 항목은 남긴다', () => {
+  assert.deepEqual(readQueue(null), []);
+  assert.deepEqual(readQueue('{broken'), []);
+  assert.deepEqual(readQueue('{"kind":"run"}'), []);
+  assert.deepEqual(readQueue(42), []);
+  const good = run('key-iiii1');
+  const items = [
+    good,
+    { kind: 'attendance', gameId: 'pinball' }, // 옛 대기열의 모르는 종류
+    { kind: 'run', report: { board: 'pinball', score: 1, coins: 1 } }, // 옛 모양: 키가 없다
+    { ...good, key: 'bad key!' },
+    { ...good, report: { boardId: 'pinball', coins: -1 } },
+    { ...good, expected: 'ten' },
+    { kind: 'settings', patch: { sound: false, extra: 1 } },
+    { kind: 'settings', patch: { sound: 'no' } },
+    { kind: 'settings', patch: {} },
+    { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' },
+    { kind: 'equip', gameId: 'pinball', slot: 'ball' },
+    null,
+    'text',
+  ];
+  assert.deepEqual(readQueue(JSON.stringify(items)), [good, { kind: 'settings', patch: { sound: false } }, { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' }]);
+  // 이미 풀어낸 배열도 받는다. day와 gameVersion이 없던 판은 null로 읽는다
+  const { day: _day, gameVersion: _v, ...noDay } = good as Extract<QueueOp, { kind: 'run' }>;
+  assert.deepEqual(readQueue([noDay]), [{ ...good, day: null, gameVersion: null }]);
+});
+
+test('깨진 저장값으로 시작해도 죽지 않고 빈 대기열이다', async () => {
+  for (const stored of ['{broken', '"x"', 'null', JSON.stringify({ kind: 'run' }), undefined]) {
+    const t = setup({ stored });
+    await t.queue.start();
+    assert.deepEqual(t.queue.state(), { size: 0, pendingCoins: 0, sending: false, waiting: false });
+  }
+  // 저장소를 읽다가 던져도
+  const broken = new SyncQueue({
+    send: async () => ({}),
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => {
+      throw new Error('읽기 실패');
+    },
+    save: async () => undefined,
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await broken.start();
+  assert.equal(broken.state().size, 0);
+});
+
+test('clear 뒤에는 보낼 것이 없고 저장된 대기열도 비어 있다', async () => {
+  const t = setup();
+  t.failures.push(offline());
+  await t.queue.start();
+  t.queue.enqueue(run('key-jjjj1'));
+  t.queue.enqueue(run('key-jjjj2'));
+  await settle();
+  await t.queue.clear();
+  assert.deepEqual(t.saved(), []);
+  assert.deepEqual(t.queue.state(), { size: 0, pendingCoins: 0, sending: false, waiting: false });
+  // 예약돼 있던 다시 보내기가 돌아도 보낼 것이 없다
+  for (const timer of t.timers.splice(0)) timer.fn();
+  await settle();
+  assert.equal(await t.queue.flush(), true);
+  assert.equal(t.sent.length, 0);
+});
+
+test('clear는 보내는 중인 요청이 끝날 때까지 기다리고, 그 답은 반영하지 않는다 (내 기록 지우기 전)', async () => {
+  let release: (() => void) | null = null;
+  const t = setup({
+    send: () =>
+      new Promise((resolve) => {
+        release = () => resolve({});
+      }),
+  });
+  await t.queue.start();
+  t.queue.enqueue(run('key-kkkk1'));
+  t.queue.enqueue(run('key-kkkk2'));
+  await settle();
+  let cleared = false;
+  const clearing = t.queue.clear().then(() => (cleared = true));
+  await settle();
+  assert.equal(cleared, false, '보내는 중인 판이 끝나기 전에는 끝나지 않는다');
+  release!();
+  await clearing;
+  assert.equal(t.answered.length, 0, '지운 뒤에 온 답은 알리지 않는다');
+  assert.deepEqual(t.saved(), []);
+  assert.equal(t.queue.state().size, 0);
+});
+
+test('sentCount는 서버가 받은 항목 수다 (내 상태를 받는 사이에 보낸 것이 있었는지 알려고)', async () => {
+  const t = setup();
+  await t.queue.start();
+  assert.equal(t.queue.sentCount(), 0);
+  t.queue.enqueue(run('key-llll1'));
+  await t.queue.flush();
+  assert.equal(t.queue.sentCount(), 1);
+  assert.deepEqual(t.queue.ops(), []);
+});
+
+test('연결이 돌아와 보낸 뒤 too_fast면 낡은 긴 예약을 기다리지 않고 3.5초 뒤에 다시 보낸다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(offline());
+  t.queue.enqueue(run('key-mmmm1'));
+  await settle();
+  assert.equal(t.timers.length, 1, '연결 없음: 다시 보내기를 예약했다');
+  t.queue.enqueue(run('key-mmmm2'));
+  // 앱이 앞으로 돌아와 바로 보낸다: 첫 판은 들어가고 둘째 판은 3초 규칙에 걸린다
+  t.failures.push(undefined, rejected(429, 'too_fast'));
+  assert.equal(await t.queue.flush(), false);
+  assert.equal(t.sent.length, 1);
+  assert.deepEqual(
+    t.timers.map((x) => x.ms),
+    [3000, TOO_FAST_DELAY_MS],
+  );
+  // 낡은 예약은 돌아도 아무것도 하지 않고, 새 예약이 보낸다
+  t.timers.shift()!.fn();
+  await settle();
+  assert.equal(t.sent.length, 1);
+  t.timers.shift()!.fn();
+  await settle();
+  await settle();
+  assert.equal(t.sent.length, 2);
+});
