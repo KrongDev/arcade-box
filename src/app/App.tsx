@@ -25,6 +25,8 @@ type Screen = { kind: 'home' | 'shop' | 'settings' | 'leaderboard' } | { kind: '
 /** 게임 조각을 읽지 못했을 때 메인 화면에 잠깐 보여 주는 글 */
 const LOAD_FAILED = '게임을 열지 못했어요. 다시 눌러 주세요';
 const NOTICE_MS = 3000;
+/** 서버에서 계정이 바뀌어 처음 화면으로 왔을 때 잠깐 보여 주는 글 */
+const ACCOUNT_SWITCHED = '계정 상태가 바뀌어 처음 화면으로 돌아왔어요';
 
 /** 효과음·진동 설정을 소리 엔진과 진동에 바로 반영한다 (표 K3: 끄면 그 자리에서 꺼진다) */
 function useSettingsEffect(): void {
@@ -66,6 +68,17 @@ function App({ services }: { services: AppServices }) {
     setNotice(LOAD_FAILED);
     setScreen({ kind: 'home' });
   }, []);
+  // 서버에서 계정이 바뀐 것을 알았다 (답을 잃은 이어 하기·로그아웃, 다른 폰에서 삭제): 기기는 이미 비웠다. 처음 화면으로
+  useEffect(
+    () =>
+      services.onAccountSwitched(() => {
+        window.scrollTo(0, 0);
+        setGame('pinball');
+        setScreen({ kind: 'home' });
+        setNotice(ACCOUNT_SWITCHED);
+      }),
+    [services],
+  );
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(null), NOTICE_MS);
@@ -99,15 +112,16 @@ function App({ services }: { services: AppServices }) {
     [services],
   );
   const account = useMemo<AccountActions>(
-    () => ({ canSignIn: linkDeps.googleSignIn !== null, link: () => linkGoogle(linkDeps), logout: () => logout(linkDeps) }),
+    () => ({ canSignIn: linkDeps.googleSignIn !== null, link: (progress) => linkGoogle(linkDeps, progress), logout: (progress) => logout(linkDeps, progress) }),
     [linkDeps],
   );
   const erase = useCallback(() => deleteAccount(linkDeps), [linkDeps]);
   // 지운 뒤에는 처음 화면 (맨 위, 첫 게임)
-  const onErased = useCallback(() => {
+  const onErased = useCallback((message?: string) => {
     window.scrollTo(0, 0);
     setGame('pinball');
     setScreen({ kind: 'home' });
+    if (message) setNotice(message);
   }, []);
 
   // 순위표 탭: 할 수 있는 게임(누구나 가진 게임과 산 게임, 판매를 멈췄어도 가진 게임)의 순위표. 이름은 게임 모듈의 것

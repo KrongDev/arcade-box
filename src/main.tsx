@@ -13,7 +13,7 @@ if (import.meta.env.DEV) onListenerError((error) => console.error('[sync]', erro
 // 구글 로그인 창: 폰은 부품, 브라우저는 개발용 로그인을 켠 빌드에서만 (이름을 물어 서버의 개발용 확인기와 짝인 토큰을 만든다)
 configureGoogleSignIn({
   clientId: config.googleWebClientId,
-  devSignIn: DEV_LOGIN ? devGoogleSignIn(() => window.prompt('개발용 로그인: 계정 이름 (영문·숫자)', 'tester')) : null,
+  devSignIn: DEV_LOGIN ? devGoogleSignIn((hint) => window.prompt(hint ? `개발용 로그인: ${hint}` : '개발용 로그인: 계정 이름 (영문·숫자)', 'tester')) : null,
 })
 
 // 기기에 있는 것(내 상태·목록·세션)을 먼저 펴고 화면을 띄운다. 서버는 뒤에서 잇는다 (app/boot.ts)

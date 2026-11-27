@@ -235,3 +235,38 @@ test('켜기: 잠시 뒤 다시 받는 내 상태도 whenSettled가 기다린다
   await app.whenSettled();
   assert.equal(walletStore.get().confirmed, 6000, '다시 받기가 끝난 뒤에 whenSettled가 끝난다');
 });
+
+test('켜기: 세션이 서버에서 다른 사용자로 바뀐 것을 알면(답을 잃은 로그아웃 등) 기기 자료와 대기열을 비우고 새 사용자의 내 상태를 받고 화면에 알린다', async () => {
+  let user = { userId: '11111111-1111-4111-8111-111111111111', token: 'tok-old', balance: 900 };
+  const requests: string[] = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const what = `${init?.method ?? 'GET'} ${url.pathname}`;
+    const token = new Headers(init?.headers).get('authorization')?.replace('Bearer ', '') ?? null;
+    requests.push(what);
+    if (what === 'POST /v2/auth/guest') return json(200, { userId: user.userId, token: user.token, expiresAt: '2027-01-01T00:00:00Z' });
+    if (token !== null && token !== user.token) return json(401, { error: { code: 'unauthorized', message: '다시 로그인해 주세요' } });
+    if (what === 'GET /v2/me') return json(200, sampleMe({ userId: user.userId, balance: user.balance }));
+    if (what === 'GET /v2/catalog') return json(200, { ...BUILTIN_CATALOG, serverDate: '2026-11-27' });
+    if (what === 'POST /v2/me/runs') return json(200, { boardId: 'pinball', recordValue: 900, isBest: true, firstClear: false, coins: 65, coinsLeftToday: 1435, balance: user.balance + 65, replayed: false });
+    return json(404, { error: { code: 'not_found', message: 'x' } });
+  }) as typeof globalThis.fetch;
+  const storage = memoryStore();
+  const app = await boot({ ...base, storage, secrets: memoryStore(), fetch });
+  await app.online;
+  assert.equal(walletStore.get().confirmed, 900);
+  let told = 0;
+  app.onAccountSwitched(() => told++);
+
+  // 서버에서는 이 기기가 새 손님이 됐다 (로그아웃은 됐는데 답을 잃음)
+  user = { userId: '22222222-2222-4222-8222-222222222222', token: 'tok-new', balance: 0 };
+  app.queue.enqueue(runOp('key-switch1'));
+  await app.queue.flush();
+  await app.whenSettled();
+  assert.equal(told, 1);
+  assert.equal(app.session.userId(), user.userId);
+  assert.equal(requests.filter((r) => r === 'POST /v2/me/runs').length, 1, '앞 사용자의 판을 새 사용자로 다시 보내지 않았다');
+  assert.equal(app.queue.state().size, 0, '앞 사용자 때 넣은 판은 버렸다');
+  assert.equal(walletStore.get().confirmed, 0);
+  assert.equal(JSON.parse(storage.data.get(STORAGE_KEYS.me) ?? '{}').userId, user.userId);
+});

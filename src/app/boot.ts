@@ -1,4 +1,4 @@
-import { bindAccount, createSession, guestLogin, newDeviceSecret, type Session } from '../account/index.ts';
+import { bindAccount, createSession, followAccountSwitch, guestLogin, newDeviceSecret, type Session } from '../account/index.ts';
 import { createApiClient, newKey, type ApiClient } from '../api/index.ts';
 import { boardOrdering, catalogStore, isStale, loadCatalog, refreshCatalog } from '../catalog/index.ts';
 import { bindEntitlement } from '../entitlement/index.ts';
@@ -6,7 +6,7 @@ import type { KeyValueStore } from '../platform/types.ts';
 import { startPlay } from '../play/index.ts';
 import { bindReward } from '../reward/index.ts';
 import { bindSettings } from '../settings/index.ts';
-import { createSyncQueue, loadCachedMe, markMeStale, onSent, refreshMe, type SyncQueue } from '../sync/index.ts';
+import { createSyncQueue, loadCachedMe, markMeStale, onSent, refreshMe, resetLocal, type SyncQueue } from '../sync/index.ts';
 import { bindWallet } from '../wallet/index.ts';
 
 /**
@@ -58,6 +58,11 @@ export interface AppServices {
    * 실패하면 대기열은 원래 간격(3·10·30·60·300초)으로 돌아간다
    */
   nudge(): void;
+  /**
+   * 세션이 서버에서 다른 사용자로 바뀐 것을 알았을 때 (이어 하기·로그아웃·삭제의 답을 잃었거나 다른 폰에서 계정을 지움).
+   * 기기의 보관 자료와 대기열은 이미 비우고 새 사용자의 내 상태를 받는 중이다. 화면은 처음 화면으로 간다. 끊는 함수를 돌려준다
+   */
+  onAccountSwitched(listener: () => void): () => void;
   /** 지금 하던 연결·보내기가 끝날 때까지 (테스트) */
   whenSettled(): Promise<void>;
   /** 잇던 것을 모두 끊는다 */
@@ -66,9 +71,33 @@ export interface AppServices {
 
 export async function startApp(deps: BootDeps): Promise<AppServices> {
   const { storage } = deps;
+  // 하던 연결·보내기 (whenSettled가 기다린다). 세션이 켜는 도중에도 부를 수 있어 맨 앞에 둔다
+  const pending = new Set<Promise<unknown>>();
+  const track = <T>(p: Promise<T>): Promise<T> => {
+    pending.add(p);
+    void p.finally(() => pending.delete(p));
+    return p;
+  };
+  // 세 번 받아도 그사이 쓰기가 끼어 펴지 못했으면, 잠시 뒤 한 번 더 받는다 (대기열이 비어 있으면 다른 누구도 다시 받지 않는다)
+  const RETRY_ME_MS = 1000;
+  // 다시 받기의 약속도 track한다 (whenSettled가 그것까지 기다리게). queue는 부를 때 읽는다 (아래에서 만든다)
+  const doRefreshMe = (): Promise<boolean> => refreshMe({ api, storage, queue, retryLater: () => deps.schedule(() => void track(doRefreshMe()), RETRY_ME_MS) });
   let session!: Session;
   const api = createApiClient({ base: deps.apiBase, fetch: deps.fetch, token: () => session.token(), renew: (stale) => session.renew(stale) });
-  session = createSession({ secrets: deps.secrets, guest: guestLogin(api), randomSecret: newDeviceSecret });
+  const switchListeners = new Set<() => void>();
+  session = createSession({
+    secrets: deps.secrets,
+    guest: guestLogin(api),
+    randomSecret: newDeviceSecret,
+    // 서버에서 계정이 바뀌었다: 앞 사용자의 판이 새 사용자에게 가지 않게 대기열을 멈추고 기기를 비운 뒤 새 내 상태를 받는다 (스펙 5.7)
+    onSwitched: () => {
+      void track(
+        followAccountSwitch({ queue, resetLocal: () => resetLocal({ storage, queue }), refreshMe: () => doRefreshMe() }).then(() => {
+          for (const listener of [...switchListeners]) listener();
+        }),
+      );
+    },
+  });
   const queue = createSyncQueue({ api, storage, schedule: deps.schedule });
 
   // 켜는 단계는 하나가 던져도 다음 단계로 간다: 화면은 무엇이 있든 뜬다 (Review Focus 3). 던진 것은 onError로 알린다
@@ -99,17 +128,6 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
   await step('session', () => session.load());
   await step('queue', () => queue.start());
 
-  const pending = new Set<Promise<unknown>>();
-  const track = <T>(p: Promise<T>): Promise<T> => {
-    pending.add(p);
-    void p.finally(() => pending.delete(p));
-    return p;
-  };
-
-  // 세 번 받아도 그사이 쓰기가 끼어 펴지 못했으면, 잠시 뒤 한 번 더 받는다 (대기열이 비어 있으면 다른 누구도 다시 받지 않는다)
-  const RETRY_ME_MS = 1000;
-  // 다시 받기의 약속도 track한다 (whenSettled가 그것까지 기다리게)
-  const doRefreshMe = (): Promise<boolean> => refreshMe({ api, storage, queue, retryLater: () => deps.schedule(() => void track(doRefreshMe()), RETRY_ME_MS) });
   // 켤 때와 메인 화면을 열 때가 겹쳐도 목록은 한 번만 받는다
   // 켤 때는 저장된 목록이 10분 안의 것이어도 한 번 받는다 (이번 실행에서 받았으면 다시 받지 않는다)
   let catalogInflight: Promise<boolean> | null = null;
@@ -186,6 +204,12 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
       if (s.size === 0 || s.sending) return;
       void track(queue.flush());
       void track(connect(false));
+    },
+    onAccountSwitched(listener) {
+      switchListeners.add(listener);
+      return () => {
+        switchListeners.delete(listener);
+      };
     },
     async whenSettled() {
       while (pending.size > 0) await Promise.allSettled([...pending]);

@@ -1,4 +1,4 @@
-import { bindAccount, createSession, guestLogin, newDeviceSecret, type LinkDeps, type Session } from '../../src/account/index.ts';
+import { bindAccount, createSession, followAccountSwitch, guestLogin, newDeviceSecret, type LinkDeps, type Session } from '../../src/account/index.ts';
 import { createApiClient, newKey, type ApiClient } from '../../src/api/index.ts';
 import type { RunOutcome } from '../../src/games/contract.ts';
 import { finishRun, playStore, startPlay } from '../../src/play/index.ts';
@@ -71,6 +71,10 @@ export interface Device {
   linkDeps(googleName: string): LinkDeps;
   /** 서버에 바로 묻는다 (앱을 거치지 않고, 이 기기의 세션 토큰으로) */
   ask(method: string, path: string, body?: unknown): Promise<CallResult>;
+  /** 세션이 서버에서 다른 사용자로 바뀐 것을 안 횟수 (켤 때의 boot와 같은 처리: followAccountSwitch) */
+  switches(): number;
+  /** 그 처리(대기열 멈춤 → 기기 비움 → 내 상태)가 끝날 때까지 */
+  switching(): Promise<void>;
 }
 
 export interface World extends Device {
@@ -121,6 +125,8 @@ export async function world(): Promise<World> {
     const timers: Device['timers'] = [];
     const schedule = (fn: () => void, ms: number) => timers.push({ fn, ms });
     let session!: Session;
+    let switchCount = 0;
+    let switchingNow: Promise<void> = Promise.resolve();
     const api = createApiClient({ base: 'http://arcade.test', fetch, token: () => session.token(), renew: (stale) => session.renew(stale) });
     const d: Device = {
       storage,
@@ -149,7 +155,15 @@ export async function world(): Promise<World> {
         if (d.queue) await d.queue.whenIdle();
         for (const off of unbinds.splice(0)) off();
         timers.length = 0;
-        session = createSession({ secrets, guest: guestLogin(api), randomSecret: newDeviceSecret });
+        session = createSession({
+          secrets,
+          guest: guestLogin(api),
+          randomSecret: newDeviceSecret,
+          onSwitched: () => {
+            switchCount++;
+            switchingNow = followAccountSwitch({ queue: d.queue, resetLocal: () => resetLocal({ storage, queue: d.queue }), refreshMe: () => refreshMe({ api, storage, queue: d.queue }) });
+          },
+        });
         await session.load();
         const queue = createSyncQueue({ api, storage, schedule });
         d.session = session;
@@ -166,9 +180,19 @@ export async function world(): Promise<World> {
           googleSignIn: async (nonce) => ({ idToken: `dev:${googleName}:${nonce}` }),
           resetLocal: () => resetLocal({ storage, queue: d.queue }),
           refreshMe: () => refreshMe({ api, storage, queue: d.queue }),
+          // 판 사이 간격을 기다리는 것은 서버 시계로 흐른다
+          wait: async (ms) => {
+            clock.advance(ms);
+          },
+          now: () => clock().getTime(),
         };
       },
       ask: (method, path, body) => call(handler, method, path, { token: session.token() ?? undefined, body }),
+      switches: () => switchCount,
+      switching: async () => {
+        await switchingNow;
+        await d.queue.whenIdle();
+      },
     };
     devices.push(d);
     return d;

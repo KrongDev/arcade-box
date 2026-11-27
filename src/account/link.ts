@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient, type Provider, type SessionGrant } from '../api/index.ts';
+import { readMe } from '../sync/index.ts';
 import { accountStore } from './store.ts';
 
 /**
@@ -26,18 +27,35 @@ export interface Summary {
 
 export type LinkResult =
   | { kind: 'linked' }
+  /** 손님에게 아무것도 없어서 묻지 않고 Google 계정 기록으로 이어 했다 (새 폰에서 예전 계정으로 로그인) */
+  | { kind: 'continued' }
+  /** 다시 해도 소용없는 거절로 끝났다 (로그인이 끝남 등). 처음부터 다시 로그인해야 한다 */
+  | { kind: 'restart' }
   /** 그 계정에 이미 기록이 있다. mine은 이 폰의 손님 기록, theirs는 Google 계정의 기록. useTheirs는 두 번 불러도 요청은 한 번이다 */
-  | { kind: 'conflict'; mine: Summary; theirs: Summary; useTheirs(): Promise<boolean> }
+  | { kind: 'conflict'; mine: Summary; theirs: Summary; useTheirs(): Promise<ResolveResult> }
   /** 이 Google 계정은 다른 계정이 연결된 기록에 붙어 있다 */
   | { kind: 'elsewhere' }
   | { kind: 'canceled' }
   | { kind: 'offline' }
   /** 이 기기·빌드에서는 Google 로그인을 쓸 수 없다 (로그인 기능이 없거나 설정값이 비었다) */
   | { kind: 'unavailable' }
+  /** 이 폰에 Google 계정이 없다 (기다려도 안 된다: 폰 설정에서 계정을 더해야 한다) */
+  | { kind: 'noAccount' }
+  /** 못 보낸 판을 판 사이 3초 규칙에 맞춰 보내다가 30초가 지났다. 잠시 뒤 다시 하면 된다 */
+  | { kind: 'slow' }
   | { kind: 'error' };
 
 /** 로그아웃·삭제의 결과. offline이면 연결된 뒤에 다시 하라고 알리고, error면 서버가 거절했다. 둘 다 아무것도 지우지 않았다 */
-export type AccountResult = 'done' | 'offline' | 'error';
+export type AccountResult = 'done' | 'offline' | 'slow' | 'error';
+
+/** 연결·로그아웃이 화면에 알리는 진행: 'sending'은 못 보낸 판을 판 사이 간격을 두며 보내는 중 (기다리기 시작할 때 한 번) */
+export type AccountProgress = 'sending';
+
+/**
+ * 이어 하기의 결과. 'offline'은 연결 문제·서버 오류라 같은 토큰으로 다시 해 볼 수 있다.
+ * 'restart'는 다시 해도 소용없는 거절(nonce가 끝남·이미 쓰임, 그사이 계정이 지워짐 등)이라 토큰을 놓았다: 처음부터 다시 로그인해야 한다
+ */
+export type ResolveResult = 'done' | 'offline' | 'restart';
 
 /** platform.googleSignIn의 모양. 설정값이 비어 쓸 수 없으면 code가 'not_configured'인 오류를 던진다 */
 export type GoogleSignIn = (nonce: string) => Promise<{ idToken: string } | 'canceled'>;
@@ -56,13 +74,24 @@ export interface LinkDeps {
     /** 보내는 중인 것을 기다리고 멈춘다. 돌려준 함수로 다시 연다 */
     pause(): Promise<() => void>;
     state(): { size: number };
+    /** 남은 것이 판 사이 3초 규칙 때문에 기다리는 것인지 (연결 문제가 아니다) */
+    throttled(): boolean;
   };
   /** 못 쓰는 곳이면 null (화면은 버튼을 숨긴다) */
   googleSignIn: GoogleSignIn | null;
   /** 기기의 보관 자료와 대기열을 비운다 (sync의 resetLocal) */
   resetLocal(): Promise<void>;
   refreshMe(): Promise<boolean>;
+  /** 기다린다 (판 사이 간격). 없으면 setTimeout */
+  wait?: (ms: number) => Promise<void>;
+  /** 지금 시각(ms). 기다림의 상한을 잰다. 없으면 Date.now */
+  now?: () => number;
 }
+
+/** 판 사이 간격을 두며 기다릴 때 한 번에 기다리는 시간 (대기열의 TOO_FAST_DELAY_MS와 같다) */
+const THROTTLE_WAIT_MS = 3500;
+/** 못 보낸 판을 보내며 기다리는 상한. 넘으면 멈추고 잠시 뒤 다시 하라고 알린다 */
+const SEND_ALL_LIMIT_MS = 30_000;
 
 /** 서버에 닿지 못한 실패인지 (연결 없음, 시간 넘김, 앞단의 HTML 페이지) */
 function unreachable(error: unknown): boolean {
@@ -80,17 +109,39 @@ function readSummary(v: unknown): Summary | null {
 const PROVIDERS: readonly string[] = ['guest', 'google', 'apple'] satisfies Provider[];
 
 /**
- * 대기열을 다 보내고 멈춘다. 비운 뒤 멈추기를 기다리는 사이 새 항목이 들어왔으면 다시 연 뒤 한 번 더 보낸다.
- * 보내지 못했으면(연결 없음) null이고 멈추지 않는다.
+ * 못 보낸 것을 모두 보낸다. 판 사이 3초 규칙(too_fast)으로 남은 것은 연결 문제가 아니라서 다 갈 때까지 기다린다:
+ * 기다리기 시작할 때 progress('sending')를 한 번 부르고, 30초가 넘으면 'slow'. 연결 실패·서버 오류로 남았으면 'offline'.
  */
-async function drainAndPause(queue: LinkDeps['queue']): Promise<(() => void) | null> {
+async function sendAll(deps: LinkDeps, progress?: (p: AccountProgress) => void): Promise<'sent' | 'offline' | 'slow'> {
+  const now = deps.now ?? Date.now;
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const deadline = now() + SEND_ALL_LIMIT_MS;
+  let told = false;
+  for (;;) {
+    if (await deps.queue.flush()) return 'sent';
+    if (!deps.queue.throttled()) return 'offline';
+    if (now() + THROTTLE_WAIT_MS > deadline) return 'slow';
+    if (!told) {
+      told = true;
+      progress?.('sending');
+    }
+    await wait(THROTTLE_WAIT_MS);
+  }
+}
+
+/**
+ * 대기열을 다 보내고 멈춘다. 비운 뒤 멈추기를 기다리는 사이 새 항목이 들어왔으면 다시 연 뒤 한 번 더 보낸다.
+ * 보내지 못했으면(연결 없음, 너무 오래 걸림) 그 까닭을 주고 멈추지 않는다.
+ */
+async function drainAndPause(deps: LinkDeps, progress?: (p: AccountProgress) => void): Promise<(() => void) | 'offline' | 'slow'> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (!(await queue.flush())) return null;
-    const resume = await queue.pause();
-    if (queue.state().size === 0) return resume;
+    const sent = await sendAll(deps, progress);
+    if (sent !== 'sent') return sent;
+    const resume = await deps.queue.pause();
+    if (deps.queue.state().size === 0) return resume;
     resume();
   }
-  return null;
+  return 'offline';
 }
 
 /** 서버가 앞 계정을 끝냈다 (로그아웃, 삭제): 세션과 비밀값, 기기의 보관 자료와 대기열을 비우고 새 손님이 된다 */
@@ -105,11 +156,12 @@ async function becomeNewGuest(deps: LinkDeps, resume: () => void): Promise<void>
   if (await deps.session.ensure()) await deps.refreshMe();
 }
 
-export async function linkGoogle(deps: LinkDeps): Promise<LinkResult> {
+export async function linkGoogle(deps: LinkDeps, progress?: (p: AccountProgress) => void): Promise<LinkResult> {
   const signIn = deps.googleSignIn;
   if (!signIn) return { kind: 'unavailable' };
   // 못 보낸 판이 지금 계정(손님)에 먼저 들어가게 한다. 보내지 못하면 로그인 창도 띄우지 않는다
-  if (!(await deps.queue.flush())) return { kind: 'offline' };
+  const sent = await sendAll(deps, progress);
+  if (sent !== 'sent') return { kind: sent };
 
   let nonce: string;
   try {
@@ -126,7 +178,7 @@ export async function linkGoogle(deps: LinkDeps): Promise<LinkResult> {
   } catch (error) {
     // 오류의 글은 버린다 (부품이 넣은 글에 무엇이 들었는지 모른다). 설정이 빈 것만 가른다
     const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-    return { kind: code === 'not_configured' ? 'unavailable' : 'error' };
+    return { kind: code === 'not_configured' ? 'unavailable' : code === 'no_account' ? 'noAccount' : 'error' };
   }
   if (signed === 'canceled') return { kind: 'canceled' };
   // 이어 하기에 같은 토큰을 다시 보낸다. 끝나면(이어 하기가 되거나 이 결과를 버리면) 놓는다
@@ -145,25 +197,33 @@ export async function linkGoogle(deps: LinkDeps): Promise<LinkResult> {
       const mine = readSummary(error.detail?.device);
       const theirs = readSummary(error.detail?.account);
       if (!mine || !theirs) return { kind: 'error' };
-      let choosing: Promise<boolean> | null = null;
-      let done = false;
-      const useTheirs = (): Promise<boolean> => {
-        if (done) return Promise.resolve(true);
+      let choosing: Promise<ResolveResult> | null = null;
+      let ended: ResolveResult | null = null;
+      const continueWithAccount = (): Promise<ResolveResult> => {
+        if (ended) return Promise.resolve(ended);
         choosing ??= resolveConflict().finally(() => (choosing = null));
         return choosing;
       };
-      const resolveConflict = async (): Promise<boolean> => {
-        if (idToken === null) return false;
+      const resolveConflict = async (): Promise<ResolveResult> => {
+        if (idToken === null) return 'restart';
         const resume = await deps.queue.pause();
         let next: SessionGrant;
         try {
           next = await deps.api.post<SessionGrant>('/v2/auth/link/resolve', { provider: 'google', idToken }, { auth: true });
-        } catch {
+        } catch (error) {
           resume();
-          return false;
+          // 연결 문제·서버 오류는 같은 토큰으로 다시 해 볼 수 있다. 그 밖의 거절은 다시 해도 소용없어 토큰을 놓는다
+          if (unreachable(error) || (error instanceof ApiError && error.retryable)) {
+            // 서버는 했는데 답만 잃었을 수 있다: 내 상태를 다시 받아 보면 세션이 계정이 바뀐 것을 알아채 기기를 맞춘다
+            if (unreachable(error)) await deps.refreshMe().catch(() => false);
+            return 'offline';
+          }
+          idToken = null;
+          ended = 'restart';
+          return 'restart';
         }
         idToken = null;
-        done = true;
+        ended = 'done';
         try {
           // 새 세션을 저장하지 못해도 이 실행에서는 새 세션이다. 다음에 켤 때는 같은 기기 비밀값으로 그 계정의 세션을 받는다
           await deps.session.adopt(next).catch(() => undefined);
@@ -172,9 +232,15 @@ export async function linkGoogle(deps: LinkDeps): Promise<LinkResult> {
           resume();
         }
         await deps.refreshMe();
-        return true;
+        return 'done';
       };
-      return { kind: 'conflict', mine, theirs, useTheirs };
+      // 손님에게 정말 아무것도 없으면 묻지 않고 이어 한다 (빈 손님에게 "지워져요" 경고는 지나치다). 판단할 수 없으면 묻는다
+      if (mine.coins === 0 && mine.games === 0 && (await guestIsEmpty(deps.api))) {
+        const result = await continueWithAccount();
+        if (result === 'done') return { kind: 'continued' };
+        if (result === 'restart') return { kind: 'restart' };
+      }
+      return { kind: 'conflict', mine, theirs, useTheirs: continueWithAccount };
     }
     idToken = null;
     if (error instanceof ApiError && error.status === 409 && error.code === 'linked_elsewhere') return { kind: 'elsewhere' };
@@ -182,15 +248,33 @@ export async function linkGoogle(deps: LinkDeps): Promise<LinkResult> {
   }
 }
 
-export async function logout(deps: LinkDeps): Promise<AccountResult> {
+/**
+ * 지금 손님에게 정말 아무것도 없는지 (엄격하게): 방금 받은 내 상태에서 잔액 0, 가진 것 없음, 모든 순위표 기록이 비어 있음.
+ * 받지 못했거나 모양이 틀리면 거짓 (모르면 묻는다). 못 보낸 판은 연결 전에 이미 다 보냈다
+ */
+async function guestIsEmpty(api: ApiClient): Promise<boolean> {
+  try {
+    const me = readMe(await api.get<unknown>('/v2/me', { auth: true }));
+    if (!me) return false;
+    const noRecords = Object.values(me.boards).every((b) => b.best === null && b.bestSeconds === null && !b.cleared);
+    return me.balance === 0 && me.owned.length === 0 && noRecords;
+  } catch {
+    return false;
+  }
+}
+
+export async function logout(deps: LinkDeps, progress?: (p: AccountProgress) => void): Promise<AccountResult> {
   // 못 보낸 판의 코인이 그 계정에 들어간 다음에 로그아웃한다. 보내지 못하면 로그아웃하지 않고 알린다
-  const resume = await drainAndPause(deps.queue);
-  if (!resume) return 'offline';
+  const resume = await drainAndPause(deps, progress);
+  if (typeof resume !== 'function') return resume;
   try {
     await deps.api.post('/v2/auth/logout', undefined, { auth: true });
   } catch (error) {
     resume();
-    return unreachable(error) ? 'offline' : 'error';
+    if (!unreachable(error)) return 'error';
+    // 서버는 로그아웃했는데 답만 잃었을 수 있다: 내 상태를 다시 받아 보면 세션이 새 손님이 된 것을 알아채 기기를 맞춘다
+    await deps.refreshMe().catch(() => false);
+    return 'offline';
   }
   await becomeNewGuest(deps, resume);
   return 'done';
@@ -203,8 +287,25 @@ export async function deleteAccount(deps: LinkDeps): Promise<AccountResult> {
     await deps.api.del('/v2/me', { auth: true });
   } catch (error) {
     resume();
-    return unreachable(error) ? 'offline' : 'error';
+    if (!unreachable(error)) return 'error';
+    // 서버는 지웠는데 답만 잃었을 수 있다: 내 상태를 다시 받아 보면 세션이 새 손님이 된 것을 알아채 기기를 맞춘다
+    await deps.refreshMe().catch(() => false);
+    return 'offline';
   }
   await becomeNewGuest(deps, resume);
   return 'done';
+}
+
+/**
+ * 서버에서 계정이 바뀐 것을 세션이 알았을 때 (session의 onSwitched: 이어 하기·로그아웃·삭제의 답을 잃었거나 다른 폰에서 계정을 지움).
+ * 앞 계정 때 넣은 판이 새 사용자에게 가지 않게 대기열을 멈추고, 기기의 보관 자료와 대기열을 비운 뒤 새 사용자의 내 상태를 받는다 (스펙 5.7).
+ */
+export async function followAccountSwitch(deps: Pick<LinkDeps, 'queue' | 'resetLocal' | 'refreshMe'>): Promise<void> {
+  const resume = await deps.queue.pause();
+  try {
+    await deps.resetLocal();
+  } finally {
+    resume();
+  }
+  await deps.refreshMe();
 }

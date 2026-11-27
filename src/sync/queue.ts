@@ -160,6 +160,8 @@ export class SyncQueue {
   /** 보내는 고리(drain)가 돌고 있거나 돌려고 줄 서 있다. 끝내기로 정하는 바로 그때 내린다 */
   private looping = false;
   private waiting = false;
+  /** 판 사이 3초 규칙(too_fast)에 걸려 잠깐 기다렸다 보내는 중이다 (연결 문제가 아니다) */
+  private throttle = false;
   private failures = 0;
   private retryScheduled = false;
   private retryToken = 0;
@@ -298,11 +300,17 @@ export class SyncQueue {
     await this.whenIdle();
     this.items = [];
     this.waiting = false;
+    this.throttle = false;
     this.failures = 0;
     this.dropped = 0;
     this.replayedCount = 0;
     this.changed();
     await this.saving;
+  }
+
+  /** 남은 것이 판 사이 3초 규칙 때문에 기다리는 것인지 (연결·로그아웃이 "연결 없음"과 가르려고) */
+  throttled(): boolean {
+    return this.throttle && this.items.length > 0;
   }
 
   state(): QueueState {
@@ -381,6 +389,7 @@ export class SyncQueue {
           // 서버에는 닿았다: 연결 없음이 아니라 잠깐 기다리는 것이다
           this.looping = false;
           this.waiting = false;
+          this.throttle = true;
           this.changed(false);
           this.cancelRetry();
           this.retryLater(TOO_FAST_DELAY_MS);
@@ -389,6 +398,7 @@ export class SyncQueue {
         if (this.deps.retryable(error)) {
           this.looping = false;
           this.waiting = true;
+          this.throttle = false;
           this.changed(false);
           this.retryLater();
           return exit(false);
@@ -404,6 +414,7 @@ export class SyncQueue {
       this.inflight = null;
       if (generation !== this.generation) return exit(true);
       this.sent++;
+      this.throttle = false;
       if (this.deps.replayed?.(answer)) this.replayedCount++;
       this.cancelRetry();
       this.failures = 0;

@@ -40,6 +40,20 @@
   word-break: keep-all;
 }
 
+.acct-status {
+  margin: -6px 0 12px;
+  font-size: var(--font-size-body-small);
+  font-weight: 700;
+  color: var(--color-text-subtle);
+  text-align: center;
+  word-break: keep-all;
+}
+
 .acct-user {
   cursor: copy;
+}
+
+/* 번호가 아직 없을 때도 흐리게 하지 않는다 (누를 것이 없을 뿐) */
+.acct-user:disabled {
+  cursor: default;
 }

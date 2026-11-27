@@ -16,7 +16,8 @@ export interface Session {
   ensure(): Promise<boolean>;
   /**
    * 401을 받았을 때 같은 비밀값으로 다시 받는다. 동시에 불러도 서버에는 한 번만 간다.
-   * staleToken(실패한 요청이 쓴 토큰)을 주면, 그사이 세션이 이미 바뀌었을 때 다시 받지 않고 참을 준다
+   * staleToken(실패한 요청이 쓴 토큰)을 주면, 그사이 세션이 이미 바뀌었을 때 다시 받지 않고 참을 준다.
+   * 받은 세션이 다른 사용자의 것이면(서버에서 계정이 바뀜) 거짓이다: 실패한 요청을 다른 사용자로 다시 보내지 않는다 (onSwitched)
    */
   renew(staleToken?: string | null): Promise<boolean>;
   /** 새 세션으로 바꾼다 (구글 연결 충돌을 정리한 뒤) */
@@ -30,6 +31,11 @@ export interface SessionDeps {
   /** `POST /v2/auth/guest` (손님 등록·재로그인) */
   guest: (deviceSecret: string) => Promise<SessionGrant>;
   randomSecret: () => string;
+  /**
+   * 같은 기기 비밀값으로 다시 받은 세션이 다른 사용자의 것이다. 앱이 스스로 바꾼 것(adopt, reset)이 아니라 서버에서 바뀌었다:
+   * 이어 하기·로그아웃의 답을 잃었거나 다른 폰에서 계정을 지웠다. 앱은 기기의 보관 자료와 대기열을 비우고 처음 화면으로 간다 (스펙 5.7)
+   */
+  onSwitched?: (from: string | null, to: string) => void;
 }
 
 /** 비밀값 저장소의 키 */
@@ -67,12 +73,15 @@ export function readSession(raw: string | null): SessionGrant | null {
 export function createSession(deps: SessionDeps): Session {
   const { secrets } = deps;
   let current: SessionGrant | null = null;
-  let inflight: Promise<boolean> | null = null;
   /**
    * 세션을 바꾼 횟수 (adopt, reset). 계정이 바뀌기 전에 출발한 손님 로그인의 답은 쓰지 않는다:
    * 쓰면 로그아웃·삭제한 계정이나 이어 하기 전의 손님 세션으로 되돌아간다 (스펙 5.6)
    */
   let generation = 0;
+  /** 마지막으로 가졌던 세션의 사용자 (다시 받은 세션이 다른 사용자인지 보려고). reset하면 없다 */
+  let knownUser: string | null = null;
+  /** 이 실행에서 가졌던 토큰마다 그 사용자 (늦게 실패한 요청이 어느 사용자의 것이었는지) */
+  const tokenUser = new Map<string, string>();
 
   /**
    * 기기 비밀값. 없거나 모양이 틀리면 새로 만들어 저장한다.
@@ -90,37 +99,49 @@ export function createSession(deps: SessionDeps): Session {
 
   async function store(next: SessionGrant): Promise<void> {
     current = next;
+    knownUser = next.userId;
+    tokenUser.set(next.token, next.userId);
     await secrets.setItem(SECRET_KEYS.session, JSON.stringify(next));
   }
 
   /** 세션이 바뀐다: 진행 중인 손님 로그인은 잊는다 (그 답은 login이 버린다) */
   function switched(): void {
     generation++;
-    inflight = null;
+    inflightLogin = null;
   }
 
-  /** 손님으로 세션을 받는다. 겹쳐 부르면 진행 중인 것을 함께 기다린다 */
-  function login(): Promise<boolean> {
-    if (inflight) return inflight;
+  /**
+   * 손님으로 세션을 받는다. 겹쳐 부르면 진행 중인 것을 함께 기다린다.
+   * 'same': 받았다 (앞 세션과 같은 사용자거나 앞 세션이 없었다), 'switched': 다른 사용자의 세션을 받았다, 'failed': 못 받았다
+   */
+  type Login = 'same' | 'switched' | 'failed';
+  let inflightLogin: Promise<Login> | null = null;
+  function login(): Promise<Login> {
+    if (inflightLogin) return inflightLogin;
     const started = generation;
-    let attempt: Promise<boolean> | null = null;
-    attempt = (async () => {
+    const expected = knownUser;
+    let attempt: Promise<Login> | null = null;
+    attempt = (async (): Promise<Login> => {
       try {
         const secret = await deviceSecret();
-        if (started !== generation) return false;
+        if (started !== generation) return 'failed';
         const next = await deps.guest(secret);
         // 그사이 세션이 바뀌었다 (이어 하기, 로그아웃, 삭제): 앞 계정의 세션으로 덮지 않는다
-        if (started !== generation) return false;
+        if (started !== generation) return 'failed';
         await store(next);
-        return true;
+        if (expected !== null && expected !== next.userId) {
+          deps.onSwitched?.(expected, next.userId);
+          return 'switched';
+        }
+        return 'same';
       } catch {
         // 연결 없음, 서버 오류, 비밀값 저장소 문제. 무엇이든 세션 없이 계속하고 다음에 다시 받는다
-        return false;
+        return 'failed';
       } finally {
-        if (inflight === attempt) inflight = null;
+        if (inflightLogin === attempt) inflightLogin = null;
       }
     })();
-    inflight = attempt;
+    inflightLogin = attempt;
     return attempt;
   }
 
@@ -128,6 +149,10 @@ export function createSession(deps: SessionDeps): Session {
     async load() {
       try {
         current = readSession(await secrets.getItem(SECRET_KEYS.session));
+        if (current) {
+          knownUser = current.userId;
+          tokenUser.set(current.token, current.userId);
+        }
       } catch {
         current = null;
       }
@@ -136,13 +161,17 @@ export function createSession(deps: SessionDeps): Session {
     userId: () => current?.userId ?? null,
     async ensure() {
       if (current) return true;
-      return login();
+      return (await login()) !== 'failed';
     },
     async renew(staleToken) {
-      if (inflight) return inflight;
-      if (staleToken !== undefined && current !== null && current.token !== staleToken) return true;
+      if (inflightLogin) return (await inflightLogin) === 'same';
+      if (staleToken !== undefined && current !== null && current.token !== staleToken) {
+        // 그사이 이미 다시 받았다: 실패한 요청이 같은 사용자의 것일 때만 새 세션으로 다시 보낸다
+        const owner = staleToken === null ? undefined : tokenUser.get(staleToken);
+        return owner === undefined || owner === current.userId;
+      }
       current = null;
-      return login();
+      return (await login()) === 'same';
     },
     async adopt(next) {
       switched();
@@ -151,6 +180,7 @@ export function createSession(deps: SessionDeps): Session {
     async reset() {
       switched();
       current = null;
+      knownUser = null;
       await secrets.removeItem(SECRET_KEYS.session);
       await secrets.removeItem(SECRET_KEYS.deviceSecret);
     },

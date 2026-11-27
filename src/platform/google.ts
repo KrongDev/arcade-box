@@ -7,7 +7,7 @@ import type { GoogleSignInFn } from './types.ts';
  * - 처음 누를 때 한 번 웹 클라이언트 ID로 initialize한다. 실패하면 다음 누름에 다시 한다
  * - 웹 클라이언트 ID가 비어 있으면 부품을 부르지 않고 `not_configured`로 실패한다 (화면이 알아볼 수 있게. 지어낸 ID를 넣지 않는다)
  * - 받은 것에서 ID 토큰만 꺼낸다. 이메일·이름·사진 주소는 꺼내지 않는다 (스펙 5.11)
- * - 사용자가 창을 닫으면 'canceled'. 그 밖의 실패는 부품의 글을 버리고 우리 글로 던진다 (글에 계정 정보가 들었을 수 있다)
+ * - 사용자가 창을 닫으면 'canceled'. 폰에 Google 계정이 없으면 code 'no_account'. 그 밖의 실패는 부품의 글을 버리고 우리 글로 던진다 (글에 계정 정보가 들었을 수 있다)
  */
 
 /** 부품에서 쓰는 만큼의 모양 */
@@ -18,6 +18,8 @@ export interface GooglePlugin {
 
 /** 부품이 "사용자가 닫음"에 주는 코드 (부품의 ErrorCode.SignInCanceled) */
 const SIGN_IN_CANCELED = 'SIGN_IN_CANCELED';
+/** 부품이 "이 폰에 Google 계정이 없음"에 주는 코드 (ErrorCode.NoCredentialAvailable, 안드로이드) */
+const NO_CREDENTIAL = 'NO_CREDENTIAL_AVAILABLE';
 
 function failure(code: string, message: string): Error {
   return Object.assign(new Error(message), { code });
@@ -43,6 +45,7 @@ export function googleSignInWith(plugin: GooglePlugin, clientId: string): Google
     } catch (error) {
       const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
       if (code === SIGN_IN_CANCELED) return 'canceled';
+      if (code === NO_CREDENTIAL) throw failure('no_account', '이 폰에 Google 계정이 없어요');
       throw failure('sign_in_failed', '구글 로그인을 하지 못했어요');
     }
   };

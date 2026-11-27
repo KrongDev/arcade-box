@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountStore, deleteAccount, linkGoogle, logout, type LinkDeps } from '../../src/account/index.ts';
 import { ApiError, type ApiClient, type SessionGrant } from '../../src/api/index.ts';
+import { sampleMe } from '../helpers/sample-me.ts';
 
 /**
  * 구글 연결, 이미 기록이 있는 계정, 로그아웃, 계정 삭제 (스펙 5.6, 계획 Task 14).
@@ -14,7 +15,7 @@ const offline = () => new ApiError(0, 'network', '서버에 연결하지 못했�
 
 type Answer = unknown | ApiError | (() => Promise<unknown>);
 
-function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; signIn?: LinkDeps['googleSignIn']; queueSize?: () => number } = {}) {
+function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; signIn?: LinkDeps['googleSignIn']; queueSize?: () => number; throttled?: () => boolean } = {}) {
   const calls: string[] = [];
   const answers: Record<string, Answer> = {
     'POST /v2/auth/nonce': { nonce: 'nonce-1' },
@@ -35,9 +36,7 @@ function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; sign
     return a;
   };
   const api: ApiClient = {
-    get: async () => {
-      throw new Error('GET은 부르지 않는다');
-    },
+    get: async <T,>(path: string, o?: { auth?: boolean }) => (await answer(`GET ${path}`, undefined, o?.auth)) as T,
     post: async <T,>(path: string, body?: unknown, o?: { auth?: boolean }) => (await answer(`POST ${path}`, body, o?.auth)) as T,
     put: async () => {
       throw new Error('PUT은 부르지 않는다');
@@ -45,6 +44,7 @@ function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; sign
     del: async <T,>(path: string, o?: { auth?: boolean }) => (await answer(`DELETE ${path}`, undefined, o?.auth)) as T,
   };
   const flushes = [...(opts.flush ?? [])];
+  let clock = 0;
   let paused = 0;
   const deps: LinkDeps = {
     api,
@@ -77,7 +77,13 @@ function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; sign
         };
       },
       state: () => ({ size: opts.queueSize?.() ?? 0 }),
+      throttled: () => opts.throttled?.() ?? false,
     },
+    wait: async (ms) => {
+      calls.push(`wait ${ms}`);
+      clock += ms;
+    },
+    now: () => clock,
     googleSignIn:
       opts.signIn === undefined
         ? async (nonce) => {
@@ -138,23 +144,24 @@ test('useTheirs: resolve → 새 세션으로 바꿈 → 기기의 보관 자료
   t.calls.length = 0;
   // 두 번 눌러도 요청은 한 번이다
   const [a, b] = await Promise.all([result.useTheirs(), result.useTheirs()]);
-  assert.equal(a, true);
-  assert.equal(b, true);
+  assert.equal(a, 'done');
+  assert.equal(b, 'done');
   assert.deepEqual(t.calls, ['queue.pause', 'POST /v2/auth/link/resolve', 'session.adopt user-account', 'resetLocal', 'queue.resume', 'refreshMe']);
   assert.deepEqual(t.bodies.find((x) => x.what === 'POST /v2/auth/link/resolve')?.body, { provider: 'google', idToken: 'dev:tester:nonce-1' });
   // 이미 끝났으면 다시 보내지 않는다
-  assert.equal(await result.useTheirs(), true);
+  assert.equal(await result.useTheirs(), 'done');
   assert.equal(t.calls.filter((c) => c === 'POST /v2/auth/link/resolve').length, 1);
 });
 
-test('useTheirs: 연결이 없으면 false이고 세션·기기 자료를 바꾸지 않는다. 대기열은 다시 연다', async () => {
+test('useTheirs: 연결이 없으면 offline이고 세션·기기 자료를 바꾸지 않는다. 대기열은 다시 연다', async () => {
   const conflict = new ApiError(409, 'link_conflict', 'x', { account: { coins: 5400, games: 3 }, device: { coins: 120, games: 1 } });
   const t = setup({ answers: { 'POST /v2/auth/link': conflict, 'POST /v2/auth/link/resolve': offline() } });
   const result = await linkGoogle(t.deps);
   if (result.kind !== 'conflict') return assert.fail('충돌이어야 한다');
   t.calls.length = 0;
-  assert.equal(await result.useTheirs(), false);
-  assert.deepEqual(t.calls, ['queue.pause', 'POST /v2/auth/link/resolve', 'queue.resume']);
+  assert.equal(await result.useTheirs(), 'offline');
+  // 답만 잃었을 수도 있어 내 상태를 다시 받아 본다 (서버에서 계정이 바뀌었으면 세션이 알아채 기기를 맞춘다)
+  assert.deepEqual(t.calls, ['queue.pause', 'POST /v2/auth/link/resolve', 'queue.resume', 'refreshMe']);
   assert.equal(t.paused(), 0);
 });
 
@@ -230,11 +237,13 @@ test('연결이 없으면 linkGoogle·logout·deleteAccount는 offline이고 기
   const logoutNoServer = setup({ answers: { 'POST /v2/auth/logout': offline() } });
   assert.equal(await logout(logoutNoServer.deps), 'offline');
   assert.deepEqual(touched(logoutNoServer.calls), []);
+  assert.equal(logoutNoServer.calls.at(-1), 'refreshMe', '답만 잃었을 수도 있어 내 상태를 다시 받아 본다');
   assert.equal(logoutNoServer.paused(), 0, '대기열을 다시 연다');
 
   const deleteNoServer = setup({ answers: { 'DELETE /v2/me': offline() } });
   assert.equal(await deleteAccount(deleteNoServer.deps), 'offline');
   assert.deepEqual(touched(deleteNoServer.calls), []);
+  assert.equal(deleteNoServer.calls.at(-1), 'refreshMe', '삭제도 답만 잃었을 수 있어 내 상태를 다시 받아 본다');
   assert.equal(deleteNoServer.paused(), 0);
 
   // 서버가 거절한 것(연결 문제가 아님)은 error이고, 역시 아무것도 지우지 않는다
@@ -251,4 +260,102 @@ test('ID 토큰은 link·resolve 요청에만 실리고 오류 글이나 결과�
   assert.ok(!JSON.stringify(result).includes('dev:tester'), '결과 객체에 토큰이 보이지 않는다');
   const elsewhere = setup({ answers: { 'POST /v2/auth/link': new ApiError(409, 'linked_elsewhere', 'x') } });
   assert.ok(!JSON.stringify(await linkGoogle(elsewhere.deps)).includes('dev:'));
+});
+
+test('linkGoogle·logout: 판 사이 3초 규칙으로 간격을 두는 중이면 offline이 아니다. 보내는 중이라고 알리고 다 보낼 때까지 기다린다', async () => {
+  // 처음 두 번은 간격 때문에 남고 세 번째에 다 갔다
+  const linking = setup({ flush: [false, false, true], throttled: () => true });
+  const progress: string[] = [];
+  assert.deepEqual(await linkGoogle(linking.deps, (p) => progress.push(p)), { kind: 'linked' });
+  assert.deepEqual(linking.calls.slice(0, 6), ['queue.flush', 'wait 3500', 'queue.flush', 'wait 3500', 'queue.flush', 'POST /v2/auth/nonce']);
+  assert.deepEqual(progress, ['sending'], '기다리기 시작할 때 한 번 알린다');
+
+  const out = setup({ flush: [false, true], throttled: () => true });
+  const outProgress: string[] = [];
+  assert.equal(await logout(out.deps, (p) => outProgress.push(p)), 'done');
+  assert.deepEqual(out.calls.slice(0, 5), ['queue.flush', 'wait 3500', 'queue.flush', 'queue.pause', 'POST /v2/auth/logout']);
+  assert.deepEqual(outProgress, ['sending']);
+});
+
+test('linkGoogle·logout: 간격을 두며 30초가 지나도 다 못 보내면 slow로 알리고 아무것도 하지 않는다. 바로 보내지는 대기열은 알리지 않는다', async () => {
+  const linking = setup({ flush: Array(20).fill(false), throttled: () => true });
+  assert.deepEqual(await linkGoogle(linking.deps), { kind: 'slow' });
+  assert.ok(!linking.calls.includes('POST /v2/auth/nonce'));
+  assert.ok(linking.calls.filter((c) => c.startsWith('wait')).length <= 9, '30초 안에서 멈춘다');
+
+  const out = setup({ flush: Array(20).fill(false), throttled: () => true });
+  assert.equal(await logout(out.deps), 'slow');
+  assert.ok(!out.calls.includes('POST /v2/auth/logout'));
+  assert.equal(out.paused(), 0);
+
+  const quick = setup();
+  const progress: string[] = [];
+  assert.deepEqual(await linkGoogle(quick.deps, (p) => progress.push(p)), { kind: 'linked' });
+  assert.deepEqual(progress, []);
+});
+
+test('useTheirs: 다시 해도 소용없는 거절(5분 지난 nonce token_invalid, 그사이 계정이 지워짐 no_link_conflict, linked_elsewhere)은 restart이고 토큰을 놓는다', async () => {
+  const conflict = () => new ApiError(409, 'link_conflict', 'x', { account: { coins: 1, games: 1 }, device: { coins: 0, games: 0 } });
+  for (const refusal of [new ApiError(401, 'token_invalid', 'x'), new ApiError(409, 'no_link_conflict', 'x'), new ApiError(409, 'linked_elsewhere', 'x')]) {
+    const t = setup({ answers: { 'POST /v2/auth/link': conflict(), 'POST /v2/auth/link/resolve': refusal } });
+    const result = await linkGoogle(t.deps);
+    if (result.kind !== 'conflict') return assert.fail('충돌이어야 한다');
+    t.calls.length = 0;
+    assert.equal(await result.useTheirs(), 'restart', refusal.code);
+    assert.deepEqual(t.calls, ['queue.pause', 'POST /v2/auth/link/resolve', 'queue.resume'], '아무것도 지우지 않는다');
+    // 같은 토큰으로 다시 보내지 않는다
+    assert.equal(await result.useTheirs(), 'restart');
+    assert.equal(t.calls.filter((c) => c === 'POST /v2/auth/link/resolve').length, 1);
+  }
+  // 서버 오류(5xx)는 잠시 뒤 다시 하면 될 수 있어 offline으로 본다
+  const t = setup({ answers: { 'POST /v2/auth/link': conflict(), 'POST /v2/auth/link/resolve': new ApiError(503, 'try_again', 'x') } });
+  const result = await linkGoogle(t.deps);
+  if (result.kind !== 'conflict') return assert.fail('충돌이어야 한다');
+  assert.equal(await result.useTheirs(), 'offline');
+});
+
+test('linkGoogle: 폰에 Google 계정이 없으면 noAccount (기다려도 안 되는 경우라 따로 알린다)', async () => {
+  const t = setup({
+    signIn: async () => {
+      throw Object.assign(new Error('x'), { code: 'no_account' });
+    },
+  });
+  assert.deepEqual(await linkGoogle(t.deps), { kind: 'noAccount' });
+});
+
+const emptyConflict = () => new ApiError(409, 'link_conflict', 'x', { account: { coins: 5400, games: 3 }, device: { coins: 0, games: 0 } });
+
+test('linkGoogle: 손님에게 정말 아무것도 없으면(요약 0·0, 내 상태의 잔액 0·가진 것 없음·기록 없음) 묻지 않고 이어 하기와 같은 차례로 이어 한다', async () => {
+  const t = setup({ answers: { 'POST /v2/auth/link': emptyConflict(), 'GET /v2/me': sampleMe({ balance: 0, owned: [], boards: { pinball: { best: null, bestSeconds: null, cleared: false } } }) } });
+  assert.deepEqual(await linkGoogle(t.deps), { kind: 'continued' });
+  assert.deepEqual(t.calls.slice(4), ['GET /v2/me', 'queue.pause', 'POST /v2/auth/link/resolve', 'session.adopt user-account', 'resetLocal', 'queue.resume', 'refreshMe']);
+});
+
+test('linkGoogle: 요약은 0·0이어도 가진 것(아이템)이나 기록이 있거나 내 상태를 받지 못하면 창을 띄운다 (엄격하게)', async () => {
+  const cases: Array<[string, unknown]> = [
+    ['아이템을 가진 손님', sampleMe({ balance: 0, owned: ['pinball.ball.gold'] })],
+    ['기록만 있는 손님', sampleMe({ balance: 0, boards: { pinball: { best: 900, bestSeconds: null, cleared: false } } })],
+    ['깬 단계만 있는 손님', sampleMe({ balance: 0, boards: { 'minesweeper.easy': { best: null, bestSeconds: null, cleared: true } } })],
+    ['잔액이 있는 손님 (요약과 어긋남)', sampleMe({ balance: 5 })],
+    ['모양이 틀린 내 상태', { nope: true }],
+    ['내 상태를 받지 못함', new ApiError(0, 'network', 'x')],
+  ];
+  for (const [name, me] of cases) {
+    const t = setup({ answers: { 'POST /v2/auth/link': emptyConflict(), 'GET /v2/me': me } });
+    const result = await linkGoogle(t.deps);
+    assert.equal(result.kind, 'conflict', name);
+    assert.ok(!t.calls.includes('POST /v2/auth/link/resolve'), `${name}: 묻기 전에 이어 하지 않는다`);
+  }
+  // 요약에 코인이 있으면 내 상태를 묻지도 않는다
+  const t = setup({ answers: { 'POST /v2/auth/link': new ApiError(409, 'link_conflict', 'x', { account: { coins: 1, games: 0 }, device: { coins: 3, games: 0 } }) } });
+  assert.equal((await linkGoogle(t.deps)).kind, 'conflict');
+  assert.ok(!t.calls.includes('GET /v2/me'));
+});
+
+test('linkGoogle: 묻지 않고 이어 하다 연결이 끊기면 창을 띄우고(다시 해 볼 수 있게), 다시 해도 소용없는 거절이면 restart', async () => {
+  const empty = sampleMe({ balance: 0 });
+  const lost = setup({ answers: { 'POST /v2/auth/link': emptyConflict(), 'GET /v2/me': empty, 'POST /v2/auth/link/resolve': new ApiError(0, 'network', 'x') } });
+  assert.equal((await linkGoogle(lost.deps)).kind, 'conflict');
+  const expired = setup({ answers: { 'POST /v2/auth/link': emptyConflict(), 'GET /v2/me': empty, 'POST /v2/auth/link/resolve': new ApiError(401, 'token_invalid', 'x') } });
+  assert.deepEqual(await linkGoogle(expired.deps), { kind: 'restart' });
 });

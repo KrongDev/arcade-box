@@ -6,11 +6,15 @@ import { memoryStore } from '../helpers/memory-store.ts';
 
 const login = (n: number) => ({ userId: `user-${n}`, token: `token-${n}`, expiresAt: '2026-12-27T00:00:00.000Z' });
 
-/** 손님 등록을 흉내 낸다: 받은 비밀값을 남기고, 연결이 없으면 ApiError(0)를 던진다 */
+/**
+ * 손님 등록을 흉내 낸다: 받은 비밀값을 남기고, 연결이 없으면 ApiError(0)를 던진다.
+ * 서버처럼 같은 비밀값이면 같은 사용자다 (토큰만 새로). 비밀값이 바뀌면 새 사용자다
+ */
 function fakeGuest() {
   const seen: string[] = [];
   let offline = false;
   let n = 0;
+  const users = new Map<string, string>();
   return {
     seen,
     setOffline: (v: boolean) => (offline = v),
@@ -18,7 +22,8 @@ function fakeGuest() {
       seen.push(deviceSecret);
       if (offline) throw new ApiError(0, 'network', '연결할 수 없어요');
       n++;
-      return login(n);
+      users.set(deviceSecret, users.get(deviceSecret) ?? `user-${users.size + 1}`);
+      return { ...login(n), userId: users.get(deviceSecret)! };
     },
   };
 }
@@ -272,4 +277,45 @@ test('reset·adopt 전에 시작한 손님 로그인의 답은 쓰지 않는다.
   releaseRenew!();
   await renewing;
   assert.equal(s2.userId(), 'user-account');
+});
+
+test('renew가 다른 사용자의 세션을 받으면(답을 잃은 이어 하기·로그아웃, 다른 폰에서 삭제) 거짓을 주고 onSwitched를 부른다. 함께 기다린 renew도 거짓이다', async () => {
+  const secrets = memoryStore();
+  let next = login(1);
+  const switched: Array<[string | null, string]> = [];
+  const s = createSession({ secrets, guest: async () => next, randomSecret, onSwitched: (from, to) => switched.push([from, to]) });
+  await s.load();
+  assert.equal(await s.ensure(), true);
+  // 같은 사용자의 새 세션이면 참 (실패한 요청을 다시 보내도 된다)
+  next = { ...login(2), userId: 'user-1' };
+  assert.equal(await s.renew('token-1'), true);
+  assert.deepEqual(switched, []);
+
+  // 서버에서는 계정이 바뀌어 같은 비밀값에 다른 사용자의 세션이 왔다
+  next = login(3);
+  const [a, b] = await Promise.all([s.renew('token-2'), s.renew('token-2')]);
+  assert.equal(a, false, '실패한 요청을 다른 사용자의 세션으로 다시 보내지 않는다');
+  assert.equal(b, false);
+  assert.equal(s.userId(), 'user-3', '세션은 새 사용자의 것이다 (다음 요청부터 쓴다)');
+  assert.deepEqual(switched, [['user-1', 'user-3']]);
+  // 바뀌기 전의 토큰으로 실패한 요청이 늦게 와도 새 사용자로 다시 보내지 않는다
+  assert.equal(await s.renew('token-2'), false);
+});
+
+test('adopt·reset 뒤의 첫 로그인은 계정이 바뀐 것으로 보지 않는다 (앱이 스스로 바꾼 것)', async () => {
+  const switched: unknown[] = [];
+  let n = 0;
+  const s = createSession({ secrets: memoryStore(), guest: async () => login(++n), randomSecret, onSwitched: () => switched.push(1) });
+  await s.load();
+  assert.equal(await s.ensure(), true);
+  await s.reset();
+  assert.equal(await s.ensure(), true);
+  await s.adopt({ userId: 'user-account', token: 'tok-account', expiresAt: '2026-12-27T00:00:00.000Z' });
+  n = 0;
+  // 이어 하기 뒤 세션이 끝나 같은 비밀값으로 다시 받으면 그 계정이다
+  const s2 = createSession({ secrets: memoryStore(), guest: async () => ({ userId: 'user-account', token: 'tok-2', expiresAt: 'x' }), randomSecret, onSwitched: () => switched.push(2) });
+  await s2.load();
+  await s2.adopt({ userId: 'user-account', token: 'tok-account', expiresAt: '2026-12-27T00:00:00.000Z' });
+  assert.equal(await s2.renew('tok-account'), true);
+  assert.deepEqual(switched, []);
 });

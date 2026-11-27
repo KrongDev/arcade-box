@@ -66,11 +66,27 @@ test('폰: 사용자가 창을 닫으면 canceled. 그 밖의 실패는 부품�
   assert.deepEqual(await signIn('n2'), { idToken: 'header.payload.sig' });
 });
 
-test('개발용 로그인: 입력한 이름으로 dev:<이름>:<nonce>를 만든다 (서버의 개발용 확인기와 짝). 닫거나 이름이 틀리면 canceled', async () => {
-  const answers: Array<string | null> = ['tester', null, '한글 이름', ' alice '];
-  const signIn = devGoogleSignIn(() => answers.shift() ?? null);
+test('개발용 로그인: 입력한 이름으로 dev:<이름>:<nonce>를 만든다 (서버의 개발용 확인기와 짝). 닫으면 canceled, 틀린 이름이면 까닭을 붙여 다시 묻는다', async () => {
+  const answers: Array<string | null> = ['tester', null, 'me@example.com', 'me_example', '한글 이름', null, ' alice '];
+  const hints: Array<string | undefined> = [];
+  const signIn = devGoogleSignIn((hint) => {
+    hints.push(hint);
+    return answers.shift() ?? null;
+  });
   assert.deepEqual(await signIn('nonce_1'), { idToken: 'dev:tester:nonce_1' });
   assert.equal(await signIn('nonce_2'), 'canceled');
-  assert.equal(await signIn('nonce_3'), 'canceled');
-  assert.deepEqual(await signIn('nonce_4'), { idToken: 'dev:alice:nonce_4' });
+  assert.deepEqual(await signIn('nonce_3'), { idToken: 'dev:me_example:nonce_3' }, '틀린 이름 뒤 다시 물어 받은 이름');
+  assert.equal(await signIn('nonce_4'), 'canceled', '틀린 이름 뒤 닫으면 취소');
+  assert.deepEqual(await signIn('nonce_5'), { idToken: 'dev:alice:nonce_5' });
+  assert.equal(hints[0], undefined);
+  assert.match(hints[3] ?? '', /영문/, '다시 물을 때 쓸 수 있는 글자를 알려 준다');
+});
+
+test('폰: 폰에 Google 계정이 없으면(NO_CREDENTIAL_AVAILABLE) code가 no_account인 오류다', async () => {
+  const none = fakePlugin({
+    async signIn() {
+      throw Object.assign(new Error('No credentials available'), { code: 'NO_CREDENTIAL_AVAILABLE' });
+    },
+  });
+  await assert.rejects(googleSignInWith(none.plugin, 'id')('n'), (err: Error & { code?: string }) => err.code === 'no_account');
 });

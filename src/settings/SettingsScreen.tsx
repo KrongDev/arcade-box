@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccountSection } from '../account/AccountSection.tsx';
-import { accountStore, isLinked, type AccountResult, type LinkResult } from '../account/index.ts';
+import { AccountSection, RESTART_NOTICE } from '../account/AccountSection.tsx';
+import { accountStore, isLinked, type AccountProgress, type AccountResult, type LinkResult } from '../account/index.ts';
 import { LinkConflictDialog } from '../account/LinkConflictDialog.tsx';
 import { LogoutDialog } from '../account/LogoutDialog.tsx';
 import { platform } from '../platform';
@@ -32,9 +32,13 @@ const SYNC_LABEL: Record<SyncStatus, string> = {
 export interface AccountActions {
   /** 이 기기에 구글 로그인 창이 있는지 (platform.googleSignIn). 없으면 버튼을 숨긴다 */
   canSignIn: boolean;
-  link(): Promise<LinkResult>;
-  logout(): Promise<AccountResult>;
+  /** progress('sending'): 못 보낸 판을 판 사이 간격을 두며 보내는 중 */
+  link(progress?: (p: AccountProgress) => void): Promise<LinkResult>;
+  logout(progress?: (p: AccountProgress) => void): Promise<AccountResult>;
 }
+
+/** 빈 손님이라 묻지 않고 Google 계정 기록으로 이어 했을 때 처음 화면에 잠깐 보여 주는 글 */
+const CONTINUED = 'Google 계정 기록으로 이어 해요';
 
 /** 지금 떠 있는 창. 하나만 뜬다 */
 type Dialog = { kind: 'erase' } | { kind: 'logout' } | { kind: 'conflict'; result: Extract<LinkResult, { kind: 'conflict' }> } | null;
@@ -42,7 +46,7 @@ type Dialog = { kind: 'erase' } | { kind: 'logout' } | { kind: 'conflict'; resul
 /**
  * 설정 (스펙 5.6, 시안 ④⑤⑥): 맨 위 계정 묶음, 효과음·진동, 도움말과 데이터 저장 안내, 내 기록 지우기(연결한 사람은 계정 삭제).
  * 효과음·진동은 끄면 바로 꺼지고 켜면 한 번 들려주며, 값은 대기열로 서버에도 보낸다 (표 K3).
- * 뒤로 버튼 (표 K2): 창(충돌, 로그아웃·삭제 확인)이 떠 있으면 창만 닫고, 아니면 메인으로. 하는 중인 창은 닫지 않는다.
+ * 뒤로 버튼 (표 K2): 창(충돌, 로그아웃·삭제 확인)이 떠 있으면 창만 닫고, 아니면 메인으로. 하는 중(로그인, 창의 일)에는 아무것도 닫지 않는다.
  */
 export function SettingsScreen({
   onExit,
@@ -58,8 +62,8 @@ export function SettingsScreen({
   account: AccountActions;
   /** 내 기록 지우기·계정 삭제 (서버에서 같은 일) */
   erase: () => Promise<AccountResult>;
-  /** 계정이 바뀐 뒤(지움, 로그아웃, 다른 계정으로 이어 하기) 처음 화면으로 */
-  onErased: () => void;
+  /** 계정이 바뀐 뒤(지움, 로그아웃, 다른 계정으로 이어 하기) 처음 화면으로. notice는 처음 화면에 잠깐 보여 줄 글 */
+  onErased: (notice?: string) => void;
 }) {
   const insets = useSafeArea();
   const settings = useStore(settingsStore);
@@ -72,18 +76,25 @@ export function SettingsScreen({
     working.current = busy;
   }, []);
   const { link } = account;
-  const linkAndAsk = useCallback(async () => {
-    const result = await link();
+  /** 설정 화면이 계정 묶음에 넘기는 글 (충돌 창이 다시 로그인하라며 닫혔을 때). 다시 로그인하면 지운다 */
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
+  const linkAndAsk = useCallback(async (progress: (p: AccountProgress) => void) => {
+    setAccountNotice(null);
+    const result = await link(progress);
+    // 빈 손님이라 묻지 않고 이어 했다: 처음 화면으로 가며 알린다
+    if (result.kind === 'continued') onErased(CONTINUED);
     // 이미 기록이 있는 계정: 고를 때까지 아무것도 바뀌지 않는다. 창을 닫으면(취소) 손님 그대로다
     if (result.kind === 'conflict') setDialog({ kind: 'conflict', result });
     return result;
-  }, [link]);
+  }, [link, onErased]);
 
   useEffect(
     () =>
       platform.onBack(() => {
+        // 하는 중(로그인, 창의 일)에는 닫지 않는다: 로그인 결과(충돌 창)를 띄울 화면이 남아 있어야 한다
+        if (working.current) return;
         if (!dialog) onExit();
-        else if (!working.current) closeDialog();
+        else closeDialog();
       }),
     [dialog, closeDialog, onExit],
   );
@@ -99,7 +110,7 @@ export function SettingsScreen({
         </h1>
       </div>
 
-      <AccountSection canSignIn={account.canSignIn} onLink={linkAndAsk} onLogout={() => setDialog({ kind: 'logout' })} />
+      <AccountSection canSignIn={account.canSignIn} onLink={linkAndAsk} onLogout={() => setDialog({ kind: 'logout' })} onBusyChange={onWorking} notice={accountNotice} />
 
       <section className="settings-group" aria-labelledby="settings-sound">
         <h2 id="settings-sound" className="settings-group-title">
@@ -170,15 +181,19 @@ export function SettingsScreen({
         홈으로
       </button>
 
-      {dialog?.kind === 'erase' && <EraseDialog linked={linked} erase={erase} onClose={closeDialog} onErased={onErased} onBusyChange={onWorking} />}
-      {dialog?.kind === 'logout' && <LogoutDialog logout={account.logout} onClose={closeDialog} onDone={onErased} onBusyChange={onWorking} />}
+      {dialog?.kind === 'erase' && <EraseDialog linked={linked} erase={erase} onClose={closeDialog} onErased={() => onErased()} onBusyChange={onWorking} />}
+      {dialog?.kind === 'logout' && <LogoutDialog logout={account.logout} onClose={closeDialog} onDone={() => onErased()} onBusyChange={onWorking} />}
       {dialog?.kind === 'conflict' && (
         <LinkConflictDialog
           mine={dialog.result.mine}
           theirs={dialog.result.theirs}
           continueWithAccount={dialog.result.useTheirs}
           onClose={closeDialog}
-          onDone={onErased}
+          onDone={() => onErased()}
+          onRestart={() => {
+            setDialog(null);
+            setAccountNotice(RESTART_NOTICE);
+          }}
           onBusyChange={onWorking}
         />
       )}

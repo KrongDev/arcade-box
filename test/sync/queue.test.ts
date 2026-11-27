@@ -674,3 +674,23 @@ test('pause: 멈춘 동안에도 clear는 된다. 빈 대기열을 다시 열면
   assert.equal(t.sent.length, 0);
   assert.deepEqual(t.saved(), []);
 });
+
+test('throttled: 판 사이 3초 규칙(too_fast)으로 간격을 두는 중이면 참이고, 연결 문제로 남은 것은 거짓이다 (연결·로그아웃이 기다릴지 알려고)', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(rejected(429, 'too_fast'));
+  t.queue.enqueue(run('key-tttt1'));
+  t.queue.enqueue(run('key-tttt2'));
+  assert.equal(await t.queue.flush(), false);
+  assert.equal(t.queue.throttled(), true);
+  t.timers.shift()!.fn();
+  await t.queue.whenIdle();
+  assert.equal(t.queue.state().size, 0);
+  assert.equal(t.queue.throttled(), false, '다 보내면 내린다');
+
+  t.failures.push(offline());
+  t.queue.enqueue(run('key-tttt3'));
+  assert.equal(await t.queue.flush(), false);
+  assert.equal(t.queue.throttled(), false, '연결이 없어 남은 것은 간격이 아니다');
+  assert.equal(t.queue.state().waiting, true);
+});

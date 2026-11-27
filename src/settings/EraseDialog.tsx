@@ -45,7 +45,8 @@ export function EraseDialog({
     const result = await erase();
     if (result !== 'done') {
       started.current = false;
-      setState(result);
+      // 삭제는 대기열을 보내지 않아 'slow'가 오지 않는다. 와도 "지금은 지울 수 없어요"로 보인다
+      setState(result === 'slow' ? 'error' : result);
       return;
     }
     setState('done');

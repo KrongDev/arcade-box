@@ -72,7 +72,7 @@ test('왕복: 손님 A가 코인을 벌고 연결 → 새 기기의 손님 B가 
     // 이어 하기
     const seen: number[] = [];
     const unsub = walletStore.subscribe(() => seen.push(walletStore.get().confirmed));
-    assert.equal(await result.useTheirs(), true);
+    assert.equal(await result.useTheirs(), 'done');
     unsub();
     assert.equal(b.session.userId(), accountId, 'B는 A의 계정이 된다');
     assert.equal(walletStore.get().confirmed, 65, 'B의 화면에 A의 코인이 보인다');
@@ -115,6 +115,8 @@ test('왕복: 이어 하기 하는 사이 보내는 중이던 손님의 판은 �
 
     const b = await w.newDevice();
     assert.equal(await b.session.ensure(), true);
+    // 손님에게 기록이 있어야 묻는다 (빈 손님은 묻지 않고 이어 한다)
+    await earn(w, b, 5);
     const result = await linkGoogle(b.linkDeps('dave'));
     if (result.kind !== 'conflict') return assert.fail('충돌이어야 한다');
 
@@ -134,7 +136,7 @@ test('왕복: 이어 하기 하는 사이 보내는 중이던 손님의 판은 �
       w.net.gate.delete('POST /v2/me/runs');
       release();
     }
-    assert.equal(await choosing, true);
+    assert.equal(await choosing, 'done');
     await b.queue.whenIdle();
     assert.equal(w.net.requests.filter((r) => r === 'POST /v2/me/runs').length, 1, '판은 한 번만 갔다');
     assert.ok(w.net.requests.indexOf('POST /v2/me/runs') < w.net.requests.indexOf('POST /v2/auth/link/resolve'));
@@ -162,11 +164,8 @@ test('왕복: 로그아웃한 기기는 새 손님이고 잔액이 0이다. 계�
     assert.equal((await serverMe(w)).balance, 0);
     assert.deepEqual(accountStore.get().providers, ['guest']);
 
-    // 계정의 잔액은 그대로 (못 보낸 판까지 들어갔다): 다시 연결하면 충돌 창에 보인다
-    const again = await linkGoogle(w.linkDeps('erin'));
-    if (again.kind !== 'conflict') return assert.fail('충돌이어야 한다');
-    assert.equal(again.theirs.coins, 65);
-    assert.equal(await again.useTheirs(), true);
+    // 계정의 잔액은 그대로 (못 보낸 판까지 들어갔다): 빈 손님이라 다시 로그인하면 묻지 않고 이어 한다
+    assert.deepEqual(await linkGoogle(w.linkDeps('erin')), { kind: 'continued' });
     assert.equal(w.session.userId(), accountId);
     assert.equal(walletStore.get().confirmed, 65);
   }));
@@ -211,4 +210,146 @@ test('왕복: 계정 삭제 → 서버의 계정이 지워지고 새 손님으�
     assert.deepEqual(accountStore.get().providers, ['guest']);
     // 지운 계정의 구글은 다시 연결할 수 있다 (충돌 없이)
     assert.deepEqual(await linkGoogle(w.linkDeps('gina')), { kind: 'linked' });
+  }));
+
+test('왕복: 연결 없이 세 판 → 연결이 돌아옴 → 바로 로그아웃하면 세 판이 모두 그 계정에 들어간 뒤에 끝난다 (판 사이 3초 규칙을 기다림)', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    const accountId = w.session.userId();
+    assert.deepEqual(await linkGoogle(w.linkDeps('henry')), { kind: 'linked' });
+    w.net.online = false;
+    for (const coins of [10, 20, 30]) {
+      w.clock.advance(5000);
+      w.playPinball(coins, 1000 + coins);
+    }
+    assert.equal(await w.queue.flush(), false);
+    assert.equal(w.queue.state().size, 3);
+    // 연결이 돌아왔다. 대기열의 다시 보내기 예약은 아직 오지 않았다
+    w.net.online = true;
+    const progress: string[] = [];
+    assert.equal(await logout(w.linkDeps('henry'), (p) => progress.push(p)), 'done');
+    assert.deepEqual(progress, ['sending'], '판 사이 간격을 기다리는 동안 보내는 중이라고 알린다');
+    assert.notEqual(w.session.userId(), accountId);
+    assert.deepEqual(await linkGoogle(w.linkDeps('henry')), { kind: 'continued' });
+    assert.equal(walletStore.get().confirmed, 60, '세 판이 모두 계정에 들어갔다');
+  }));
+
+test('왕복: 연결 없이 세 판을 한 손님이 연결이 돌아오자 바로 로그인하면, 세 판이 손님 기록에 들어간 뒤 연결된다', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    w.net.online = false;
+    for (const coins of [5, 6, 7]) {
+      w.clock.advance(5000);
+      w.playPinball(coins, 1000 + coins);
+    }
+    assert.equal(await w.queue.flush(), false);
+    w.net.online = true;
+    assert.deepEqual(await linkGoogle(w.linkDeps('iris')), { kind: 'linked' });
+    assert.equal(w.queue.state().size, 0);
+    assert.equal((await serverMe(w)).balance, 18);
+    assert.deepEqual(accountStore.get().providers.includes('google'), true);
+  }));
+
+test('왕복: 이어 하기의 답만 잃으면 실패로 보이지만 곧 계정이 바뀐 것을 알아 기기를 비운다. 손님의 못 보낸 판은 계정으로 가지 않는다', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    const accountId = w.session.userId();
+    await earn(w, w, 40);
+    assert.deepEqual(await linkGoogle(w.linkDeps('jack')), { kind: 'linked' });
+
+    const b = await w.newDevice();
+    assert.equal(await b.session.ensure(), true);
+    await earn(w, b, 5);
+    const result = await linkGoogle(b.linkDeps('jack'));
+    if (result.kind !== 'conflict') return assert.fail('충돌이어야 한다');
+    // 손님의 판 하나가 아직 못 간 채 남아 있다 (판 경로만 닿지 않음)
+    w.net.offlinePaths.add('/v2/me/runs');
+    w.clock.advance(5000);
+    b.playPinball(25, 1025);
+    assert.equal(await b.queue.flush(), false);
+    // 서버는 이어 하기를 했는데 답이 오는 길에 끊겼다
+    w.net.loseAnswer.add('POST /v2/auth/link/resolve');
+    assert.equal(await result.useTheirs(), 'offline');
+    await b.switching();
+    assert.equal(b.switches(), 1, '내 상태를 다시 받다가 계정이 바뀐 것을 알았다');
+    assert.equal(b.session.userId(), accountId, '같은 기기 비밀값으로 다시 받은 세션은 계정의 것');
+    assert.equal(b.queue.state().size, 0, '손님 때 넣은 판은 버렸다');
+    assert.deepEqual(JSON.parse(b.storage.data.get(STORAGE_KEYS.records) ?? '{}'), {}, '손님의 기록(서버가 아직 확인하지 않은 것)도 비웠다');
+    w.net.offlinePaths.clear();
+    await b.queue.flush();
+    assert.equal((await serverMe(b)).balance, 40, '계정에 손님의 판이 더해지지 않았다');
+    assert.equal(walletStore.get().confirmed, 40, '화면은 계정의 코인');
+  }));
+
+test('왕복: 로그아웃의 답만 잃으면 실패로 보이지만 곧 새 손님이 된 것을 알아 기기를 비운다. 계정의 잔액은 그대로다', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    const accountId = w.session.userId();
+    await earn(w, w, 30);
+    assert.deepEqual(await linkGoogle(w.linkDeps('kate')), { kind: 'linked' });
+    w.net.loseAnswer.add('POST /v2/auth/logout');
+    assert.equal(await logout(w.linkDeps('kate')), 'offline');
+    await w.switching();
+    assert.equal(w.switches(), 1);
+    const guest = w.session.userId();
+    assert.ok(guest && guest !== accountId, '서버가 준 새 손님');
+    assert.equal(walletStore.get().confirmed, 0, '화면은 새 손님 (앞 계정의 코인이 남지 않음)');
+    assert.deepEqual(accountStore.get().providers, ['guest']);
+    assert.deepEqual(await linkGoogle(w.linkDeps('kate')), { kind: 'continued' });
+    assert.equal(walletStore.get().confirmed, 30, '계정의 잔액은 그대로');
+  }));
+
+test('왕복: 세션이 알아챈 그 요청(옛 사용자의 판)은 새 사용자로 다시 가지 않는다 (다른 폰에서 계정을 지운 경우)', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    await earn(w, w, 30);
+    assert.deepEqual(await linkGoogle(w.linkDeps('liam')), { kind: 'linked' });
+    // 다른 폰(같은 계정)이 계정을 지웠다
+    const other = await w.newDevice();
+    assert.equal(await other.session.ensure(), true);
+    assert.deepEqual(await linkGoogle(other.linkDeps('liam')), { kind: 'continued' });
+    assert.equal(await deleteAccount(other.linkDeps('liam')), 'done');
+    // 이 폰으로 돌아와 한 판
+    await w.restart();
+    w.clock.advance(5000);
+    w.playPinball(9, 1009);
+    await w.queue.flush();
+    await w.switching();
+    assert.equal(w.switches(), 1, '계정이 지워져 새 손님이 된 것을 알았다');
+    assert.equal(w.queue.state().size, 0);
+    assert.equal((await serverMe(w)).balance, 0, '지운 계정 때 넣은 판이 새 손님에게 가지 않았다');
+    assert.equal(walletStore.get().confirmed, 0);
+  }));
+
+test('왕복: 빈 손님(새 폰)이 기록 있는 계정으로 로그인하면 창 없이 이어 하고 계정의 코인이 보인다', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    const accountId = w.session.userId();
+    await earn(w, w, 45);
+    assert.deepEqual(await linkGoogle(w.linkDeps('nora')), { kind: 'linked' });
+    const b = await w.newDevice();
+    assert.equal(await b.session.ensure(), true);
+    assert.deepEqual(await linkGoogle(b.linkDeps('nora')), { kind: 'continued' });
+    assert.equal(b.session.userId(), accountId);
+    assert.equal(walletStore.get().confirmed, 45);
+    assert.ok(accountStore.get().providers.includes('google'));
+    assert.equal((await serverMe(b)).balance, 45);
+  }));
+
+test('왕복: 코인 0·게임 0이지만 아이템을 가진 손님은 묻는다 (창이 뜨고, 고르기 전에는 아무것도 바뀌지 않는다)', () =>
+  withWorld(async (w) => {
+    assert.equal(await w.session.ensure(), true);
+    await earn(w, w, 45);
+    assert.deepEqual(await linkGoogle(w.linkDeps('omar')), { kind: 'linked' });
+    const b = await w.newDevice();
+    assert.equal(await b.session.ensure(), true);
+    const guestB = b.session.userId()!;
+    const granted = await w.admin(['grant', guestB, 'pinball.ball.gold', '--reason', '시험', '--yes']);
+    assert.equal(granted.code, 0, granted.text);
+    const result = await linkGoogle(b.linkDeps('omar'));
+    assert.equal(result.kind, 'conflict');
+    if (result.kind !== 'conflict') return;
+    assert.deepEqual(result.mine, { coins: 0, games: 0 });
+    assert.equal(b.session.userId(), guestB);
+    assert.deepEqual((await serverMe(b)).owned, ['pinball.ball.gold']);
   }));
