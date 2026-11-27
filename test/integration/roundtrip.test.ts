@@ -202,7 +202,7 @@ test('왕복: 처음 켰을 때 연결이 없어도 판을 받아 두고, 연결
 const ME_KEYS = { userId: 1, providers: 1, balance: 1, owned: 1, equipped: 1, settings: 1, rewards: 1, runCoins: 1, boards: 1, serverDate: 1 } satisfies Record<keyof Me, 1>;
 const RUN_KEYS = { boardId: 1, recordValue: 1, isBest: 1, firstClear: 1, coins: 1, coinsLeftToday: 1, balance: 1, replayed: 1 } satisfies Record<keyof RunAnswer, 1>;
 const CATALOG_KEYS = { serverDate: 1, games: 1, products: 1 } satisfies Record<keyof Catalog, 1>;
-const GAME_KEYS = { id: 1, name: 1, description: 1, iconUrl: 1, sortOrder: 1, product: 1, boards: 1 } satisfies Record<keyof CatalogGame, 1>;
+const GAME_KEYS = { id: 1, name: 1, description: 1, iconUrl: 1, sortOrder: 1, productId: 1, product: 1, boards: 1 } satisfies Record<keyof CatalogGame, 1>;
 const PRODUCT_KEYS = { id: 1, kind: 1, name: 1, description: 1, iconUrl: 1, gameId: 1, slot: 1, access: 1, prices: 1 } satisfies Record<keyof CatalogProduct, 1>;
 const ATTENDANCE_KEYS = { coins: 1, balance: 1, replayed: 1 } satisfies Record<keyof AttendanceAnswer, 1>;
 const SESSION_KEYS = { userId: 1, token: 1, expiresAt: 1 } satisfies Record<keyof SessionGrant, 1>;

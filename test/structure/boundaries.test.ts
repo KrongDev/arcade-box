@@ -94,8 +94,13 @@ test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면
   assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { CoinStrip } from '../wallet/CoinStrip';` }), []);
   assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { R } from '../wallet/parts/Row.tsx';` }), ['internal: home/HomeScreen.tsx → wallet/parts/Row.tsx']);
   assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { c } from '../wallet/coinStrip.tsx';` }), ['internal: home/HomeScreen.tsx → wallet/coinStrip.tsx']);
+  // 그 예외는 화면을 놓는 쪽(app, home, 다른 도메인의 화면)만 쓴다: 규칙·저장소 파일이 화면 파일을 거쳐 속을 가져가지 않게
+  assert.deepEqual(check({ ...screens, 'app/App.tsx': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), []);
+  assert.deepEqual(check({ ...screens, 'shop/ShopScreen.tsx': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), []);
+  assert.deepEqual(check({ ...screens, 'shop/rules.ts': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), ['internal: shop/rules.ts → wallet/CoinStrip.tsx']);
+  assert.deepEqual(check({ ...screens, 'shop/parts/Row.tsx': `import { CoinStrip } from '../../wallet/CoinStrip.tsx';` }), ['internal: shop/parts/Row.tsx → wallet/CoinStrip.tsx']);
   // 화면이어도 방향은 지킨다
-  assert.deepEqual(check({ ...screens, 'catalog/x.tsx': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), ['direction: catalog/x.tsx → wallet/CoinStrip.tsx']);
+  assert.deepEqual(check({ ...screens, 'catalog/Picker.tsx': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), ['direction: catalog/Picker.tsx → wallet/CoinStrip.tsx']);
   assert.deepEqual(check({ 'app/App.tsx': `import { s } from '../sync/queue.ts';` }), ['internal: app/App.tsx → sync/queue.ts']);
   // 속 파일을 거꾸로 가져오면 둘 다 걸린다
   assert.deepEqual(check({ 'wallet/x.ts': `import { r } from '../shop/rules.ts';` }), ['internal: wallet/x.ts → shop/rules.ts', 'direction: wallet/x.ts → shop/rules.ts']);

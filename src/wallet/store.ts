@@ -34,11 +34,17 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 /**
  * 판의 답으로 잔액과 오늘 번 코인을 맞춘다. 모양이 틀린 답은 무시한다.
  * - 다시 보낸 판의 답(replayed)은 처음 반영 때의 값이라 쓰지 않는다 (sync가 대기열을 비운 뒤 내 상태를 다시 받는다)
+ * - 보내는 사이 다른 쓰기의 답이 왔으면(fresh 거짓) 쓰지 않고 내 상태를 다시 받게 한다
  * - 판의 날짜가 지갑의 날짜와 다르면 남은 양을 쓰지 않는다
  * - 남은 양이 지갑이 아는 것보다 많으면 서버의 날이 바뀐 것이다: 날짜를 모름으로 두고 내 상태를 다시 받게 한다
  */
-function applyRunAnswer(op: Extract<QueueOp, { kind: 'run' }>, answer: Partial<RunAnswer> | null): void {
+function applyRunAnswer(op: Extract<QueueOp, { kind: 'run' }>, answer: Partial<RunAnswer> | null, fresh: boolean): void {
   if (!answer || answer.replayed === true || !isNum(answer.balance) || !(answer.coinsLeftToday === null || isNum(answer.coinsLeftToday))) return;
+  // 보내는 사이 다른 쓰기(출석·구매)의 답이 먼저 왔으면 이 잔액은 서버가 반영한 차례로 낡았을 수 있다: 대기열이 비면 내 상태를 다시 받는다
+  if (!fresh) {
+    markMeStale();
+    return;
+  }
   const { balance, coinsLeftToday } = answer;
   walletStore.set((w) => {
     const next = { ...w, confirmed: balance };
@@ -66,8 +72,8 @@ export function bindWallet(): () => void {
       })),
     ),
     onQueueChange(applyQueue),
-    onSent((op, answer) => {
-      if (op.kind === 'run') applyRunAnswer(op, answer as Partial<RunAnswer> | null);
+    onSent((op, answer, meta) => {
+      if (op.kind === 'run') applyRunAnswer(op, answer as Partial<RunAnswer> | null, meta?.fresh !== false);
     }),
     onLocalReset(() => walletStore.set(INITIAL_WALLET)),
   ];

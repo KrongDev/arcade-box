@@ -31,6 +31,10 @@ export interface BootDeps {
   now: () => number;
   /** 앱이 앞으로 돌아올 때 (platform.onResume) */
   onResume?: (handler: (awayMs: number) => void) => () => void;
+  /** 연결이 돌아왔다고 웹뷰가 알릴 때 (platform.onOnline) */
+  onOnline?: (handler: () => void) => () => void;
+  /** 켜는 단계 하나가 던졌을 때 (개발 빌드에서 로그). 던져도 다음 단계로 간다 */
+  onError?: (error: unknown, step: string) => void;
 }
 
 /** 화면이 쓰는 것: 켤 때 만든 서버 부르기·세션·대기열 */
@@ -49,6 +53,11 @@ export interface AppServices {
   refreshCatalogIfStale(): Promise<void>;
   /** 세션이 없으면 받고, 내 상태와 (오래됐으면) 목록을 다시 받는다 */
   connect(): Promise<boolean>;
+  /**
+   * 못 보낸 것이 남았고 보내는 중이 아니면 지금 한 번 보내 보고 연결을 잇는다 (게임에서 메인으로 돌아올 때).
+   * 실패하면 대기열은 원래 간격(3·10·30·60·300초)으로 돌아간다
+   */
+  nudge(): void;
   /** 지금 하던 연결·보내기가 끝날 때까지 (테스트) */
   whenSettled(): Promise<void>;
   /** 잇던 것을 모두 끊는다 */
@@ -62,20 +71,33 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
   session = createSession({ secrets: deps.secrets, guest: guestLogin(api), randomSecret: newDeviceSecret });
   const queue = createSyncQueue({ api, storage, schedule: deps.schedule });
 
+  // 켜는 단계는 하나가 던져도 다음 단계로 간다: 화면은 무엇이 있든 뜬다 (Review Focus 3). 던진 것은 onError로 알린다
+  const offs: Array<() => void> = [];
+  const step = async (name: string, fn: () => unknown): Promise<void> => {
+    try {
+      const off = await fn();
+      if (typeof off === 'function') offs.push(off as () => void);
+    } catch (error) {
+      deps.onError?.(error, name);
+    }
+  };
+
   // 도메인 저장소를 내 상태·대기열 알림에 잇는다 (켜기 전에: 저장된 내 상태를 펴면 바로 받게)
-  const offs: Array<() => void> = [bindWallet(), bindEntitlement(), bindReward(), bindSettings(), bindAccount()];
+  for (const [name, bind] of [['wallet', bindWallet], ['entitlement', bindEntitlement], ['reward', bindReward], ['settings', bindSettings], ['account', bindAccount]] as const) {
+    await step(name, bind);
+  }
   // 판을 보냈으면 대기열을 다 비운 뒤 내 상태를 한 번 다시 받는다: 받은 내 상태가 기기에 저장돼서,
   // 다음에 연결 없이 켜도 마지막으로 본 잔액(보다 작지 않은 값)이 보인다
-  offs.push(
+  await step('sent', () =>
     onSent((op) => {
       if (op.kind === 'run') markMeStale();
     }),
   );
-  await loadCatalog(storage);
-  offs.push(await startPlay(storage, { orderingOf: (boardId) => boardOrdering(catalogStore.get().catalog, boardId) }));
-  await loadCachedMe(storage);
-  await session.load();
-  await queue.start();
+  await step('catalog', () => loadCatalog(storage));
+  await step('play', () => startPlay(storage, { orderingOf: (boardId) => boardOrdering(catalogStore.get().catalog, boardId) }));
+  await step('me', () => loadCachedMe(storage));
+  await step('session', () => session.load());
+  await step('queue', () => queue.start());
 
   const pending = new Set<Promise<unknown>>();
   const track = <T>(p: Promise<T>): Promise<T> => {
@@ -84,7 +106,9 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
     return p;
   };
 
-  const doRefreshMe = () => refreshMe({ api, storage, queue });
+  // 세 번 받아도 그사이 쓰기가 끼어 펴지 못했으면, 잠시 뒤 한 번 더 받는다 (대기열이 비어 있으면 다른 누구도 다시 받지 않는다)
+  const RETRY_ME_MS = 1000;
+  const doRefreshMe = (): Promise<boolean> => refreshMe({ api, storage, queue, retryLater: (again) => deps.schedule(() => void track(Promise.resolve(again())), RETRY_ME_MS) });
   // 켤 때와 메인 화면을 열 때가 겹쳐도 목록은 한 번만 받는다
   // 켤 때는 저장된 목록이 10분 안의 것이어도 한 번 받는다 (이번 실행에서 받았으면 다시 받지 않는다)
   let catalogInflight: Promise<boolean> | null = null;
@@ -99,7 +123,17 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
     return catalogInflight;
   };
 
+  /** 던지지 않는다: 무엇이 실패해도 false (켤 때의 online이 거부되지 않게) */
   async function connect(catalogAlways: boolean): Promise<boolean> {
+    try {
+      return await connectOnce(catalogAlways);
+    } catch (error) {
+      deps.onError?.(error, 'connect');
+      return false;
+    }
+  }
+
+  async function connectOnce(catalogAlways: boolean): Promise<boolean> {
     if (!(await session.ensure())) return false;
     const me = await doRefreshMe();
     if (catalogInflight) await catalogInflight;
@@ -109,10 +143,22 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
 
   const online = track(connect(true));
 
+  // 연결이 돌아왔다는 알림이 오면: 다시 보내기 예약(최대 5분)을 기다리지 않고 지금 보내 본다
+  const onOnline = deps.onOnline;
+  if (onOnline) {
+    await step('online', () =>
+      onOnline(() => {
+        void track(queue.flush());
+        void track(connect(false));
+      }),
+    );
+  }
+
   // 앞으로 돌아오면: 밀린 판을 보내고 내 상태를 다시 받는다 (켜 둔 채 서버의 날이 바뀌었을 수 있다)
-  if (deps.onResume) {
-    offs.push(
-      deps.onResume(() => {
+  const onResume = deps.onResume;
+  if (onResume) {
+    await step('resume', () =>
+      onResume(() => {
         void track(queue.flush());
         void track(connect(false));
       }),
@@ -134,6 +180,12 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
       else if (isStale(catalogStore.get().fetchedAt, deps.now())) await track(doRefreshCatalog());
     },
     connect: () => track(connect(false)),
+    nudge() {
+      const s = queue.state();
+      if (s.size === 0 || s.sending) return;
+      void track(queue.flush());
+      void track(connect(false));
+    },
     async whenSettled() {
       while (pending.size > 0) await Promise.allSettled([...pending]);
       await queue.whenIdle();

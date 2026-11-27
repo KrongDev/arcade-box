@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { startApp, type AppServices } from '../../src/app/boot.ts';
 import { BUILTIN_CATALOG, CATALOG_KEY, catalogStore } from '../../src/catalog/index.ts';
-import { emitLocalReset, STORAGE_KEYS } from '../../src/sync/index.ts';
+import { emitLocalReset, noteServerWrite, STORAGE_KEYS, writeEpoch } from '../../src/sync/index.ts';
 import { walletStore } from '../../src/wallet/index.ts';
 import { memoryStore } from '../helpers/memory-store.ts';
 import { sampleMe } from '../helpers/sample-me.ts';
@@ -16,10 +16,10 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 function fakeServer(opts: { online?: boolean; gate?: Promise<void> } = {}) {
   const requests: string[] = [];
-  const state = { balance: 4250 };
+  const state = { balance: 4250, online: opts.online !== false };
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     await opts.gate;
-    if (opts.online === false) throw new TypeError('fetch failed');
+    if (!state.online) throw new TypeError('fetch failed');
     const url = new URL(String(input));
     const what = `${init?.method ?? 'GET'} ${url.pathname}`;
     requests.push(what);
@@ -126,4 +126,92 @@ test('켜기: 판을 보내면 내 상태를 다시 받아 저장해 둔다 (껐
   assert.equal(walletStore.get().confirmed, 4315);
   const cached = JSON.parse(storage.data.get(STORAGE_KEYS.me) ?? '{}') as { balance?: number };
   assert.equal(cached.balance, 4315);
+});
+
+test('켜기: 켜는 단계 하나가 던져도(앞으로 돌아옴 등록 실패 등) 화면을 띄울 수 있게 끝까지 간다', async () => {
+  const errors: unknown[] = [];
+  const app = await boot({
+    ...base,
+    storage: memoryStore(),
+    secrets: memoryStore(),
+    fetch: fakeServer({ online: false }).fetch,
+    onResume: () => {
+      throw new Error('등록 실패');
+    },
+    onError: (e) => errors.push(e),
+  });
+  assert.equal(await app.online, false);
+  assert.equal(errors.length, 1);
+});
+
+test('켜기: 내 상태를 세 번 받아도 그사이 쓰기가 끼어 펴지 못하면 잠시 뒤 다시 받아, 결국 서버 값과 같아진다', async () => {
+  const server = fakeServer();
+  const timers: Array<() => void> = [];
+  const app = await boot({ ...base, storage: memoryStore(), secrets: memoryStore(), fetch: server.fetch, schedule: (fn) => void timers.push(fn) });
+  await app.online;
+  // 이제부터 GET /v2/me가 가는 동안 매번 다른 쓰기의 답이 온다
+  let busy = true;
+  const originalGet = app.api.get.bind(app.api);
+  app.api.get = (async <T,>(path: string, opts?: { auth?: boolean }) => {
+    const answer = await originalGet<T>(path, opts);
+    if (busy && path === '/v2/me') noteServerWrite(writeEpoch());
+    return answer;
+  }) as typeof app.api.get;
+  server.state.balance = 5000;
+  assert.equal(await app.refreshMe(), false);
+  assert.notEqual(walletStore.get().confirmed, 5000, '낡았을 수 있는 답은 펴지 않는다');
+  assert.ok(timers.length > 0, '다시 받기를 예약했다');
+  busy = false;
+  timers.splice(0).forEach((fn) => fn());
+  await app.whenSettled();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(walletStore.get().confirmed, 5000);
+});
+
+const runOp = (key: string) => ({ kind: 'run' as const, key, report: { boardId: 'pinball', coins: 65, score: 900 }, expected: 65, day: '2026-11-27', gameVersion: null, value: 900 });
+
+test('켜기: 연결 없음으로 기다리는 중에 브라우저·웹뷰의 online 알림이 오면 예약을 기다리지 않고 바로 보낸다', async () => {
+  const server = fakeServer();
+  const timers: Array<{ fn: () => void; ms: number }> = [];
+  const hook: { online: (() => void) | null } = { online: null };
+  const app = await boot({ ...base, storage: memoryStore(), secrets: memoryStore(), fetch: server.fetch, schedule: (fn, ms) => void timers.push({ fn, ms }), onOnline: (h) => ((hook.online = h), () => (hook.online = null)) });
+  await app.online;
+  server.state.online = false;
+  app.queue.enqueue(runOp('online-run-1'));
+  await app.whenSettled();
+  assert.equal(walletStore.get().online, false, '연결되면 +65');
+  assert.ok(timers.length > 0, '원래 간격으로 다시 보내기를 예약했다');
+  server.state.online = true;
+  hook.online!();
+  await app.whenSettled();
+  assert.equal(app.queue.state().size, 0, '예약을 기다리지 않고 보냈다');
+  assert.equal(walletStore.get().online, true);
+  assert.equal(walletStore.get().confirmed, 4315);
+  app.stop();
+  assert.equal(hook.online, null, '멈추면 등록을 거둔다');
+});
+
+test('켜기: nudge(게임에서 메인으로 돌아올 때)는 남은 것이 있고 보내는 중이 아니면 바로 보내 본다. 실패하면 원래 간격으로', async () => {
+  const server = fakeServer();
+  const timers: Array<{ fn: () => void; ms: number }> = [];
+  const app = await boot({ ...base, storage: memoryStore(), secrets: memoryStore(), fetch: server.fetch, schedule: (fn, ms) => void timers.push({ fn, ms }) });
+  await app.online;
+  server.state.online = false;
+  app.queue.enqueue(runOp('nudge-run-1'));
+  await app.whenSettled();
+  const before = server.requests.length;
+  // 아직 연결이 없다: 보내 보고 실패하면 그대로 남는다
+  app.nudge();
+  await app.whenSettled();
+  assert.equal(app.queue.state().size, 1);
+  server.state.online = true;
+  app.nudge();
+  await app.whenSettled();
+  assert.equal(app.queue.state().size, 0);
+  assert.ok(server.requests.slice(before).includes('POST /v2/me/runs'));
+  // 남은 것이 없으면 아무것도 보내지 않는다
+  const after = server.requests.length;
+  app.nudge();
+  await app.whenSettled();
+  assert.equal(server.requests.length, after);
 });

@@ -35,6 +35,7 @@ export function PurchaseFlow({
   newKey,
   onDone,
   onClose,
+  onBusyChange,
 }: {
   target: PurchaseTarget;
   deps: PurchaseDeps;
@@ -42,6 +43,8 @@ export function PurchaseFlow({
   /** 샀다 (열림 연출이 있으면 그것까지 본 뒤) */
   onDone: () => void;
   onClose: () => void;
+  /** 사는 중인지 (부르는 쪽의 뒤로 버튼이 그동안 창을 닫지 않게) */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const balance = useStore(walletStore, selectConfirmed);
   const [key] = useState(newKey);
@@ -68,6 +71,12 @@ export function PurchaseFlow({
       cancelled = true;
     };
   }, [deps, target.price]);
+
+  const busy = typeof step === 'object' && step.kind === 'confirm' && step.busy;
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
   const confirm = async () => {
     setStep({ kind: 'confirm', busy: true });

@@ -7,6 +7,7 @@
       "description": "플리퍼로 공을 튕겨 점수를 모아요",
       "iconUrl": null,
       "sortOrder": 1,
+      "productId": "game.pinball",
       "product": {
         "id": "game.pinball",
         "access": "everyone",
@@ -26,6 +27,7 @@
       "description": "숫자를 보고 지뢰를 피해 칸을 열어요",
       "iconUrl": null,
       "sortOrder": 2,
+      "productId": "game.minesweeper",
       "product": {
         "id": "game.minesweeper",
         "access": "purchase",
@@ -58,6 +60,7 @@
       "description": "공을 튕겨 벽돌을 모두 깨요",
       "iconUrl": null,
       "sortOrder": 3,
+      "productId": "game.breakout",
       "product": {
         "id": "game.breakout",
         "access": "purchase",

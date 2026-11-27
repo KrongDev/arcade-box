@@ -9,6 +9,7 @@ export {
   clearPrice,
   createProduct,
   gameProduct,
+  gameProductIds,
   getProduct,
   listCatalogProducts,
   setPrice,

@@ -1,7 +1,7 @@
 import { ApiError, type ApiClient } from '../api/index.ts';
 import type { KeyValueStore } from '../platform/types.ts';
 import { createHub } from './hub.ts';
-import { refreshMe, takeMeStale } from './me.ts';
+import { noteServerWrite, refreshMe, takeMeStale, writeEpoch } from './me.ts';
 import { readQueue, SyncQueue, type QueueOp, type QueueState } from './queue.ts';
 
 /**
@@ -55,7 +55,11 @@ export function sendOp(api: ApiClient, op: QueueOp): Promise<unknown> {
 }
 
 const changeHub = createHub<[QueueState]>();
-const sentHub = createHub<[QueueOp, unknown]>();
+/** fresh: 이 항목을 보낸 사이 다른 쓰기의 답이 오지 않았다 (거짓이면 답의 잔액은 낡았을 수 있다, me.ts의 writeEpoch) */
+export interface SentMeta {
+  fresh: boolean;
+}
+const sentHub = createHub<[QueueOp, unknown, SentMeta?]>();
 const droppedHub = createHub<[QueueOp, unknown, readonly QueueOp[]]>();
 
 /** 대기열의 크기·못 보낸 코인·보내는 중·연결 기다림이 바뀌었을 때 */
@@ -79,20 +83,32 @@ export function isReplayed(answer: unknown): boolean {
  * 내 상태를 다시 받는다 (flush가 그것까지 기다린다).
  */
 export function createSyncQueue(deps: { api: ApiClient; storage: KeyValueStore; schedule: (fn: () => void, ms: number) => void }): SyncQueue {
+  // 항목마다 보낼 때의 쓰기 번호 (답이 왔을 때 그사이 다른 쓰기가 끼었는지 본다)
+  const startedAt = new Map<QueueOp, number>();
   const queue: SyncQueue = new SyncQueue({
-    send: (op) => sendOp(deps.api, op),
+    send: (op) => {
+      startedAt.set(op, writeEpoch());
+      return sendOp(deps.api, op);
+    },
     retryable: keepForRetry,
     tooFast: isTooFast,
     replayed: isReplayed,
     needsRefresh: takeMeStale,
     afterDrain: async () => {
-      await refreshMe({ api: deps.api, storage: deps.storage, queue });
+      await refreshMe({ api: deps.api, storage: deps.storage, queue, retryLater: (again) => deps.schedule(again, 1000) });
     },
     load: () => deps.storage.getItem(STORAGE_KEYS.queue),
     save: (ops) => deps.storage.setItem(STORAGE_KEYS.queue, JSON.stringify(ops)),
     schedule: deps.schedule,
-    onSent: emitSent,
-    onDropped: emitDropped,
+    onSent: (op, answer) => {
+      const fresh = noteServerWrite(startedAt.get(op) ?? -1);
+      startedAt.delete(op);
+      emitSent(op, answer, { fresh });
+    },
+    onDropped: (op, error, remaining) => {
+      startedAt.delete(op);
+      emitDropped(op, error, remaining);
+    },
     onChange: emitQueueChange,
   });
   return queue;

@@ -47,8 +47,8 @@ test('cabinetSlides: 묶음에 없는 게임은 빠지고, 팔지 않는 게임�
   const catalog: Catalog = {
     ...BUILTIN_CATALOG,
     games: [
-      ...BUILTIN_CATALOG.games.map((g) => (g.id === 'breakout' ? { ...g, product: null } : g)),
-      { id: 'golf', name: '골프', description: '', iconUrl: null, sortOrder: 0, product: null, boards: [] },
+      ...BUILTIN_CATALOG.games.map((g) => (g.id === 'breakout' ? { ...g, product: null, productId: null } : g)),
+      { id: 'golf', name: '골프', description: '', iconUrl: null, sortOrder: 0, productId: null, product: null, boards: [] },
     ],
   };
   const slides = cabinetSlides(catalog, modules, owner(catalog, []));
@@ -65,4 +65,15 @@ test('headlineRecord: 오락기 화면 위의 HI 기록은 가장 어려운 단�
   assert.equal(headlineRecord(['ms.easy', 'ms.normal', 'ms.hard'], best), 120);
   assert.equal(headlineRecord(['pinball'], best), null, '0점은 기록이 아니다');
   assert.equal(headlineRecord(['nope'], best), null);
+});
+
+test('cabinetSlides: 판매를 멈춘 게임도 가진 사람에게는 playable이고 가격 없이 "플레이", 가지지 않은 사람에게는 잠긴다', () => {
+  const catalog: Catalog = {
+    ...BUILTIN_CATALOG,
+    games: BUILTIN_CATALOG.games.map((g) => (g.id === 'minesweeper' ? { ...g, product: null, productId: 'game.minesweeper' } : g)),
+  };
+  const mine = cabinetSlides(catalog, modules, owner(catalog, ['game.minesweeper'])).find((s) => s.id === 'minesweeper');
+  assert.deepEqual([mine?.playable, mine?.price, mine?.productId], [true, null, 'game.minesweeper']);
+  const theirs = cabinetSlides(catalog, modules, owner(catalog, [])).find((s) => s.id === 'minesweeper');
+  assert.deepEqual([theirs?.playable, theirs?.price], [false, null]);
 });

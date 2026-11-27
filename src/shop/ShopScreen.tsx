@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { catalogStore, everyoneSet, shopEntries, type ShopEntry } from '../catalog/index.ts';
+import { canPlayGame, catalogStore, everyoneSet, shopEntries, type ShopEntry } from '../catalog/index.ts';
 import { entitlementStore, equip, equippedItem, owns } from '../entitlement/index.ts';
 import type { GameModule } from '../games/contract.ts';
 import { platform } from '../platform';
@@ -21,6 +21,7 @@ import '../ui/styles/game-dialog.css';
 import './ShopScreen.css';
 
 const selectConfirmed = (w: WalletState) => w.confirmed;
+const selectPending = (w: WalletState) => w.pending;
 
 /**
  * 상점 (스펙 5.8, 표 K9): 게임별 탭, 자리별 아이템. 모양은 게임 모듈이, 가격과 판매 여부는 서버 목록이 정한다.
@@ -51,6 +52,7 @@ export function ShopScreen({
   const { catalog } = useStore(catalogStore);
   const { owned, equipped } = useStore(entitlementStore);
   const balance = useStore(walletStore, selectConfirmed);
+  const pending = useStore(walletStore, selectPending);
   const [buying, setBuying] = useState<ShopEntry | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -59,10 +61,16 @@ export function ShopScreen({
     onShow();
   }, [onShow]);
 
+  /** 사는 중에는 뒤로 버튼이 창을 닫지 않는다 */
+  const buyingBusy = useRef(false);
+  const onBuyingBusy = useCallback((busy: boolean) => {
+    buyingBusy.current = busy;
+  }, []);
   useEffect(() => {
     return platform.onBack(() => {
-      if (buying) setBuying(null);
-      else onExit();
+      if (buying) {
+        if (!buyingBusy.current) setBuying(null);
+      } else onExit();
     });
   }, [buying, onExit]);
 
@@ -78,15 +86,14 @@ export function ShopScreen({
     return (id: string) => owns(id, owned, everyone);
   }, [catalog, owned]);
 
-  // 탭: 서버 목록에 있는 게임. 할 수 없는(안 산) 게임은 자물쇠를 달고 누를 수 없다
+  // 탭: 서버 목록에 있는 게임. 할 수 없는(안 산) 게임은 자물쇠를 달고 누를 수 없다 (판매를 멈췄어도 가졌으면 열린다)
   const tabs = useMemo(
     () =>
       modules
         .filter((m) => catalog.games.some((g) => g.id === m.id))
         .map((m) => {
-          const product = catalog.games.find((g) => g.id === m.id)?.product ?? null;
-          const playable = product !== null && (product.access === 'everyone' || isOwned(product.id));
-          return { module: m, name: catalog.games.find((g) => g.id === m.id)?.name || m.name, playable };
+          const game = catalog.games.find((g) => g.id === m.id);
+          return { module: m, name: game?.name || m.name, playable: !!game && canPlayGame(game, isOwned) };
         }),
     [modules, catalog, isOwned],
   );
@@ -159,7 +166,7 @@ export function ShopScreen({
             <h2 className="shop-section-title">{slot.name}</h2>
             <ul className="shop-grid">
               {items.map((entry) => (
-                <ShopItemCard key={entry.item.id} entry={entry} equipped={isEquipped(entry)} balance={balance} onBuy={setBuying} onEquip={wear} />
+                <ShopItemCard key={entry.item.id} entry={entry} equipped={isEquipped(entry)} balance={balance} pending={pending} onBuy={setBuying} onEquip={wear} />
               ))}
             </ul>
           </section>
@@ -196,6 +203,7 @@ export function ShopScreen({
             wear(entry);
           }}
           onClose={() => setBuying(null)}
+          onBusyChange={onBuyingBusy}
         />
       )}
     </main>

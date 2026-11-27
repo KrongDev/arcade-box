@@ -160,8 +160,11 @@ export function findViolations(sources: Record<string, string>, layers: Record<s
       // platform/types.ts는 타입뿐이라 타입으로는 바로 가져와도 된다: 폰 구현이 딸려 오지 않고,
       // node --test로 확인하는 규칙·저장소가 platform/index.ts(DOM·Capacitor)를 타입 검사에 끌어들이지 않는다
       const typesOnly = target === 'platform/types' && typeOnly;
-      // 도메인의 화면(폴더 바로 아래, 대문자로 시작하는 .tsx)은 바로 가져온다: index.ts는 node --test가 읽어 React·CSS를 실을 수 없다
-      const screen = DOMAINS.includes(b) && /^[^/]+\/[A-Z][A-Za-z0-9]*$/.test(target) && `${target}.tsx` in sources;
+      // 도메인의 화면(폴더 바로 아래, 대문자로 시작하는 .tsx)은 바로 가져온다: index.ts는 node --test가 읽어 React·CSS를 실을 수 없다.
+      // 가져오는 쪽은 화면을 놓는 곳(app, home, 다른 도메인의 화면)뿐이다 (규칙·저장소가 화면 파일을 거쳐 속을 가져가지 않게)
+      const isScreen = (path: string) => /^[^/]+\/[A-Z][A-Za-z0-9]*(\.tsx)?$/.test(path);
+      const screenHost = a === 'app' || a === 'home' || (DOMAINS.includes(a) && from.endsWith('.tsx') && isScreen(from));
+      const screen = screenHost && DOMAINS.includes(b) && isScreen(target) && `${target}.tsx` in sources;
       if (INDEX_ONLY.has(b) && target !== `${b}/index` && !typesOnly && !screen) out.push({ rule: 'internal', from, to });
       if (!layers[a].includes(b)) out.push({ rule: 'direction', from, to });
     }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { boardOrdering, catalogStore, everyoneSet } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import type { GameModule } from '../games/contract.ts';
@@ -66,6 +66,11 @@ export function HomeScreen({
   /** 살지 묻는 중인 게임 */
   const [buying, setBuying] = useState<CabinetSlide | null>(null);
   const closeBuying = useCallback(() => setBuying(null), []);
+  /** 사는 중에는 뒤로 버튼이 창을 닫지 않는다 (산 것이 창 없이 조용히 반영되지 않게) */
+  const buyingBusy = useRef(false);
+  const onBuyingBusy = useCallback((busy: boolean) => {
+    buyingBusy.current = busy;
+  }, []);
   const closeReward = useCallback(() => setReward(null), []);
 
   useEffect(() => {
@@ -74,7 +79,9 @@ export function HomeScreen({
 
   useEffect(() => {
     return platform.onBack(() => {
-      if (buying !== null) setBuying(null);
+      if (buying !== null) {
+        if (!buyingBusy.current) setBuying(null);
+      }
       else if (reward !== null) setReward(null);
       else setExitOpen((open) => !open);
     });
@@ -147,6 +154,7 @@ export function HomeScreen({
           newKey={newKey}
           onDone={closeBuying}
           onClose={closeBuying}
+          onBusyChange={onBuyingBusy}
         />
       )}
 

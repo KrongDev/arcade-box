@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { commands as gameCommands } from '../../src/game/index.ts';
+import { commands as productCommands } from '../../src/product/index.ts';
 import { runCli } from '../../src/shared/cli/index.ts';
 import { fakeIo } from '../helpers/cli.ts';
 import { loginGuest } from '../account/helpers.ts';
@@ -17,6 +18,7 @@ interface CatalogBody {
     description: string;
     iconUrl: string | null;
     sortOrder: number;
+    productId: string | null;
     product: { id: string; access: string; price: { currency: string; amount: number } | null } | null;
     boards: Array<{ id: string; label: string; ordering: string }>;
   }>;
@@ -44,6 +46,7 @@ test('목록은 live 게임과 on_sale 상품만 담고, 게임마다 상품·�
       description: '플리퍼로 공을 튕겨요',
       iconUrl: null,
       sortOrder: 1,
+      productId: 'game.pinball',
       product: { id: 'game.pinball', access: 'everyone', price: null },
       boards: [{ id: 'pinball', label: '핀볼', ordering: 'higher' }],
     });
@@ -119,6 +122,32 @@ test('목록은 로그인 없이 받고 60초 캐시 헤더가 있다', async ()
     assert.equal(signedIn.status, 200);
     assert.equal(signedIn.raw.toString('utf8'), anonymous.raw.toString('utf8'));
     assert.ok(!signedIn.raw.toString('utf8').includes(me.userId));
+  } finally {
+    await kit.close();
+  }
+});
+
+test('게임마다 game 상품 ID(productId)는 상품의 상태와 상관없이 나온다: 숨긴 상품이면 product는 null이고 productId는 그대로 (산 사람이 계속 하도록, 앱 설계 5.9)', async () => {
+  const kit = await gameKit();
+  try {
+    await seedView(kit);
+    const handler = viewHandler(kit.db, fakeClock(NOW.toISOString()));
+    const games = async () => ((await call(handler, 'GET', '/v2/catalog')).body as CatalogBody).games;
+    const cmds = productCommands(kit.db, 'ops-kim', kit.env);
+    const io = fakeIo();
+    assert.equal(await runCli(['product', 'update', 'game.minesweeper', '--status', 'hidden', '--reason', '판매 멈춤 시험', '--yes'], cmds, io), 0, io.text());
+    const minesweeper = (await games()).find((g) => g.id === 'minesweeper');
+    assert.equal(minesweeper?.product, null, '팔지 않는 상품은 가격과 함께 빠진다');
+    assert.equal(minesweeper?.productId, 'game.minesweeper');
+    // 목록의 products에도 숨긴 상품은 없다
+    assert.equal(((await call(handler, 'GET', '/v2/catalog')).body as CatalogBody).products.some((p) => p.id === 'game.minesweeper'), false);
+
+    // game 상품이 없는 게임은 null
+    const gio = fakeIo();
+    assert.equal(await runCli(['game', 'add', 'golf', '--name', '골프', '--reason', '시험', '--yes'], gameCommands(kit.db, 'ops-kim', kit.env), gio), 0, gio.text());
+    assert.equal(await runCli(['game', 'update', 'golf', '--status', 'live', '--reason', '시험', '--yes'], gameCommands(kit.db, 'ops-kim', kit.env), gio), 0, gio.text());
+    const golf = (await games()).find((g) => g.id === 'golf');
+    assert.deepEqual([golf?.productId, golf?.product], [null, null]);
   } finally {
     await kit.close();
   }

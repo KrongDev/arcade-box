@@ -2,7 +2,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
-import { cssSafeArea, STORE_URL } from '../common.ts';
+import { cssSafeArea, onWindowOnline, STORE_URL } from '../common.ts';
 import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
 import { secureSecrets } from './secrets.ts';
 
@@ -80,6 +80,8 @@ export function createNativePlatform(kind: 'android' | 'ios'): Platform {
         void listener.then((l) => l.remove()).catch(() => undefined);
       };
     },
+
+    onOnline: onWindowOnline,
 
     onResume(handler) {
       let hiddenAt: number | null = null;

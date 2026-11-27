@@ -1,10 +1,10 @@
-import { gameOffer, visibleGames, type Catalog } from '../catalog/index.ts';
+import { canPlayGame, gameOffer, visibleGames, type Catalog } from '../catalog/index.ts';
 
 /**
  * 메인 화면 오락기에 띄울 게임 한 장씩 (스펙 5.8, 시안 ①). 묶음에 있으면서 서버 목록에도 있는 게임을 sortOrder 순으로.
  * 이름과 설명은 서버 목록의 값이다 (비어 있으면 게임 모듈의 값).
- * 할 수 있는 게임은 누구나 가진 게임과 산 게임이다. 안 산 게임은 그림이 어둡고 가격이 보인다.
- * 게임 상품이 목록에 없으면(팔지 않음) 가격 없이 잠긴다.
+ * 할 수 있는 게임은 누구나 가진 게임과 산 게임이다 (판매를 멈췄어도 가졌으면 "플레이"). 안 산 게임은 그림이 어둡고 가격이 보인다.
+ * 팔지도 않고 가지지도 않은 게임은 가격 없이 잠긴다.
  */
 export interface CabinetSlide {
   id: string;
@@ -13,7 +13,7 @@ export interface CabinetSlide {
   playable: boolean;
   /** 안 산 게임의 코인 가격 (서버 목록의 값). 할 수 있거나 팔지 않으면 null */
   price: number | null;
-  /** 사는 상품. 게임 상품이 목록에 없으면 null */
+  /** 그 게임의 game 상품. 없으면 null */
   productId: string | null;
 }
 
@@ -25,14 +25,14 @@ export function cabinetSlides(
   return visibleGames(modules, catalog).map((game) => {
     const module = modules.find((m) => m.id === game.id);
     const offer = gameOffer(catalog, game.id);
-    const playable = offer !== null && (offer.everyone || isOwned(offer.productId));
+    const playable = canPlayGame(game, isOwned);
     return {
       id: game.id,
       name: game.name || (module?.name ?? game.id),
       description: game.description || (module?.description ?? ''),
       playable,
       price: playable || offer === null ? null : offer.price,
-      productId: offer?.productId ?? null,
+      productId: game.productId,
     };
   });
 }

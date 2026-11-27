@@ -1,4 +1,4 @@
-import { cssSafeArea, STORE_URL } from './common.ts';
+import { cssSafeArea, onWindowOnline, STORE_URL } from './common.ts';
 import type { KeyValueStore, Platform } from './types.ts';
 
 /**
@@ -62,6 +62,8 @@ export const webPlatform: Platform = {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   },
+
+  onOnline: onWindowOnline,
 
   onResume(handler) {
     let hiddenAt: number | null = document.hidden ? Date.now() : null;

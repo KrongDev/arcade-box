@@ -1,11 +1,12 @@
 import { ApiError, type ApiClient, type AttendanceAnswer } from '../api/index.ts';
-import { onLocalReset, onMe } from '../sync/index.ts';
+import { noteServerWrite, onLocalReset, onMe, writeEpoch } from '../sync/index.ts';
 import { walletStore } from '../wallet/index.ts';
 import { bindRewardStore, rewardStore, type RewardState } from './store.ts';
 
 /**
  * 출석 보상 (스펙 5.8, 표 K8). 대기열에 넣지 않고 연결돼 있을 때만 받는다: 연결이 없으면 그 자리에서 알린다.
  * 받았는지는 서버가 준 값(`attendanceClaimedToday`)으로만 정한다. 기기 시계를 보지 않는다 (Review Focus 5).
+ * 받은 뒤의 잔액은 다른 쓰기와 차례가 어긋나지 않을 때만 바로 쓰고, 부르는 쪽(App)이 내 상태를 다시 받는다.
  * 받을 게임을 고르는 창은 없다: 통일 지갑으로 받는다 (표 D7).
  */
 
@@ -30,13 +31,16 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 export async function claimAttendance(deps: { api: ApiClient; newKey: () => string }): Promise<ClaimResult> {
   pendingKey ??= deps.newKey();
   const key = pendingKey;
+  const startedAt = writeEpoch();
   try {
     const answer = await deps.api.post<Partial<AttendanceAnswer> | null>('/v2/me/attendance', { idempotencyKey: key }, { auth: true });
     if (!answer || !isNum(answer.coins) || !isNum(answer.balance)) return { kind: 'error' };
     const { coins, balance } = answer;
+    // 잔액은 그사이 다른 쓰기가 없었고 처음 반영의 답일 때만 쓴다 (다시 보낸 답은 그때의 잔액이다). 아니면 부르는 쪽이 내 상태를 다시 받는다
+    const fresh = noteServerWrite(startedAt);
     if (pendingKey === key) pendingKey = null;
     rewardStore.set((s) => ({ ...s, attendanceClaimedToday: true }));
-    walletStore.set((w) => (w.confirmed === balance ? w : { ...w, confirmed: balance }));
+    if (fresh && answer.replayed !== true) walletStore.set((w) => (w.confirmed === balance ? w : { ...w, confirmed: balance }));
     return { kind: 'done', coins };
   } catch (error) {
     if (error instanceof ApiError && error.status === 409 && error.code === 'already_claimed') {

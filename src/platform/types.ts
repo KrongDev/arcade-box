@@ -55,6 +55,8 @@ export interface Platform {
   onBack(handler: () => void): () => void;
   /** 앱이 뒤에 있다가 앞으로 돌아올 때. 뒤에 있던 시간(ms)을 준다 */
   onResume(handler: (awayMs: number) => void): () => void;
+  /** 연결이 돌아왔다고 웹뷰·브라우저가 알릴 때 (window의 online 이벤트). 해제 함수를 돌려준다. 알림이 와도 서버에 닿는다는 보장은 없다 */
+  onOnline(handler: () => void): () => void;
   /** 앱 닫기 */
   exit(): void;
   /** 네이티브 앱 버전 (예: '2.0.0'). 브라우저는 '0.0.0' */

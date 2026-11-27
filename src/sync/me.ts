@@ -30,6 +30,25 @@ export function applyMe(me: Me, meta: MeMeta = { cached: false }): void {
   meHub.emit(me, meta);
 }
 
+/**
+ * 서버 상태를 바꾼 답의 번호 (잔액의 차례를 지키려고). 판·출석·구매처럼 잔액을 바꾸는 요청은 보내기 전에 번호를 읽고(writeEpoch),
+ * 답을 받으면 noteServerWrite(읽은 번호)를 부른다. 그사이 번호가 바뀌었으면(다른 쓰기의 답이 먼저 왔으면) 그 답의 잔액은
+ * 서버가 반영한 차례로는 낡았을 수 있어 쓰지 않고 내 상태를 다시 받는다. 내 상태(GET)도 받는 사이 번호가 바뀌면 펴지 않는다.
+ * 이렇게 해서 화면의 코인이 올랐다가 줄지 않는다 (스펙 2절).
+ */
+let epoch = 0;
+
+export function writeEpoch(): number {
+  return epoch;
+}
+
+/** 쓰기 하나의 답이 왔다. 보내기 전의 번호 그대로였으면(그사이 다른 쓰기가 없었으면) 참: 그 답의 잔액을 써도 된다 */
+export function noteServerWrite(startedAt: number): boolean {
+  const fresh = startedAt === epoch;
+  epoch++;
+  return fresh;
+}
+
 let stale = false;
 
 /** 도메인이 "내 상태를 다시 받을 때"라고 알린다 (예: 판의 답을 보니 서버의 날이 바뀌었다). 대기열이 비면 sync가 다시 받는다 */
@@ -114,24 +133,30 @@ export interface PendingSource {
   sentCount(): number;
 }
 
+/** 내 상태를 받는 사이 다른 쓰기가 끼면 다시 받는 횟수 */
+const REFRESH_ATTEMPTS = 3;
+
 /**
  * 내 상태를 받아 저장하고 나눠 준다. 연결이 없거나 답의 모양이 틀리면 false (던지지 않는다).
- * 받는 사이에 대기열이 무언가를 보냈으면 그 답은 낡았을 수 있어(잔액이 판 하나 전) 한 번 더 받는다.
+ * 받는 사이에 대기열이 무언가를 보냈거나 다른 쓰기(출석·구매)의 답이 왔으면 그 답은 낡았을 수 있어(잔액이 한 걸음 전) 펴지 않고 다시 받는다.
+ * 세 번 모두 낡았으면 펴지 않고 false: 다시 받을 때라고 표시하고(대기열이 비면 받는다) retryLater가 있으면 나중에 다시 받게 맡긴다.
  */
-export async function refreshMe(deps: { api: ApiClient; storage: KeyValueStore; queue?: PendingSource }): Promise<boolean> {
+export async function refreshMe(deps: { api: ApiClient; storage: KeyValueStore; queue?: PendingSource; retryLater?: (again: () => void) => void }): Promise<boolean> {
   const { api, storage, queue } = deps;
   try {
-    let me: Me | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const before = queue?.sentCount() ?? 0;
-      me = readMe(await api.get<unknown>('/v2/me', { auth: true }));
+    for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt++) {
+      const sentBefore = queue?.sentCount() ?? 0;
+      const epochBefore = epoch;
+      const me = readMe(await api.get<unknown>('/v2/me', { auth: true }));
       if (!me) return false;
-      if ((queue?.sentCount() ?? 0) === before) break;
+      if ((queue?.sentCount() ?? 0) !== sentBefore || epoch !== epochBefore) continue;
+      await storage.setItem(STORAGE_KEYS.me, JSON.stringify(me)).catch(() => undefined);
+      applyMe(overlayPending(me, queue ? queue.ops() : await storedQueue(storage)));
+      return true;
     }
-    if (!me) return false;
-    await storage.setItem(STORAGE_KEYS.me, JSON.stringify(me)).catch(() => undefined);
-    applyMe(overlayPending(me, queue ? queue.ops() : await storedQueue(storage)));
-    return true;
+    markMeStale();
+    deps.retryLater?.(() => void refreshMe(deps));
+    return false;
   } catch {
     return false;
   }

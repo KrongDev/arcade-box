@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Catalog, CatalogGame, CatalogProduct } from '../../src/api/index.ts';
 import type { ItemDef } from '../../src/games/contract.ts';
-import { boardOrdering, everyoneSet, gameOffer, isStale, readCatalog, shopEntries, visibleGames } from '../../src/catalog/index.ts';
+import { boardOrdering, canPlayGame, everyoneSet, gameOffer, isStale, readCatalog, shopEntries, visibleGames } from '../../src/catalog/index.ts';
 
 const game = (id: string, sortOrder: number, product: CatalogGame['product']): CatalogGame => ({
   id,
@@ -10,6 +10,7 @@ const game = (id: string, sortOrder: number, product: CatalogGame['product']): C
   description: '',
   iconUrl: null,
   sortOrder,
+  productId: product?.id ?? null,
   product,
   boards: [{ id, label: id, ordering: 'higher' }],
 });
@@ -147,9 +148,30 @@ test('isStale: 받은 적 없음 → 참, 9분 59초 → 거짓, 10분 1초 → 
 test('boardOrdering: 목록의 순위표 순서, 목록에 없는 순위표는 higher', () => {
   const catalog: Catalog = {
     serverDate: '2026-11-27',
-    games: [{ id: 'golf', name: '골프', description: '', iconUrl: null, sortOrder: 1, product: null, boards: [{ id: 'golf.18', label: '18홀', ordering: 'lower' }] }],
+    games: [{ id: 'golf', name: '골프', description: '', iconUrl: null, sortOrder: 1, productId: null, product: null, boards: [{ id: 'golf.18', label: '18홀', ordering: 'lower' }] }],
     products: [],
   };
   assert.equal(boardOrdering(catalog, 'golf.18'), 'lower');
   assert.equal(boardOrdering(catalog, 'nope'), 'higher');
+});
+
+test('readCatalog: 게임의 productId(판매를 멈춰도 나오는 game 상품 ID)를 읽고, 없거나 틀린 옛 답·옛 보관 목록이면 product의 id로 대신한다', () => {
+  const raw = (g: Record<string, unknown>) => ({ serverDate: '2026-11-27', games: [{ id: 'minesweeper', name: '지뢰찾기', sortOrder: 2, boards: [], ...g }], products: [] });
+  assert.equal(readCatalog(raw({ productId: 'game.minesweeper', product: null }))?.games[0].productId, 'game.minesweeper');
+  const sold = { id: 'game.minesweeper', access: 'purchase', price: { currency: 'COIN', amount: 3000 } };
+  assert.equal(readCatalog(raw({ product: sold }))?.games[0].productId, 'game.minesweeper', '옛 답에는 productId가 없다');
+  assert.equal(readCatalog(raw({ productId: 7, product: sold }))?.games[0].productId, 'game.minesweeper');
+  assert.equal(readCatalog(raw({ product: null }))?.games[0].productId, null);
+  assert.equal(readCatalog(raw({ productId: null, product: null }))?.games[0].productId, null);
+});
+
+test('canPlayGame: 누구나 가진 게임과 가진 게임(팔지 않아도)은 할 수 있다. 팔지도 않고 가지지도 않으면 못 한다', () => {
+  const hidden: CatalogGame = { ...game('minesweeper', 2, null), productId: 'game.minesweeper' };
+  const owned = (ids: string[]) => (id: string) => ids.includes(id);
+  assert.equal(canPlayGame(game('pinball', 1, { id: 'game.pinball', access: 'everyone', price: null }), owned([])), true);
+  assert.equal(canPlayGame(game('minesweeper', 2, { id: 'game.minesweeper', access: 'purchase', price: { currency: 'COIN', amount: 3000 } }), owned([])), false);
+  assert.equal(canPlayGame(game('minesweeper', 2, { id: 'game.minesweeper', access: 'purchase', price: { currency: 'COIN', amount: 3000 } }), owned(['game.minesweeper'])), true);
+  assert.equal(canPlayGame(hidden, owned(['game.minesweeper'])), true, '판매를 멈춰도 산 사람은 한다');
+  assert.equal(canPlayGame(hidden, owned([])), false);
+  assert.equal(canPlayGame({ ...hidden, productId: null }, owned(['game.minesweeper'])), false, 'game 상품이 없는 게임');
 });

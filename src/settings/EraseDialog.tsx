@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { EraseResult } from './erase.ts';
 import '../ui/styles/game-dialog.css';
 import './EraseDialog.css';
@@ -9,9 +9,24 @@ type EraseState = 'confirm' | 'erasing' | 'offline' | 'error' | 'done';
  * 내 기록 지우기 확인 창 (표 K13). 지우면 새 손님으로 처음 화면부터 시작한다.
  * 연결이 없으면 "연결된 뒤에 지울 수 있어요"라고 알리고 아무것도 지우지 않는다.
  */
-export function EraseDialog({ erase, onClose, onErased }: { erase: () => Promise<EraseResult>; onClose: () => void; onErased: () => void }) {
+export function EraseDialog({
+  erase,
+  onClose,
+  onErased,
+  onBusyChange,
+}: {
+  erase: () => Promise<EraseResult>;
+  onClose: () => void;
+  onErased: () => void;
+  /** 지우는 중인지 (설정 화면의 뒤로 버튼이 그동안 창을 닫지 않게) */
+  onBusyChange?: (busy: boolean) => void;
+}) {
   const [state, setState] = useState<EraseState>('confirm');
   const busy = state === 'erasing' || state === 'done';
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
   const run = async () => {
     setState('erasing');
@@ -44,7 +59,7 @@ export function EraseDialog({ erase, onClose, onErased }: { erase: () => Promise
         )}
         {(state === 'offline' || state === 'error') && (
           <p className="dialog-error settings-erase-error" role="alert">
-            {state === 'offline' ? '연결된 뒤에 지울 수 있어요.' : '지금은 지울 수 없어요. 잠시 뒤에 다시 시도해 주세요.'}
+            {state === 'offline' ? '연결된 뒤에 지울 수 있어요' : '지금은 지울 수 없어요. 잠시 뒤에 다시 시도해 주세요.'}
           </p>
         )}
         {state !== 'done' && (

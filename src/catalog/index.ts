@@ -1,4 +1,4 @@
-export { boardOrdering, everyoneSet, gameOffer, isStale, readCatalog, shopEntries, STALE_MS, visibleGames } from './rules.ts';
+export { boardOrdering, canPlayGame, everyoneSet, gameOffer, isStale, readCatalog, shopEntries, STALE_MS, visibleGames } from './rules.ts';
 export type { ShopEntry } from './rules.ts';
 export { BUILTIN_CATALOG } from './snapshot.ts';
 export { CATALOG_KEY, catalogStore, loadCatalog, refreshCatalog } from './store.ts';

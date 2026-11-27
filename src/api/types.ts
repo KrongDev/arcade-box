@@ -43,6 +43,11 @@ export interface CatalogGame {
   description: string;
   iconUrl: string | null;
   sortOrder: number;
+  /**
+   * 이 게임의 game 상품 ID. 판매를 멈춘(숨김·판매 끝) 상품이어도 있다: 이미 가진 사람은 계속 한다 (서버 설계 5.8).
+   * 상품이 없으면 null. 이 필드가 없는 옛 답·기기에 보관된 옛 목록은 product의 id로 대신한다 (catalog/rules.ts)
+   */
+  productId: string | null;
   /** 이 게임의 게임 상품. 팔리는 것만 보이고 아니면 null. 가격은 COIN 가격 (누구나 가진 게임은 null) */
   product: { id: string; access: ProductAccess; price: { currency: 'COIN'; amount: number } | null } | null;
   boards: Array<{ id: string; label: string; ordering: Ordering }>;

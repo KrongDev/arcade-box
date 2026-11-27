@@ -177,6 +177,16 @@ export async function setSku(tx: Tx, productId: string, store: Store, sku: strin
 
 // ── 목록 ────────────────────────────────────────────────────
 
+/**
+ * 게임마다의 game 상품 ID (게임 ID → 상품 ID). 상품의 상태와 상관없이 준다: 판매를 멈춘(hidden·retired) 게임도
+ * 이미 가진 사람은 계속 하므로, 앱은 이 ID로 가졌는지 본다 (앱 설계 5.9)
+ */
+export async function gameProductIds(q: Q): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const p of await readProducts(q, false)) if (p.kind === 'game' && p.gameId !== null) out.set(p.gameId, p.id);
+  return out;
+}
+
 /** 파는 중(on_sale)인 상품과 켜진 가격 (순서대로). draft·hidden·retired는 빠진다 */
 export async function listCatalogProducts(q: Q): Promise<Array<Product & { prices: Array<{ currency: Currency; amount: number }> }>> {
   const list = await readProducts(q, true);

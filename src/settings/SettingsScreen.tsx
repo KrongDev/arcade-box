@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { platform } from '../platform';
 import type { QueueOp } from '../sync/index.ts';
 import { haptic } from '../ui/haptic';
@@ -49,8 +49,20 @@ export function SettingsScreen({
   const settings = useStore(settingsStore);
   const [eraseOpen, setEraseOpen] = useState(false);
   const closeErase = useCallback(() => setEraseOpen(false), []);
+  /** 지우는 중에는 뒤로 버튼이 창을 닫지 않는다 (지운 뒤 처음 화면으로 넘어가는 것이 창 없이 일어나지 않게) */
+  const erasing = useRef(false);
+  const onErasing = useCallback((busy: boolean) => {
+    erasing.current = busy;
+  }, []);
 
-  useEffect(() => platform.onBack(eraseOpen ? closeErase : onExit), [eraseOpen, closeErase, onExit]);
+  useEffect(
+    () =>
+      platform.onBack(() => {
+        if (!eraseOpen) onExit();
+        else if (!erasing.current) closeErase();
+      }),
+    [eraseOpen, closeErase, onExit],
+  );
 
   return (
     <main className="settings ab-page" style={{ paddingTop: insets.top + NAV_BAR_OFFSET, paddingBottom: insets.bottom + 24 }}>
@@ -132,7 +144,7 @@ export function SettingsScreen({
         홈으로
       </button>
 
-      {eraseOpen && <EraseDialog erase={erase} onClose={closeErase} onErased={onErased} />}
+      {eraseOpen && <EraseDialog erase={erase} onClose={closeErase} onErased={onErased} onBusyChange={onErasing} />}
     </main>
   );
 }

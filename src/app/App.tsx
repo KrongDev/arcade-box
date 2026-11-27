@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { catalogStore, everyoneSet } from '../catalog/index.ts';
+import { canPlayGame, catalogStore, everyoneSet } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
@@ -55,6 +55,11 @@ function App({ services }: { services: AppServices }) {
 
   // 게임 화면이 host를 다시 만들지 않게 같은 함수를 넘긴다
   const goHome = useCallback(() => setScreen({ kind: 'home' }), []);
+  // 게임에서 메인으로 돌아올 때: 못 보낸 판이 있으면 예약을 기다리지 않고 한 번 보내 본다
+  const exitGame = useCallback(() => {
+    setScreen({ kind: 'home' });
+    services.nudge();
+  }, [services]);
   const onLoadError = useCallback(() => {
     setNotice(LOAD_FAILED);
     setScreen({ kind: 'home' });
@@ -96,19 +101,19 @@ function App({ services }: { services: AppServices }) {
     setScreen({ kind: 'home' });
   }, []);
 
-  // 순위표 탭: 할 수 있는 게임(누구나 가진 게임과 산 게임)의 순위표. 이름은 게임 모듈의 것
+  // 순위표 탭: 할 수 있는 게임(누구나 가진 게임과 산 게임, 판매를 멈췄어도 가진 게임)의 순위표. 이름은 게임 모듈의 것
   const boards = useMemo<BoardTab[]>(() => {
     const everyone = everyoneSet(catalog);
     return GAME_MODULES.filter((m) => {
-      const product = catalog.games.find((g) => g.id === m.id)?.product;
-      return !!product && (product.access === 'everyone' || owns(product.id, owned, everyone));
+      const game = catalog.games.find((g) => g.id === m.id);
+      return !!game && canPlayGame(game, (id) => owns(id, owned, everyone));
     }).flatMap((m) => m.boards.map((b) => ({ id: b.id, label: b.label, scoreNote: m.scoreNote })));
   }, [catalog, owned]);
   const firstBoardOfGame = findGame(game)?.boards[0]?.id ?? '';
 
   return (
     <>
-      {screen.kind === 'game' && <GameScreen game={findGame(screen.id)} services={services} onExit={goHome} onLoadError={onLoadError} />}
+      {screen.kind === 'game' && <GameScreen game={findGame(screen.id)} services={services} onExit={exitGame} onLoadError={onLoadError} />}
       {screen.kind === 'shop' && (
         <ShopScreen
           modules={GAME_MODULES}

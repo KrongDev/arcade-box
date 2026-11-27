@@ -40,6 +40,8 @@ function readGame(v: unknown): CatalogGame | null {
     description: isText(v.description) ? v.description : '',
     iconUrl: isText(v.iconUrl) ? v.iconUrl : null,
     sortOrder: v.sortOrder,
+    // 옛 답·옛 보관 목록에는 없다: 파는 상품의 id로 대신한다
+    productId: isText(v.productId) && v.productId !== '' ? v.productId : (product?.id ?? null),
     product,
     boards,
   };
@@ -87,6 +89,15 @@ export function readCatalog(raw: unknown): Catalog | null {
 export function visibleGames(modules: readonly { id: string }[], catalog: Catalog): CatalogGame[] {
   const inBundle = new Set(modules.map((m) => m.id));
   return catalog.games.filter((g) => inBundle.has(g.id)).sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+}
+
+/**
+ * 그 게임을 할 수 있나 (스펙 5.8): 누구나 가진 게임이거나 그 게임의 game 상품을 가졌다.
+ * 판매를 멈춰 목록에 가격이 없어도 가진 사람은 한다 (서버도 가진 사람의 판을 받는다). 메인 화면·상점 탭·순위표 탭이 함께 쓴다.
+ */
+export function canPlayGame(game: Pick<CatalogGame, 'product' | 'productId'>, isOwned: (productId: string) => boolean): boolean {
+  if (game.product?.access === 'everyone') return true;
+  return game.productId !== null && isOwned(game.productId);
 }
 
 /** 그 게임을 사는 상품. 누구나 가진 게임은 everyone이고 가격이 없다. 상품이 없으면 null */

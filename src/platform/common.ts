@@ -27,6 +27,14 @@ export function readInsets(): Insets {
   return insets;
 }
 
+/** 연결이 돌아왔다는 알림 — 폰(웹뷰)과 브라우저 모두 window의 online 이벤트다 (새 부품이나 권한이 없다) */
+export function onWindowOnline(handler: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const listener = () => handler();
+  window.addEventListener('online', listener);
+  return () => window.removeEventListener('online', listener);
+}
+
 export const cssSafeArea: Platform['safeArea'] = {
   get: readInsets,
   subscribe(listener) {

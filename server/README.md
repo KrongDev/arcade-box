@@ -152,7 +152,7 @@ COMMIT;
 | 메서드 | 경로 | 하는 일 | 로그인 |
 |---|---|---|---|
 | GET | `/healthz` | 살아 있는지 | 아니오 |
-| GET | `/v2/catalog` | 게임, 상품, 가격, 순위표 (60초 캐시) | 아니오 |
+| GET | `/v2/catalog` | 게임, 상품, 가격, 순위표 (60초 캐시). 게임마다 `productId`(그 게임의 game 상품 ID)는 판매를 멈춘 상품이어도 나와요 | 아니오 |
 | GET | `/v2/leaderboards/:boardId` | 순위표와 내 순위 | 선택 |
 | POST | `/v2/auth/guest` | `{ deviceSecret }` 손님 등록·재로그인 | 아니오 |
 | POST | `/v2/auth/nonce` | 로그인용 일회용 값 | 예 |

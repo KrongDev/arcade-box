@@ -38,6 +38,9 @@ const { testConfig } = await importServer<{ testConfig: Record<string, unknown> 
 const { seed } = await importServer<{ seed(db: unknown): Promise<unknown> }>('src/seed.ts');
 const { buildServer } = await importServer<{ buildServer(deps: Record<string, unknown>): Handler }>('src/server.ts');
 const { devVerifier } = await importServer<{ devVerifier(): unknown }>('src/account/index.ts');
+const { allCommands } = await importServer<{ allCommands(db: unknown, actor: string, env: { dataDir: string; bundlePublicKey: string }): unknown[] }>('src/commands.ts');
+const { runCli } = await importServer<{ runCli(argv: string[], commands: unknown[], io: unknown): Promise<number> }>('src/shared/cli/index.ts');
+const { fakeIo } = await importServer<{ fakeIo(): { text(): string } }>('test/helpers/cli.ts');
 
 export { call };
 export type { Handler };
@@ -64,6 +67,8 @@ export interface World {
   playPinball(coins: number, score: number): RunOutcome;
   /** 앱을 껐다 켠다: 같은 저장소로 세션과 대기열을 새로 만든다 */
   restart(): Promise<void>;
+  /** 운영 명령을 이 서버에 낸다 (예: ['product', 'update', 'game.minesweeper', '--status', 'hidden', '--reason', '시험', '--yes']) */
+  admin(argv: string[]): Promise<{ code: number; text: string }>;
   /** 서버에 바로 묻는다 (앱을 거치지 않고, 이 기기의 세션 토큰으로) */
   ask(method: string, path: string, body?: unknown): Promise<CallResult>;
   close(): Promise<void>;
@@ -140,6 +145,11 @@ export async function world(): Promise<World> {
       unbinds.push(bindWallet(), bindEntitlement(), await startPlay(storage));
       await queue.start();
       await settle();
+    },
+    async admin(argv) {
+      const io = fakeIo();
+      const code = await runCli(argv, allCommands(db, 'test-ops', { dataDir: String(testConfig.dataDir ?? '/tmp/arcade-test'), bundlePublicKey: String(testConfig.bundlePublicKey ?? '') }), io);
+      return { code, text: io.text() };
     },
     ask: (method, path, body) => call(handler, method, path, { token: session.token() ?? undefined, body }),
     async close() {
