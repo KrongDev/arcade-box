@@ -38,7 +38,7 @@ const BUNDLE_ALREADY_EXISTS = 'BUNDLE_ALREADY_EXISTS';
  *   zip4j의 AsyncZipTask는 ZipException이 아닌 IOException을 `new ZipException(e)`로 감싸 글이 `e.toString()`이 된다:
  *   InflaterInputStream의 DataFormatException(압축 데이터가 틀림)과 EOFException(데이터가 중간에 끝남)이 그렇다.
  * - 그 밖(공간 부족 'java.io.IOException: No space left on device', 권한 '(Permission denied)', 폴더를 못 만듦,
- *   해시를 못 셈, 옮기지 못함, index.html 없음, 취소, 빈 글, 모르는 글)은 network로 본다. 알아볼 수 없으면 세지 않는 쪽이 안전하다:
+ *   해시를 못 셈, 옮기지 못함, 취소, 빈 글, 모르는 글)은 network로 본다. 풀었는데 index.html이 없는 것은 묶음 자체의 결함이라 corrupt다. 알아볼 수 없으면 세지 않는 쪽이 안전하다:
  *   기기 문제로 멀쩡한 버전을 영영 받지 않게 되면 안 된다. 해시는 맞는데 풀 수 없는 묶음은 올리기 전에 묶음 도구가 막는다 (Task 17).
  * 부품이나 zip4j를 올릴 때는 이 글들을 다시 확인한다 (test/platform/updater.test.ts의 표).
  */
@@ -56,6 +56,8 @@ const CORRUPT_MESSAGES: readonly RegExp[] = [
   /^Could not locate local file header for corresponding file header$/,
   /^Unknown compression method$/,
   /^illegal file name that breaks out of the target directory: /,
+  // 풀었지만 묶음이 아님: 부품 LiveUpdatePlugin.ERROR_BUNDLE_INDEX_HTML_MISSING (addBundle). 해시가 맞은 뒤에만 나고 부품도 BUNDLE_INVALID로 본다
+  /^The bundle does not contain an index\.html file\.$/,
   /^java\.io\.IOException: java\.util\.zip\.DataFormatException(: |$)/,
   /^java\.io\.EOFException: Unexpected end of input stream$/,
   /^java\.io\.IOException: (Invalid local file header for: |Unexpected EOF reached when trying to read stream$)/,

@@ -1,228 +1,24 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { test } from 'node:test';
-import type { Updater } from '../../src/platform/types.ts';
-import { DownloadError } from '../../src/platform/types.ts';
 import {
+  APPLIED_KEY,
+  backOnStart,
   BUILTIN_KEY,
   CHECK_TIMEOUT_MS,
   DOWNLOAD_WAIT_MS,
+  nativeKey,
   RECORD_KEY,
   RESUME_AFTER_MS,
-  runStartup,
   shouldRestartOnResume,
-  type FlowDeps,
-  type FlowState,
 } from '../../src/update/flow.ts';
-import { manifestText } from '../../src/update/manifest.ts';
-import { EMPTY_RECORD, readRecord, type UpdateRecord } from '../../src/update/record.ts';
-import { verifyOffer } from '../../src/update/verify.ts';
+import { EMPTY_RECORD } from '../../src/update/record.ts';
 import { memoryStore } from '../helpers/memory-store.ts';
+import { answer, fakeClock, harness, NATIVE, type Setup } from './flow-harness.ts';
 
 /**
  * 켤 때의 흐름 (스펙 5.2). 가짜 부품(Updater)과 가짜 시계로 돌린다.
  * 들어 있던 묶음은 100, 받은 묶음은 150·200처럼 쓴다. 네이티브 앱은 2.0.0(껍데기 2)이다.
  */
-
-// ── 가짜 시계 ─────────────────────────────────────────────────
-
-function fakeClock() {
-  let now = 0;
-  const timers: Array<{ at: number; seq: number; fire: () => void }> = [];
-  let seq = 0;
-  /** 진짜 비동기 일(서명 확인의 SHA-512)이 끝나기 전에는 시계를 움직이지 않는다 */
-  const real = new Set<Promise<unknown>>();
-  const settle = async () => {
-    for (let i = 0; i < 3; i++) {
-      while (real.size > 0) await Promise.allSettled([...real]);
-      await new Promise((r) => setImmediate(r));
-    }
-  };
-  const at = (ms: number, fire: () => void) => timers.push({ at: now + ms, seq: seq++, fire });
-  const fireNext = () => {
-    timers.sort((a, b) => a.at - b.at || a.seq - b.seq);
-    const next = timers.shift()!;
-    now = next.at;
-    next.fire();
-  };
-  return {
-    now: () => now,
-    at,
-    sleep: (ms: number) => new Promise<void>((resolve) => at(ms, resolve)),
-    track<T>(p: Promise<T>): Promise<T> {
-      real.add(p);
-      void p.finally(() => real.delete(p)).catch(() => undefined);
-      return p;
-    },
-    /** 약속이 끝날 때까지 시계를 다음 타이머로 옮겨 가며 돌린다 */
-    async run<T>(p: Promise<T>): Promise<T> {
-      let done = false;
-      void p.then(
-        () => (done = true),
-        () => (done = true),
-      );
-      for (;;) {
-        await settle();
-        if (done) return p;
-        if (timers.length === 0) throw new Error('멈춤: 기다리는 타이머가 없다');
-        fireNext();
-      }
-    },
-    /** 시계를 ms만큼 옮긴다 (그사이 타이머를 차례로) */
-    async advance(ms: number) {
-      const end = now + ms;
-      for (;;) {
-        await settle();
-        timers.sort((a, b) => a.at - b.at || a.seq - b.seq);
-        if (timers.length === 0 || timers[0].at > end) break;
-        fireNext();
-      }
-      now = end;
-      await settle();
-    },
-  };
-}
-
-// ── 서명한 답 ─────────────────────────────────────────────────
-
-const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-const PUBLIC_KEY = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
-
-function answer(version: number, over: Record<string, unknown> = {}) {
-  const m = { version, sha256: 'ab'.repeat(32), sizeBytes: 1200, minShellApi: 2, ...over } as { version: number; sha256: string; sizeBytes: number; minShellApi: number };
-  const signature = sign(null, Buffer.from(manifestText(m), 'utf8'), privateKey).toString('base64');
-  return { url: `/v2/app/bundles/${version}.zip`, channel: 'live', minSupportedShellApi: 2, signature, ...m, ...over };
-}
-
-// ── 가짜 부품 ─────────────────────────────────────────────────
-
-type Outcome = 'ok' | 'corrupt' | 'network' | 'hang';
-interface DownloadPlan {
-  /** 받기를 시작한 뒤 끝나는 때 */
-  ms: number;
-  outcome: Outcome;
-}
-
-interface Setup {
-  record?: Partial<UpdateRecord> | string;
-  current?: number | null;
-  downloaded?: number[];
-  /** 서버 답 (없으면 지금 버전과 같은 100) */
-  release?: unknown;
-  /** 답이 오는 때 (ms). 'never'면 오지 않는다. 'fail'이면 연결 실패 */
-  releaseAt?: number | 'never' | 'fail';
-  downloads?: DownloadPlan[];
-  updater?: 'none';
-  publicKey?: string;
-  storageReadsFail?: boolean;
-  setNextFails?: boolean;
-  /** 저장된 "들어 있던 묶음" 버전 */
-  builtinStored?: { native: string; version: number };
-  /** 이 묶음의 config.bundleVersion (들어 있던 묶음이면 100, 받은 묶음이면 그 버전) */
-  bundleVersion?: number;
-  /** 앞으로 돌아와 다시 밟는 것 (켤 때가 아님) */
-  resumed?: boolean;
-}
-
-function harness(setup: Setup = {}, shared?: { clock: ReturnType<typeof fakeClock>; storage: ReturnType<typeof memoryStore> }) {
-  const clock = shared?.clock ?? fakeClock();
-  const initial: Record<string, string> = {};
-  if (setup.record !== undefined) initial[RECORD_KEY] = typeof setup.record === 'string' ? setup.record : JSON.stringify({ ...EMPTY_RECORD, native: '2.0.0', ...setup.record });
-  if (setup.builtinStored) initial[BUILTIN_KEY] = JSON.stringify(setup.builtinStored);
-  const storage = shared?.storage ?? memoryStore(initial);
-  if (setup.storageReadsFail) storage.failReads(true);
-  const log: string[] = [];
-  const current = setup.current === undefined ? null : setup.current;
-  const downloaded = new Set((setup.downloaded ?? []).map(String));
-  const plans = [...(setup.downloads ?? [])];
-  const progress: Array<[number, number]> = [];
-
-  const updater: Updater = {
-    async currentBundleId() {
-      return current === null ? null : String(current);
-    },
-    async downloadedBundleIds() {
-      return [...downloaded];
-    },
-    download(input) {
-      log.push(`download ${input.bundleId} ${input.url}`);
-      const plan = plans.shift() ?? { ms: 500, outcome: 'ok' as const };
-      return new Promise<void>((resolve, reject) => {
-        clock.at(Math.floor(plan.ms / 2), () => input.onProgress(600, 1200));
-        if (plan.outcome === 'hang') return;
-        clock.at(plan.ms, () => {
-          if (plan.outcome === 'ok') {
-            input.onProgress(1200, 1200);
-            downloaded.add(input.bundleId);
-            log.push(`downloaded ${input.bundleId}`);
-            resolve();
-          } else reject(new DownloadError(plan.outcome as 'corrupt' | 'network'));
-        });
-      });
-    },
-    async setNext(id) {
-      log.push(`setNext ${id}`);
-      if (setup.setNextFails) throw new Error('setNext 실패');
-    },
-    async reload() {
-      log.push('reload');
-    },
-    async ready() {
-      log.push('ready');
-    },
-    async remove(id) {
-      log.push(`remove ${id}`);
-      downloaded.delete(id);
-    },
-  };
-
-  const queries: Array<{ failed: number | null }> = [];
-  const deps: FlowDeps = {
-    updater: setup.updater === 'none' ? null : updater,
-    storage: {
-      getItem: (k) => storage.getItem(k),
-      async setItem(k, v) {
-        if (k === RECORD_KEY) log.push(`record ${JSON.stringify(JSON.parse(v).trying)}`);
-        return storage.setItem(k, v);
-      },
-      removeItem: (k) => storage.removeItem(k),
-    },
-    fetchRelease(query) {
-      queries.push(query);
-      log.push(`fetch ${query.failed}`);
-      const at = setup.releaseAt ?? 100;
-      return new Promise((resolve, reject) => {
-        if (at === 'never') return;
-        if (at === 'fail') return void clock.at(50, () => reject(new Error('연결 없음')));
-        clock.at(at, () => resolve(setup.release ?? answer(100)));
-      });
-    },
-    publicKey: setup.publicKey ?? PUBLIC_KEY,
-    apiBase: 'https://api.test',
-    native: '2.0.0',
-    builtin: setup.bundleVersion ?? (current === null ? 100 : current),
-    now: clock.now,
-    sleep: clock.sleep,
-    verify: (offer, key) => clock.track(verifyOffer(offer, key)),
-    resumed: setup.resumed,
-  };
-  const states: FlowState[] = [];
-  return {
-    clock,
-    storage,
-    log,
-    queries,
-    states,
-    progress,
-    run: () => clock.run(runStartup(deps, (s) => states.push(s))),
-    /** 시계를 돌리지 않고 시작만 한다 */
-    start: () => runStartup(deps, (s) => states.push(s)),
-    /** 지나간 단계 (같은 단계가 이어지면 하나로) */
-    phases: () => states.map((s) => s.phase).filter((p, i, a) => i === 0 || a[i - 1] !== p),
-    last: () => states.at(-1)!,
-    record: () => readRecord(storage.data.get(RECORD_KEY) ?? null),
-  };
-}
 
 // ── 새 버전이 없을 때 ──────────────────────────────────────────
 
@@ -241,10 +37,61 @@ test('새 버전이 없을 때 runStartup이 기다리는 것은 지금 버전�
   assert.equal(h.clock.now(), 100);
 });
 
-test('ready()는 지금 버전을 묻기 전에 부른다 (서버 답을 기다리지 않는다)', async () => {
+test('들어 있던 묶음으로 돌 때는 ready()를 지금 버전을 묻기 전에 부른다 (되돌릴 곳이 없다)', async () => {
   const h = harness();
   await h.run();
   assert.ok(h.log.indexOf('ready') < h.log.indexOf('fetch null'));
+});
+
+const DOWNLOADED_150 = { current: 150, downloaded: [150], record: { lastGood: 150 }, builtinStored: { native: NATIVE, version: 100 } };
+
+test('받은 묶음으로 켤 때는 갱신하는 길(묻기 → 읽기 → 서명 확인 → 정하기)이 예상한 대로 끝난 뒤에 ready()를 부른다 (예상한 끝 넷)', async () => {
+  const ends: Array<[string, Setup]> = [
+    ['답을 받음', { release: answer(150) }],
+    ['답이 없음 (3초 넘김)', { releaseAt: 'never' }],
+    ['답이 없음 (연결 실패)', { releaseAt: 'fail' }],
+    ['모양이 틀린 답', { release: { ...answer(200), version: 1.5 } }],
+    ['서명이 틀린 답', { release: { ...answer(200), sizeBytes: 1 } }],
+  ];
+  for (const [name, over] of ends) {
+    const h = harness({ ...DOWNLOADED_150, ...over });
+    assert.equal(await h.run(), 'enter', name);
+    assert.ok(h.log.includes('ready'), `${name}: ready를 부른다`);
+    assert.ok(h.log.indexOf('fetch null') < h.log.indexOf('ready'), `${name}: 물은 뒤에`);
+    assert.equal(h.record().trying, null, `${name}: 시험 중 표시를 지운다`);
+    assert.equal(h.record().lastGood, 150);
+  }
+});
+
+test('받은 묶음의 갱신하는 길이 예상하지 못한 예외로 끝나면 ready()를 부르지 않고 앱은 연다. 되돌려진 뒤 다음 켤 때 그 버전이 실패가 된다', async () => {
+  const storage = memoryStore();
+  const h = harness({ ...DOWNLOADED_150, releaseThrows: true }, { storage, clock: fakeClock() });
+  // 기록을 먼저 넣는다 (shared storage에는 setup의 record가 들어가지 않는다)
+  await storage.setItem(RECORD_KEY, JSON.stringify({ ...EMPTY_RECORD, native: NATIVE, lastGood: 150 }));
+  await storage.setItem(BUILTIN_KEY, JSON.stringify({ native: NATIVE, version: 100 }));
+  assert.equal(await h.run(), 'enter');
+  assert.ok(!h.log.includes('ready'));
+  assert.equal(h.last().phase, 'offline');
+  assert.equal(h.record().trying, 150);
+  // 부품이 10초 뒤 들어 있던 묶음으로 되돌렸다
+  const next = harness({ current: null, downloaded: [150], release: answer(150) }, { storage, clock: fakeClock() });
+  assert.equal(await next.run(), 'enter');
+  assert.deepEqual(next.record().failed, [150]);
+  // 실패한 버전으로는 다시 가지 않는다
+  assert.ok(!next.log.some((l) => l.startsWith('setNext 150')));
+});
+
+test('받기·갈아 끼우기보다 ready()가 먼저다 (받는 동안 부품의 10초 시계가 돌지 않게)', async () => {
+  const h = harness({ ...DOWNLOADED_150, release: answer(200), downloads: [{ ms: 300, outcome: 'ok' }] });
+  assert.equal(await h.run(), 'reloading');
+  assert.ok(h.log.indexOf('ready') < h.log.indexOf('download 200 https://api.test/v2/app/bundles/200.zip'));
+});
+
+test('버전 이름이 같아도 빌드 번호가 바뀌면(스토어 업데이트) 기록을 비운다', async () => {
+  const h = harness({ record: { failed: [180], lastGood: null }, nativeBuild: '2' });
+  await h.run();
+  assert.deepEqual(h.record().failed, []);
+  assert.equal(h.record().native, nativeKey('2.0.0', '2'));
 });
 
 test('지금 버전 묻기가 3초를 넘으면 offline으로 enter', async () => {
@@ -288,7 +135,8 @@ test('새 버전: download(진행 값이 올라감) → 기록에 trying → set
     ],
   );
   const tail = h.log.slice(h.log.indexOf('download 200 https://api.test/v2/app/bundles/200.zip'));
-  assert.deepEqual(tail, ['download 200 https://api.test/v2/app/bundles/200.zip', 'downloaded 200', 'record 200', 'setNext 200', 'reload']);
+  // 다음 묶음으로 정한 뒤에 시도 중이라고 적는다: 그 사이에 꺼져도 멀쩡한 버전을 실패로 적지 않는다
+  assert.deepEqual(tail, ['download 200 https://api.test/v2/app/bundles/200.zip', 'downloaded 200', 'setNext 200', 'record 200', 'reload']);
   assert.equal(h.record().trying, 200);
 });
 
@@ -369,14 +217,14 @@ test('공개 키가 비어 있으면(지금 app.config.json) 어떤 답도 받�
 
 test('이미 기기에 있는 버전이면 받지 않고 trying → setNext → reload', async () => {
   // 200이 잘 켜진 뒤 운영자가 150으로 되돌렸다가 200을 다시 내보냄: 150의 첫 켜기라 직전 것(200)이 남아 있다
-  const h = harness({ release: answer(200), current: 150, downloaded: [150, 200], record: { lastGood: 200 }, builtinStored: { native: '2.0.0', version: 100 } });
+  const h = harness({ release: answer(200), current: 150, downloaded: [150, 200], record: { lastGood: 200 }, builtinStored: { native: NATIVE, version: 100 } });
   assert.equal(await h.run(), 'reloading');
   assert.ok(!h.log.some((l) => l.startsWith('download') || l.startsWith('remove')));
-  assert.deepEqual(h.log.slice(-3), ['record 200', 'setNext 200', 'reload']);
+  assert.deepEqual(h.log.slice(-3), ['setNext 200', 'record 200', 'reload']);
 });
 
 test('서버 버전이 들어 있던 묶음보다 낮고 받은 묶음으로 돌고 있으면 들어 있던 묶음으로 돌아간다 (setNext(null) + reload)', async () => {
-  const h = harness({ release: answer(90), current: 150, downloaded: [150], record: { lastGood: 150 }, builtinStored: { native: '2.0.0', version: 100 } });
+  const h = harness({ release: answer(90), current: 150, downloaded: [150], record: { lastGood: 150 }, builtinStored: { native: NATIVE, version: 100 } });
   assert.equal(await h.run(), 'reloading');
   assert.deepEqual(h.log.slice(-2), ['setNext null', 'reload']);
 });
@@ -386,31 +234,57 @@ test('들어 있던 묶음의 버전을 기억해서 받은 묶음으로 돌 때
   const storage = memoryStore();
   const first = harness({ release: answer(100) }, { storage, clock: fakeClock() });
   await first.run();
-  assert.deepEqual(JSON.parse(storage.data.get(BUILTIN_KEY)!), { native: '2.0.0', version: 100 });
+  assert.deepEqual(JSON.parse(storage.data.get(BUILTIN_KEY)!), { native: NATIVE, version: 100 });
   // 받은 묶음(150)으로 돌 때 서버가 90을 주면: 들어 있던 묶음(100)보다 낮으니 받지 않고 들어 있던 묶음으로
   const second = harness({ release: answer(90), current: 150, downloaded: [150], bundleVersion: 150 }, { storage, clock: fakeClock() });
   assert.equal(await second.run(), 'reloading');
   assert.ok(second.log.includes('setNext null'));
 });
 
-test('setNext가 실패하면 trying을 지운다 (멀쩡한 버전을 다음에 실패로 적지 않게)', async () => {
+test('setNext가 실패하면 시도 중이라고 적지 않는다 (멀쩡한 버전을 다음에 실패로 적지 않게)', async () => {
   const h = harness({ release: answer(200), downloads: [{ ms: 300, outcome: 'ok' }], setNextFails: true });
   assert.equal(await h.run(), 'enter');
   assert.equal(h.record().trying, null);
+  assert.ok(!h.log.includes('record 200'));
   assert.ok(!h.log.includes('reload'));
+});
+
+test('서버가 들어 있던 묶음과 같은 버전을 주면 받은 묶음에서 들어 있던 묶음으로 돌아간다 (다시 받지 않는다)', async () => {
+  const h = harness({ release: answer(100), current: 150, downloaded: [150], record: { lastGood: 150 }, builtinStored: { native: NATIVE, version: 100 } });
+  assert.equal(await h.run(), 'reloading');
+  assert.ok(!h.log.some((l) => l.startsWith('download')));
+  assert.deepEqual(h.log.slice(-2), ['setNext null', 'reload']);
+  // 서명이 틀린 답으로는 들어 있던 묶음으로 돌아가지 않는다 (8번 줄은 서명 확인 뒤다)
+  const bad = harness({ release: { ...answer(100), sizeBytes: 1 }, current: 150, downloaded: [150], record: { lastGood: 150 }, builtinStored: { native: NATIVE, version: 100 } });
+  assert.equal(await bad.run(), 'enter');
+  assert.ok(!bad.log.some((l) => l.startsWith('setNext') || l.startsWith('download')));
 });
 
 // ── 갈아 끼운 뒤 ───────────────────────────────────────────────
 
-test('방금 받은 묶음으로 다시 뜨면 fresh이고 ready부터, 지금 버전을 다시 묻지 않는다. lastGood이 그 버전이 된다', async () => {
-  const h = harness({ current: 200, downloaded: [200], record: { trying: 200 }, builtinStored: { native: '2.0.0', version: 100 } });
+test('방금 받은 묶음으로 다시 뜨면 fresh이고 준비 완료부터. 뒤에서 같은 확인을 돌린 뒤(받기는 하지 않는다) ready()를 부르고 lastGood이 그 버전이 된다', async () => {
+  const h = harness({ current: 200, downloaded: [200], record: { trying: 200 }, builtinStored: { native: NATIVE, version: 100 }, release: answer(300) });
   assert.equal(await h.run(), 'enter');
   assert.deepEqual(h.phases(), ['ready']);
   assert.equal(h.last().fresh, true);
-  assert.equal(h.queries.length, 0);
-  assert.ok(h.log.includes('ready'));
+  // 화면은 기다리지 않는다: 아직 묻는 중이라 ready()를 부르지 않았다
+  assert.ok(!h.log.includes('ready'));
+  await h.clock.advance(200);
+  assert.equal(h.queries.length, 1);
+  assert.ok(h.log.indexOf('fetch null') < h.log.indexOf('ready'));
   assert.equal(h.record().lastGood, 200);
   assert.equal(h.record().trying, null);
+  // 새 버전(300)이 있어도 뒤의 확인은 받지 않는다 (다음에 켤 때 받는다)
+  assert.ok(!h.log.some((l) => l.startsWith('download')));
+  assert.deepEqual(h.phases(), ['ready']);
+});
+
+test('방금 받은 묶음의 뒤의 확인이 예외로 끝나면 ready()를 부르지 않는다 (부품이 되돌린다)', async () => {
+  const h = harness({ current: 200, downloaded: [200], record: { trying: 200 }, builtinStored: { native: NATIVE, version: 100 }, releaseThrows: true });
+  assert.equal(await h.run(), 'enter');
+  await h.clock.advance(5000);
+  assert.ok(!h.log.includes('ready'));
+  assert.equal(h.record().trying, 200);
 });
 
 test('새 묶음이 켜지지 못해 들어 있던 묶음으로 돌아왔으면: 그 버전이 failed가 되고, 직전에 잘 켜진 묶음으로 setNext + reload', async () => {
@@ -419,7 +293,21 @@ test('새 묶음이 켜지지 못해 들어 있던 묶음으로 돌아왔으면:
   const r = h.record();
   assert.deepEqual(r.failed, [200]);
   assert.equal(r.trying, 150);
-  assert.deepEqual(h.log.slice(-3), ['record 150', 'setNext 150', 'reload']);
+  assert.deepEqual(h.log.slice(-3), ['setNext 150', 'record 150', 'reload']);
+  assert.equal(h.queries.length, 0);
+});
+
+test('직전 묶음으로 되돌릴 때 그 묶음의 채널·크기 기록을 지우지 않는다 (테스터 묶음이면 TEST가 남는다)', async () => {
+  const h = harness({ current: null, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, appliedStored: { version: 150, channel: 'test', sizeBytes: 900 } });
+  assert.equal(await h.run(), 'reloading');
+  assert.deepEqual(JSON.parse(h.storage.data.get(APPLIED_KEY)!), { version: 150, channel: 'test', sizeBytes: 900 });
+});
+
+test('직전 묶음으로 되돌리다 reload가 실패하면 바로 연다: 다음에 켤 때 그 묶음이 뜨고, 시도 중 표시가 남아 실패를 알아본다', async () => {
+  const h = harness({ current: null, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, reloadFails: true });
+  assert.equal(await h.run(), 'enter');
+  assert.equal(h.last().phase, 'slow');
+  assert.equal(h.record().trying, 150);
   assert.equal(h.queries.length, 0);
 });
 
@@ -432,7 +320,7 @@ test('직전 묶음으로 되돌아가다 또 실패하면 들어 있던 묶음�
 
 test('실패한 버전이 있으면 다음에 물을 때 failed를 한 번 보내고 그다음에는 보내지 않는다', async () => {
   const clock = fakeClock();
-  const storage = memoryStore({ [RECORD_KEY]: JSON.stringify({ ...EMPTY_RECORD, native: '2.0.0', failed: [200] }) });
+  const storage = memoryStore({ [RECORD_KEY]: JSON.stringify({ ...EMPTY_RECORD, native: NATIVE, failed: [200] }) });
   // 답을 못 받으면 알린 것으로 치지 않는다
   const lost = harness({ releaseAt: 'fail' }, { clock, storage });
   await lost.run();
@@ -446,7 +334,7 @@ test('실패한 버전이 있으면 다음에 물을 때 failed를 한 번 보�
 });
 
 test('ready 뒤에 지금 것과 직전 것 말고는 remove를 부른다', async () => {
-  const h = harness({ current: 200, downloaded: [120, 150, 200], record: { lastGood: 150 }, release: answer(200), builtinStored: { native: '2.0.0', version: 100 } });
+  const h = harness({ current: 200, downloaded: [120, 150, 200], record: { lastGood: 150 }, release: answer(200), builtinStored: { native: NATIVE, version: 100 } });
   await h.run();
   const removes = h.log.filter((l) => l.startsWith('remove'));
   assert.deepEqual(removes, ['remove 120']);
@@ -455,11 +343,23 @@ test('ready 뒤에 지금 것과 직전 것 말고는 remove를 부른다', asyn
 
 test('앞으로 돌아와 다시 밟을 때(resumed)는 켤 때 규칙을 건너뛴다: 뒤에서 받아 정해 둔 버전을 실패로 적지 않고 지우지 않는다', async () => {
   // 받기가 오래 걸려 뒤에서 받아 다음 묶음으로 정해 둔 200 (trying), 지금은 150
-  const h = harness({ resumed: true, current: 150, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, release: answer(200), builtinStored: { native: '2.0.0', version: 100 } });
+  const h = harness({ resumed: true, current: 150, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, release: answer(200), builtinStored: { native: NATIVE, version: 100 } });
   assert.equal(await h.run(), 'reloading');
   assert.deepEqual(h.record().failed, []);
   assert.ok(!h.log.some((l) => l.startsWith('remove') || l === 'ready'));
-  assert.deepEqual(h.log.slice(-3), ['record 200', 'setNext 200', 'reload']);
+  assert.deepEqual(h.log.slice(-3), ['setNext 200', 'record 200', 'reload']);
+});
+
+test('다시 밟았는데 서버가 뒤에서 받아 정해 둔 버전을 더는 주지 않으면(거둠) 정해 둔 것을 풀고 지금 묶음을 다음 묶음으로 둔다', async () => {
+  const h = harness({ resumed: true, current: 150, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, release: answer(150), builtinStored: { native: NATIVE, version: 100 } });
+  assert.equal(await h.run(), 'enter');
+  assert.ok(h.log.includes('setNext 150'));
+  assert.equal(h.record().trying, null);
+  // 답을 받지 못했으면 정해 둔 것을 그대로 둔다
+  const offline = harness({ resumed: true, releaseAt: 'fail', current: 150, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, builtinStored: { native: NATIVE, version: 100 } });
+  assert.equal(await offline.run(), 'enter');
+  assert.ok(!offline.log.some((l) => l.startsWith('setNext')));
+  assert.equal(offline.record().trying, 200);
 });
 
 // ── 그 밖 ───────────────────────────────────────────────────
@@ -513,4 +413,15 @@ test('shouldRestartOnResume: 29분 → 거짓, 31분이고 home → 참, 31분�
   assert.equal(shouldRestartOnResume(31 * 60 * 1000, 'home'), true);
   assert.equal(shouldRestartOnResume(31 * 60 * 1000, 'game'), false);
   assert.equal(shouldRestartOnResume(31 * 60 * 1000, 'shop'), false);
+  // 메인 화면 위에 창(사기 확인, 보상, 종료 확인)이 떠 있으면 끼어들지 않는다
+  assert.equal(shouldRestartOnResume(31 * 60 * 1000, 'home-modal'), false);
+});
+
+test('backOnStart: 시작 화면이 떠 있는 동안 뒤로 버튼은 뒤의 메인 화면에 닿지 않는다', () => {
+  // 떠 있음: 앱을 닫는다 (켤 때 처리기가 없을 때의 안드로이드 기본과 같다. 스토어 업데이트 화면도 막다른 곳이 되지 않는다)
+  assert.equal(backOnStart({ visible: true, leaving: false }), 'exit');
+  // 메인 화면으로 넘어가는 중: 아무것도 하지 않는다 (보이지 않는 종료 확인 창이 열리지 않게)
+  assert.equal(backOnStart({ visible: true, leaving: true }), 'ignore');
+  // 시작 화면이 없으면 메인 화면이 받는다
+  assert.equal(backOnStart({ visible: false, leaving: false }), 'pass');
 });

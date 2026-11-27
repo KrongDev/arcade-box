@@ -87,6 +87,8 @@ export const webPlatform: Platform = {
 
   appVersion: async () => '0.0.0',
 
+  appBuild: async () => '0',
+
   openStore() {
     window.open(STORE_URL, '_blank', 'noopener');
   },

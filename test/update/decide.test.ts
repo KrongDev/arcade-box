@@ -75,6 +75,14 @@ test('8: 그 밖에는 download. 지금보다 낮은 버전이어도 (들어 있
   assert.deepEqual(decide(release(back), { ...dev, current: 150, downloaded: [150] }, [], true), { act: 'download', offer: back });
 });
 
+test('8: 서버 버전이 들어 있던 묶음과 같고 지금이 받은 묶음이면 reset (기기에 있는 들어 있던 묶음으로, 다시 받지 않는다)', () => {
+  // 스토어 앱에 넣은 묶음과 같은 버전이 서버의 되돌리기 대상이 되는 흔한 경우 (스펙 5.3). 8번 줄이라 서명이 맞을 때만이다
+  assert.deepEqual(decide(release(offer(100)), { ...dev, current: 150, downloaded: [150] }, [], true), { act: 'reset' });
+  assert.deepEqual(decide(release(offer(100)), { ...dev, current: 150, downloaded: [150] }, [], false), { act: 'open', why: 'invalid' });
+  // 지금이 들어 있던 묶음이면 3번이 먼저다
+  assert.deepEqual(decide(release(offer(100)), dev, [], true), { act: 'open', why: 'same' });
+});
+
 test('8: 이미 기기에 있는 버전이면 switch', () => {
   assert.deepEqual(decide(release(offer(200)), { ...dev, current: 150, downloaded: [150, 200] }, [], true), { act: 'switch', version: 200 });
 });

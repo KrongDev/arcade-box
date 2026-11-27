@@ -1,18 +1,28 @@
 import type { KeyValueStore, Updater } from '../platform/types.ts';
-import { decide } from './decide.ts';
+import { decide, type Decision } from './decide.ts';
+import { isCorrupt, parse, readText, startDownload, versionOfId, write } from './flow-io.ts';
 import { keepBundles, onBoot, onCorruptDownload, onReady, onReported, onTry, readRecord, shellApiOf, toReport, type UpdateRecord } from './record.ts';
 import { readRelease, verifyOffer, type Offer } from './verify.ts';
 
 /**
  * 켤 때의 흐름 (스펙 5.2). 화면(React)을 모르고 상태(FlowState)만 알린다. 부품·저장소·서버·시계는 넣어 받는다 (node --test).
  *
- *   기록 읽기 → onBoot → (직전 묶음으로 되돌리기: setNext + reload) → ready() → onReady → 지금 것과 직전 것 말고는 지우기
- *   → 지금 버전 묻기 (3초, 알릴 실패를 함께) → 서명 확인 → decide → 결과대로
+ *   기록 읽기 → onBoot → (직전 묶음으로 되돌리기) → 지금 버전 묻기(3초, 알릴 실패를 함께) → 서명 확인 → 정하기
+ *   → ready() → onReady → 지금 것과 직전 것 말고는 지우기 → 결과대로 (받기·갈아 끼우기)
  *
- * - ready()는 지금 버전을 묻기 전에 부른다 (서버 답을 기다리지 않는다). 새 묶음이 10초 안에 부르지 못하면 부품이 되돌린다
+ * 켜졌다고 알리는 때 (ready, 지휘자 결정): 받은 묶음으로 켜면 갱신하는 길(묻기 → 읽기 → 서명 확인 → 정하기)이 예상한 대로
+ * 끝난 뒤에 알린다. 예상한 끝은 답을 받음·답이 없음(연결 없음, 3초 넘김, 모양 틀림)·서명이 틀림이다. 예상하지 못한 예외로 끝나면
+ * 알리지 않는다: 앱은 그대로 열고, 부품이 10초 뒤 들어 있던 묶음으로 되돌리며, 시험 중(trying)으로 적어 둔 그 버전은 다음 켤 때 실패가 된다.
+ * 그래서 다음 묶음을 받지 못하는 묶음은 스스로 빠진다. 받기·갈아 끼우기는 알린 뒤에 시작한다 (받는 동안 부품의 10초 시계가 돌지 않게).
+ * 부품(안드로이드 8.10.0)은 앱이 켜질 때마다(LiveUpdate 생성자)와 reload() 때 10초 시계를 시작하고 ready()가 멈춘다:
+ * 그래서 받은 묶음은 켤 때마다 알려야 하고, 앞으로 돌아와 다시 밟을 때(resumed)는 시계가 없어 알리지 않는다.
+ * 들어 있던 묶음으로 돌 때는 되돌릴 곳이 없으니(부품의 rollback이 아무것도 하지 않는다) 바로 알린다.
+ * 방금 받은 묶음으로 처음 뜨면(fresh) 화면은 준비 완료부터 보여 주고, 뒤에서 같은 확인을 한 번 돌려(받기는 하지 않는다) 끝나면 알린다.
+ *
  * - 새 버전이 없으면 기다리는 것은 서버의 답뿐이다 (일부러 기다리지 않는다). 시작 화면의 움직임은 화면이 맡는다
  * - 받기는 10초까지 기다린다. 넘으면 지금 묶음으로 열고(slow) 뒤에서 마저 받아 다음 묶음으로 정해만 둔다
  * - 받은 파일이 깨졌을 때(corrupt)만 센다. 연결 문제(network)로는 기록을 바꾸지 않는다
+ * - 갈아 끼울 때는 다음 묶음으로 정한(setNext) 뒤에 시도 중이라고 적고 다시 띄운다: 그 사이에 꺼져도 멀쩡한 버전을 실패로 적지 않는다
  * - 무엇이 실패해도 던지지 않고 지금 묶음으로 연다 (잘못된 묶음 하나로 앱이 못 켜지면 안 된다, 스펙 2절)
  */
 
@@ -28,7 +38,7 @@ export const RECORD_KEY = 'arcade-box.update';
  */
 export const BUILTIN_KEY = 'arcade-box.update.builtin';
 /**
- * 갈아 끼운 묶음의 채널과 크기. 그 묶음으로 다시 떴을 때는 서버에 묻지 않아서 적어 둔다:
+ * 갈아 끼운 묶음의 채널과 크기. 그 묶음으로 다시 떴을 때는 화면을 서버 답 없이 보여 줘서 적어 둔다:
  * 테스터에게 먼저 준 묶음이면 시작 화면에 TEST, 준비 완료에 100%와 크기
  */
 export const APPLIED_KEY = 'arcade-box.update.applied';
@@ -57,8 +67,10 @@ export interface FlowDeps {
   fetchRelease(query: { failed: number | null }): Promise<unknown>;
   publicKey: string;
   apiBase: string;
-  /** platform.appVersion() */
+  /** 네이티브 앱 버전 이름 (platform.appVersion()). 껍데기 번호는 이것의 첫 자리 */
   native: string;
+  /** 네이티브 앱 빌드 번호 (platform.appBuild()). 버전 이름이나 빌드 번호 가운데 하나만 바뀌어도 기록을 비운다 */
+  nativeBuild: string;
   /** 이 묶음이 앱에 들어 있던 묶음일 때의 버전 (config.bundleVersion) */
   builtin: number;
   now(): number;
@@ -71,68 +83,28 @@ export interface FlowDeps {
 
 export type StartupResult = 'enter' | 'reloading' | 'blocked';
 
-/** 30분 넘게 뒤에 있었고 지금 화면이 메인 화면일 때만 시작 화면부터 다시 밟는다 (게임 중에는 끼어들지 않는다) */
+/**
+ * 기록을 비우는 기준. Capacitor는 버전 이름이나 빌드 번호 가운데 하나만 바뀌어도 들어 있던 묶음으로 돌아가므로(스토어 업데이트)
+ * 둘을 함께 본다. 화면의 VER 줄과 껍데기 번호는 버전 이름 그대로다
+ */
+export function nativeKey(version: string, build: string): string {
+  return `${version}+${build}`;
+}
+
+/** 30분 넘게 뒤에 있었고 지금 화면이 (창이 떠 있지 않은) 메인 화면일 때만 시작 화면부터 다시 밟는다 (게임 중에는 끼어들지 않는다) */
 export function shouldRestartOnResume(awayMs: number, screen: string): boolean {
   return awayMs > RESUME_AFTER_MS && screen === 'home';
 }
 
-const INT_MAX = 2_147_483_647;
-
-/** 부품의 묶음 ID('26112701')를 버전으로. 모양이 틀리면 null */
-function versionOfId(id: string | null): number | null {
-  if (id === null || !/^[1-9][0-9]{0,9}$/.test(id)) return null;
-  const n = Number(id);
-  return n <= INT_MAX ? n : null;
+/**
+ * 시작 화면이 떠 있는 동안의 뒤로 버튼. 뒤에 그려진 메인 화면에는 닿지 않는다:
+ * 떠 있으면 앱을 닫고(켤 때 처리기가 없을 때의 안드로이드 기본과 같다. 스토어 업데이트 화면도 막다른 곳이 되지 않는다),
+ * 메인 화면으로 넘어가는 중이면 아무것도 하지 않는다. 시작 화면이 없으면 메인 화면이 받는다(pass)
+ */
+export function backOnStart(state: { visible: boolean; leaving: boolean }): 'exit' | 'ignore' | 'pass' {
+  if (!state.visible) return 'pass';
+  return state.leaving ? 'ignore' : 'exit';
 }
-
-/** 저장소 읽기. 없으면 null, 읽지 못하면 undefined (던지지 않는다) */
-async function readText(storage: KeyValueStore, key: string): Promise<string | null | undefined> {
-  try {
-    return await storage.getItem(key);
-  } catch {
-    return undefined;
-  }
-}
-
-function parse(text: string | null | undefined): unknown {
-  if (typeof text !== 'string') return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
-async function write(storage: KeyValueStore, key: string, value: unknown): Promise<void> {
-  try {
-    await storage.setItem(key, JSON.stringify(value));
-  } catch {
-    // 쓰기 실패는 여는 것을 막지 않는다
-  }
-}
-
-/** 같은 묶음을 두 번 받지 않는다 (뒤에서 마저 받는 중에 다시 밟을 때). 부품마다 묶음 ID로 */
-const inflight = new WeakMap<Updater, Map<string, { promise: Promise<void>; listeners: Set<(received: number, total: number) => void> }>>();
-
-function startDownload(updater: Updater, input: { bundleId: string; url: string; sha256: string }, onProgress: (received: number, total: number) => void) {
-  let jobs = inflight.get(updater);
-  if (!jobs) inflight.set(updater, (jobs = new Map()));
-  const table = jobs;
-  let job = table.get(input.bundleId);
-  if (!job) {
-    const listeners = new Set<(received: number, total: number) => void>();
-    const promise = updater
-      .download({ ...input, onProgress: (r, t) => listeners.forEach((l) => l(r, t)) })
-      .finally(() => table.delete(input.bundleId));
-    job = { promise, listeners };
-    table.set(input.bundleId, job);
-  }
-  const listeners = job.listeners;
-  listeners.add(onProgress);
-  return { promise: job.promise, detach: () => listeners.delete(onProgress) };
-}
-
-const isCorrupt = (error: unknown) => typeof error === 'object' && error !== null && (error as { kind?: unknown }).kind === 'corrupt';
 
 export async function runStartup(deps: FlowDeps, onState: (state: FlowState) => void): Promise<StartupResult> {
   let state: FlowState = { phase: 'check', received: 0, total: 0, fresh: false, channel: null, storeNotice: false };
@@ -150,8 +122,7 @@ export async function runStartup(deps: FlowDeps, onState: (state: FlowState) => 
   try {
     return await withUpdater(deps, updater, emit);
   } catch {
-    // 부품이나 저장소가 뜻밖에 던졌다: 지금 묶음으로 연다. 켜졌다는 알림은 해 둔다 (멀쩡한 묶음을 되돌리지 않게)
-    await updater.ready().catch(() => undefined);
+    // 예상하지 못한 예외: 지금 묶음으로 열고 켜졌다고 알리지 않는다 (받은 묶음이면 부품이 10초 뒤 되돌린다)
     emit({ phase: 'offline' });
     return 'enter';
   }
@@ -160,18 +131,20 @@ export async function runStartup(deps: FlowDeps, onState: (state: FlowState) => 
 async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Partial<FlowState>) => void): Promise<StartupResult> {
   const { storage } = deps;
   const saveRecord = (r: UpdateRecord) => write(storage, RECORD_KEY, r);
+  const native = nativeKey(deps.native, deps.nativeBuild);
 
   const currentId = await updater.currentBundleId();
+  const onBuiltin = currentId === null;
   let downloaded = (await updater.downloadedBundleIds()).map(versionOfId).filter((v): v is number => v !== null);
 
   // 들어 있던 묶음의 버전: 들어 있던 묶음으로 돌면 이 묶음의 것이고 적어 둔다. 받은 묶음으로 돌면 적어 둔 것 (없으면 0: 4번 줄을 건너뛴다)
   const stored = parse(await readText(storage, BUILTIN_KEY)) as { native?: unknown; version?: unknown } | null;
   let builtin: number;
-  if (currentId === null) {
+  if (onBuiltin) {
     builtin = deps.builtin;
-    if (stored?.native !== deps.native || stored.version !== builtin) await write(storage, BUILTIN_KEY, { native: deps.native, version: builtin });
+    if (stored?.native !== native || stored.version !== builtin) await write(storage, BUILTIN_KEY, { native, version: builtin });
   } else {
-    builtin = stored?.native === deps.native && typeof stored.version === 'number' && Number.isSafeInteger(stored.version) ? stored.version : 0;
+    builtin = stored?.native === native && typeof stored.version === 'number' && Number.isSafeInteger(stored.version) ? stored.version : 0;
   }
   const current = versionOfId(currentId) ?? builtin;
 
@@ -182,47 +155,34 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
   const saveApplied = (version: number, ch: 'live' | 'test', sizeBytes: number) => write(storage, APPLIED_KEY, { version, channel: ch, sizeBytes });
 
   let record = readRecord(await readText(storage, RECORD_KEY));
+  // 남길 받은 묶음 (지금 것과 직전에 잘 켜진 것). 켜졌다고 적기 전의 기록으로 정한다: 그래야 직전 것이 남는다
+  let keep: number[] | null = null;
 
-  // 다시 켜졌다고 알리고 갈아 끼운다 (시도 중 → 실패 → 직전 버전)
-  const apply = async (version: number, ch: 'live' | 'test', sizeBytes: number): Promise<StartupResult> => {
-    record = onTry(record, version);
-    await saveRecord(record);
-    await saveApplied(version, ch, sizeBytes);
+  /** 다음 묶음으로 정하고 → 시도 중이라고 적고 → 다시 띄운다. 'set'은 정했지만 다시 띄우지 못함(다음에 켤 때 적용), 'failed'는 정하지 못함 */
+  const apply = async (version: number, meta: { channel: 'live' | 'test'; sizeBytes: number } | null): Promise<'reloading' | 'set' | 'failed'> => {
     try {
       await updater.setNext(String(version));
     } catch {
-      // 다음 묶음으로 정하지 못했다: 시도 표시를 지운다 (다음에 켤 때 멀쩡한 버전을 실패로 적지 않게)
-      record = { ...record, trying: null };
-      await saveRecord(record);
-      emit({ phase: 'offline' });
-      return 'enter';
+      return 'failed';
     }
+    record = onTry(record, version);
+    await saveRecord(record);
+    if (meta) await saveApplied(version, meta.channel, meta.sizeBytes);
     try {
       await updater.reload();
       return 'reloading';
     } catch {
-      // 다음 묶음으로는 정했다: 다음에 켤 때 적용된다
-      emit({ phase: 'slow' });
-      return 'enter';
+      return 'set';
     }
   };
 
-  if (!deps.resumed) {
-    const booted = onBoot(record, { native: deps.native, current, builtin, downloaded });
-    record = booted.record;
-    await saveRecord(record);
-    if (booted.recoverTo !== null) {
-      // 새 묶음이 켜지지 못해 들어 있던 묶음으로 돌아왔다: 직전에 잘 켜진 묶음으로 한 번 더. 그것도 실패하면 onBoot가 막는다
-      const result = await apply(booted.recoverTo, 'live', 0);
-      if (result === 'reloading') return result;
-    }
-    const fresh = record.trying !== null && record.trying === current;
+  /** 켜졌다고 알리고, 잘 켜진 것으로 적고, 지금 것과 직전 것 말고는 지운다 */
+  const markReady = async () => {
     await updater.ready().catch(() => undefined);
-    // 남길 것은 켜졌다고 적기 전의 기록으로 정한다: 그래야 직전에 잘 켜진 것이 남는다
-    const keep = keepBundles(record, current);
+    keep ??= keepBundles(record, current);
     record = onReady(record, current, builtin);
     await saveRecord(record);
-    for (const v of downloaded.filter((d) => !keep.includes(d))) {
+    for (const v of downloaded.filter((d) => !(keep as number[]).includes(d))) {
       try {
         await updater.remove(String(v));
         downloaded = downloaded.filter((d) => d !== v);
@@ -230,33 +190,95 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
         // 지우지 못해도 연다
       }
     }
+  };
+
+  /** 갱신하는 길: 지금 버전 묻기 → 읽기 → 서명 확인 → 정하기. 예상한 끝(답 있음·없음·모양 틀림·서명 틀림)은 모두 값을 돌려준다 */
+  const check = async () => {
+    const failed = toReport(record);
+    const answer = await Promise.race([
+      deps.fetchRelease({ failed }).then(
+        (value) => ({ ok: true as const, value }),
+        () => ({ ok: false as const }),
+      ),
+      deps.sleep(CHECK_TIMEOUT_MS).then(() => ({ ok: false as const })),
+    ]);
+    if (answer.ok && failed !== null) {
+      record = onReported(record, failed);
+      await saveRecord(record);
+    }
+    const release = answer.ok ? readRelease(answer.value) : null;
+    const offer = release?.offer ?? null;
+    const verify = deps.verify ?? verifyOffer;
+    const signatureOk = offer !== null && (await verify(offer, deps.publicKey).catch(() => false));
+    // 켜졌다고 알린 뒤 지울 묶음으로는 갈아 끼우지 않는다 (정하기는 남길 것만 기기에 있는 것으로 본다)
+    const kept = keep === null ? downloaded : downloaded.filter((d) => (keep as number[]).includes(d));
+    const decision: Decision = decide(release, { shellApi: shellApiOf(deps.native), builtin, current, downloaded: kept }, record.failed, signatureOk);
+    return { release, offer, decision };
+  };
+
+  if (!deps.resumed) {
+    const booted = onBoot(record, { native, current, builtin, downloaded });
+    record = booted.record;
+    await saveRecord(record);
+    if (booted.recoverTo !== null) {
+      // 새 묶음이 켜지지 못해 들어 있던 묶음으로 돌아왔다: 직전에 잘 켜진 묶음으로 한 번 더. 그것도 실패하면 onBoot가 막는다.
+      // 그 묶음의 채널·크기 기록은 그대로 둔다 (테스터 묶음이었으면 TEST가 남는다)
+      const result = await apply(booted.recoverTo, null);
+      if (result === 'reloading') return result;
+      if (result === 'set') {
+        // 다음 묶음으로는 정했다: 다음에 켤 때 그 묶음이 뜨고, 시도 중 표시가 남아 실패를 알아본다
+        await updater.ready().catch(() => undefined);
+        emit({ phase: 'slow' });
+        return 'enter';
+      }
+    }
+    const fresh = !onBuiltin && record.trying === current && record.lastGood !== current;
+    if (onBuiltin) {
+      await markReady();
+    } else {
+      // 받은 묶음: 갱신하는 길이 끝날 때까지 시험 중으로 둔다 (끝나지 못하고 되돌려지면 다음 켤 때 실패가 된다)
+      keep = keepBundles(record, current);
+      if (record.trying !== current) {
+        record = onTry(record, current);
+        await saveRecord(record);
+      }
+    }
     if (fresh) {
-      // 방금 받은 묶음으로 다시 떴다: 준비 완료부터 이어서 보여 주고 지금 버전을 다시 묻지 않는다
+      // 방금 받은 묶음으로 처음 떴다: 준비 완료부터 이어서 보여 주고, 뒤에서 같은 확인을 돌려(받기는 하지 않는다) 끝나면 알린다
       emit({ phase: 'ready', fresh: true, channel, received: appliedSize, total: appliedSize });
+      void (async () => {
+        await check();
+        await markReady();
+      })().catch(() => undefined);
       return 'enter';
     }
   }
 
   emit({ phase: 'check', channel });
-  const failed = toReport(record);
-  const answer = await Promise.race([
-    deps.fetchRelease({ failed }).then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const }),
-    ),
-    deps.sleep(CHECK_TIMEOUT_MS).then(() => ({ ok: false as const })),
-  ]);
-  if (answer.ok && failed !== null) {
-    record = onReported(record, failed);
-    await saveRecord(record);
-  }
-  const release = answer.ok ? readRelease(answer.value) : null;
-  const offer = release?.offer ?? null;
-  const verify = deps.verify ?? verifyOffer;
-  const signatureOk = offer !== null && (await verify(offer, deps.publicKey).catch(() => false));
+  // 여기서 던지면 예상하지 못한 예외다: runStartup이 받아 켜졌다고 알리지 않고 연다
+  const { release, offer, decision } = await check();
+  if (!deps.resumed && !onBuiltin) await markReady();
   if (offer !== null && offer.version === current) channel = offer.channel;
 
-  const decision = decide(release, { shellApi: shellApiOf(deps.native), builtin, current, downloaded }, record.failed, signatureOk);
+  // 다시 밟을 때: 뒤에서 받아 정해 둔 버전(trying)을 서버가 더는 주지 않으면(거둠) 풀고 지금 묶음을 다음 묶음으로 둔다
+  if (deps.resumed && release !== null && record.trying !== null && record.trying !== current && !(decision.act === 'switch' && decision.version === record.trying)) {
+    try {
+      await updater.setNext(onBuiltin ? null : String(current));
+      record = { ...record, trying: null };
+      await saveRecord(record);
+    } catch {
+      // 풀지 못하면 다음에 켤 때 그 묶음이 뜨고, 그때 다시 묻는다
+    }
+  }
+
+  const applyAndOpen = async (version: number, meta: { channel: 'live' | 'test'; sizeBytes: number }): Promise<StartupResult> => {
+    const result = await apply(version, meta);
+    if (result === 'reloading') return result;
+    // 'set': 다음에 켤 때 적용된다. 'failed': 지금 묶음으로 연다
+    emit({ phase: result === 'set' ? 'slow' : 'offline' });
+    return 'enter';
+  };
+
   switch (decision.act) {
     case 'block':
       emit({ phase: 'blocked', channel });
@@ -275,7 +297,7 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
         return 'enter';
       }
     case 'switch':
-      return apply(decision.version, (offer as Offer).channel, (offer as Offer).sizeBytes);
+      return applyAndOpen(decision.version, { channel: (offer as Offer).channel, sizeBytes: (offer as Offer).sizeBytes });
     case 'download':
       return download(decision.offer);
   }
@@ -291,12 +313,9 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
       (error: unknown) => ({ kind: 'failed' as const, error }),
     );
     const first = await Promise.race([settled, deps.sleep(DOWNLOAD_WAIT_MS).then(() => ({ kind: 'late' as const }))]);
-    if (first.kind === 'done') {
-      job.detach();
-      return apply(o.version, o.channel, o.sizeBytes);
-    }
+    job.detach();
+    if (first.kind === 'done') return applyAndOpen(o.version, { channel: o.channel, sizeBytes: o.sizeBytes });
     if (first.kind === 'failed') {
-      job.detach();
       if (isCorrupt(first.error)) {
         record = onCorruptDownload(record, o.version);
         await saveRecord(record);
@@ -305,20 +324,18 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
       return 'enter';
     }
     // 10초를 넘었다: 지금 묶음으로 열고 뒤에서 마저 받는다. 다 받으면 다음 묶음으로 정해만 둔다 (다음에 켤 때 적용)
-    job.detach();
     emit({ phase: 'slow' });
     void settled.then(async (r) => {
       const latestText = await readText(storage, RECORD_KEY);
-      let latest = latestText === undefined ? record : readRecord(latestText);
+      const latest = latestText === undefined ? record : readRecord(latestText);
       if (r.kind === 'done') {
-        latest = onTry(latest, o.version);
-        await saveRecord(latest);
-        await saveApplied(o.version, o.channel, o.sizeBytes);
         try {
           await updater.setNext(id);
         } catch {
-          await saveRecord({ ...latest, trying: null });
+          return;
         }
+        await saveRecord(onTry(latest, o.version));
+        await saveApplied(o.version, o.channel, o.sizeBytes);
       } else if (isCorrupt(r.error)) {
         await saveRecord(onCorruptDownload(latest, o.version));
       }

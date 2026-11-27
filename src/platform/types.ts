@@ -103,6 +103,8 @@ export interface Platform {
   exit(): void;
   /** 네이티브 앱 버전 (예: '2.0.0'). 브라우저는 '0.0.0' */
   appVersion(): Promise<string>;
+  /** 네이티브 앱의 빌드 번호 (안드로이드 versionCode, 아이폰 CFBundleVersion). 브라우저는 '0' */
+  appBuild(): Promise<string>;
   openStore(): void;
   /**
    * 구글 로그인 창. 못 쓰는 곳이면 null이고 화면은 그 버튼을 숨긴다 (스펙 5.4).

@@ -336,6 +336,10 @@
 .ss.is-zooming .ss-star {
   visibility: hidden;
 }
+/* 줄어들기가 시작되면 메인 화면을 바로 누를 수 있다 */
+.ss.is-zooming {
+  pointer-events: none;
+}
 
 /* 메인 화면은 시작 화면이 줄어드는 동안 조금 큰 데서 제자리로 물러난다 (시안의 .home) */
 .app-pullback {

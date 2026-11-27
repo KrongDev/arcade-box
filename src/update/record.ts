@@ -49,7 +49,9 @@ export function readRecord(raw: unknown): UpdateRecord {
   if (!(r.native === null || typeof r.native === 'string')) return EMPTY_RECORD;
   if (!isVersionOrNull(r.lastGood) || !isVersionOrNull(r.trying)) return EMPTY_RECORD;
   if (!isVersionList(r.failed) || !isVersionList(r.reported) || !isAttempts(r.attempts)) return EMPTY_RECORD;
-  return { native: r.native, lastGood: r.lastGood, trying: r.trying, failed: [...r.failed], attempts: { ...r.attempts }, reported: [...r.reported] };
+  // 실패는 최근 20개만 둔다 (더할 때와 같은 한도. 앱이 쓴 기록에서는 넘지 않지만 읽을 때도 지킨다)
+  const failed = r.failed.slice(-FAILED_KEEP);
+  return { native: r.native, lastGood: r.lastGood, trying: r.trying, failed, attempts: { ...r.attempts }, reported: r.reported.filter((v) => failed.includes(v)) };
 }
 
 /** failed에 더한다 (이미 있으면 그대로). 최근 20개만 남기고, 그 버전의 깨진 횟수는 지운다 */

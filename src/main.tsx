@@ -65,6 +65,7 @@ function updateStartup(services: AppServices): Startup {
         publicKey: config.bundlePublicKey,
         apiBase: config.apiBase,
         native: await platform.appVersion(),
+        nativeBuild: await platform.appBuild(),
         builtin: config.bundleVersion,
         now: () => Date.now(),
         sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),

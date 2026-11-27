@@ -19,6 +19,8 @@
   opacity: 1;
 }
 .ss-msg {
+  /* 줄 전체 너비: 글 뒤에 붙는 점(.ss-dd)이 상자 안에 들어오게 (글은 가운데) */
+  align-self: stretch;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -3,7 +3,18 @@
  */
 export { decide, MAX_BUNDLE_BYTES } from './decide.ts';
 export type { Decision, Device } from './decide.ts';
-export { APPLIED_KEY, BUILTIN_KEY, CHECK_TIMEOUT_MS, DOWNLOAD_WAIT_MS, RECORD_KEY, RESUME_AFTER_MS, runStartup, shouldRestartOnResume } from './flow.ts';
+export {
+  APPLIED_KEY,
+  backOnStart,
+  BUILTIN_KEY,
+  CHECK_TIMEOUT_MS,
+  DOWNLOAD_WAIT_MS,
+  nativeKey,
+  RECORD_KEY,
+  RESUME_AFTER_MS,
+  runStartup,
+  shouldRestartOnResume,
+} from './flow.ts';
 export type { FlowDeps, FlowState, Phase, StartupResult } from './flow.ts';
 export { manifestText } from './manifest.ts';
 export {

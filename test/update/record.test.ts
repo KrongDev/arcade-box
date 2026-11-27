@@ -139,6 +139,14 @@ test('keepBundles: 지금 것과 직전에 잘 켜진 것만', () => {
   assert.deepEqual(keepBundles(rec({ lastGood: null }), 100), [100]);
 });
 
+test('readRecord: failed가 20개보다 많이 적혀 있으면 최근 20개만 읽는다 (알린 목록도 그 안의 것만)', () => {
+  const many = Array.from({ length: 200_000 }, (_, i) => i + 1);
+  const r = readRecord({ ...rec(), failed: many, reported: [1, 199_999] });
+  assert.equal(r.failed.length, 20);
+  assert.deepEqual(r.failed.slice(0, 2), [199_981, 199_982]);
+  assert.deepEqual(r.reported, [199_999]);
+});
+
 test('readRecord: 깨진 값, 옛 모양, null은 EMPTY_RECORD', () => {
   const good = rec({ lastGood: 150, trying: 200, failed: [180], attempts: { '190': 2 }, reported: [180] });
   assert.deepEqual(readRecord(good), good);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { FlowState } from './flow.ts';
 import { versionLabel } from './record.ts';
 import { BALL, BUMPER, CABINET, CHEVRON, type Sprite } from './sprites.ts';
+import { FADE_MS, START_MIN_MS as MIN_MS, ZOOM_MS, type StartShown as Shown } from './start-timing.ts';
 import './start-screen.css';
 import './start-lane.css';
 
@@ -9,20 +10,14 @@ import './start-lane.css';
  * 시작 화면 (스펙 5.2, 시안 `start-screen.html`의 B "공이 굴러가는 길"). 손으로 넘길 수 없고 저절로 지나간다.
  *
  * 흐름(flow.ts)이 알린 상태를 차례로 보여 준다. 상태마다 가장 짧게 보이는 시간을 두어 깜빡이지 않게 하지만,
- * 서버 답을 기다리게 하지는 않는다 (새 버전이 없고 답이 빠르면 첫 화면부터 넘어가기 시작까지 약 1.3초, 스펙: 켠 지 2초 안에 메인 화면):
- *   splash(첫 화면과 같은 그림) 0.08초 → on(아이콘이 올라가고 로고) 0.35초 → check 0.2초 → 공이 굴러감 0.25초 → ready 0.4초
- * 받는 중에는 받은 만큼 공이 굴러간다. 연결 없음·오래 걸림은 읽을 수 있게 1.3초 보여 준다.
+ * 서버 답을 기다리게 하지는 않는다. 시간은 start-timing.ts에 있다: 새 버전이 없고 답이 빠르면 웹이 뜬 뒤 약 0.8초에
+ * 넘어가기가 시작되고 2초 안에 끝난다 (스펙 5.2). 받는 중에는 받은 만큼 공이 굴러간다. 연결 없음·오래 걸림은 읽을 수 있게 1.3초 보여 준다.
  *
  * 넘어가기 (⑦): 메인 화면이 뒤에 그려지면(canLeave) 시작 화면 층을 메인 화면 오락기의 화면 자리(.machine-crt를 그때 잰 값)로
  * 0.85초 동안 줄이고 0.3초 동안 사라지게 한다. 움직임을 줄이는 설정이면 줄이지 않고 0.3초 동안 사라지게만 한다.
+ * 줄어들기가 시작되면 층이 누르기를 막지 않는다 (메인 화면을 바로 누를 수 있다. 뒤로 버튼은 층이 사라질 때까지 시작 화면이 받는다).
  */
 
-type Shown = 'splash' | 'on' | 'check' | 'roll' | 'down' | 'ready' | 'off' | 'slow' | 'blocked';
-
-/** 상태마다 가장 짧게 보이는 시간 (ms) */
-const MIN_MS: Record<Shown, number> = { splash: 80, on: 350, check: 200, roll: 250, down: 0, ready: 400, off: 1300, slow: 1300, blocked: 0 };
-const ZOOM_MS = 850;
-const FADE_MS = 300;
 const EASE = 'cubic-bezier(.66,0,.2,1)';
 const MB = 1024 * 1024;
 

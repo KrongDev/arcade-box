@@ -115,6 +115,14 @@ export function createNativePlatform(kind: 'android' | 'ios'): Platform {
       }
     },
 
+    async appBuild() {
+      try {
+        return (await App.getInfo()).build;
+      } catch {
+        return '0';
+      }
+    },
+
     openStore() {
       // Capacitor는 앱 밖 주소를 시스템(스토어 앱·브라우저)으로 연다
       window.open(STORE_URL, '_blank');

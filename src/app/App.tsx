@@ -15,7 +15,7 @@ import { resetLocal, type QueueOp } from '../sync/index.ts';
 import { setHapticEnabled } from '../ui/haptic';
 import { setSoundEnabled } from '../ui/sound/engine';
 import { useStore } from '../ui/useStore';
-import { shouldRestartOnResume, type FlowState, type StartupResult } from '../update/index.ts';
+import { backOnStart, shouldRestartOnResume, type FlowState, type StartupResult } from '../update/index.ts';
 import { StartScreen } from '../update/StartScreen.tsx';
 import { walletStore, type WalletState } from '../wallet/index.ts';
 import type { AppServices } from './boot.ts';
@@ -65,6 +65,8 @@ function useStartScreen(startup: Startup, screenKind: () => string) {
   const [storeNotice, setStoreNotice] = useState(false);
   /** 시작 화면이 줄어드는 동안 메인 화면이 뒤로 물러난다 */
   const [pullback, setPullback] = useState(false);
+  /** 메인 화면으로 넘어가는 중 (시작 화면 층이 아직 있다) */
+  const leavingRef = useRef(false);
   const runRef = useRef(0);
   const startRef = useRef(start);
   useEffect(() => {
@@ -105,7 +107,19 @@ function useStartScreen(startup: Startup, screenKind: () => string) {
     [screenKind],
   );
 
-  const onLeaving = useCallback((reduced: boolean) => setPullback(!reduced), []);
+  // 시작 화면이 떠 있는 동안 뒤로 버튼은 시작 화면이 받는다 (뒤의 메인 화면에 닿지 않는다, update의 backOnStart)
+  useEffect(() => {
+    if (!start) return;
+    leavingRef.current = false;
+    return platform.onBack(() => {
+      if (backOnStart({ visible: true, leaving: leavingRef.current }) === 'exit') platform.exit();
+    });
+  }, [start]);
+
+  const onLeaving = useCallback((reduced: boolean) => {
+    leavingRef.current = true;
+    setPullback(!reduced);
+  }, []);
   const onDone = useCallback(() => {
     setStart(null);
     setPullback(false);
@@ -124,7 +138,12 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
   useEffect(() => {
     screenRef.current = screen.kind;
   }, [screen]);
-  const screenKind = useCallback(() => screenRef.current, []);
+  /** 메인 화면 위에 창이 떠 있으면 'home-modal' (30분 뒤 다시 밟지 않는다) */
+  const homeModalRef = useRef(false);
+  const onHomeModalChange = useCallback((open: boolean) => {
+    homeModalRef.current = open;
+  }, []);
+  const screenKind = useCallback(() => (screenRef.current === 'home' && homeModalRef.current ? 'home-modal' : screenRef.current), []);
   const boot = useStartScreen(startup, screenKind);
   const [appVersion, setAppVersion] = useState('');
   useEffect(() => {
@@ -249,6 +268,8 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
               onShow={onHomeShow}
               notice={notice}
               storeNotice={boot.storeNotice}
+              covered={boot.start !== null}
+              onModalChange={onHomeModalChange}
             />
           )}
         </div>

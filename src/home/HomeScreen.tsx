@@ -41,6 +41,8 @@ export function HomeScreen({
   onShow,
   notice,
   storeNotice = false,
+  covered = false,
+  onModalChange,
 }: {
   modules: readonly GameModule[];
   /** 지금 오락기 화면에 띄운 게임 (상점·순위표도 이 게임으로 열린다) */
@@ -60,6 +62,10 @@ export function HomeScreen({
   notice: string | null;
   /** 새 묶음이 더 새 앱을 요구해서 받지 않았다: 스토어 안내를 보여 준다 (스펙 5.2 표의 5번 줄) */
   storeNotice?: boolean;
+  /** 시작 화면이 위를 덮고 있다: 뒤로 버튼은 시작 화면이 받는다 (보이지 않는 창이 열리거나 닫히지 않게) */
+  covered?: boolean;
+  /** 메인 화면 위에 창(사기, 보상, 종료 확인)이 떴는지 (30분 뒤 다시 밟을 때 창을 덮지 않게) */
+  onModalChange?: (open: boolean) => void;
 }) {
   const insets = useSafeArea();
   const { catalog } = useStore(catalogStore);
@@ -82,6 +88,11 @@ export function HomeScreen({
   }, [onShow]);
 
   useEffect(() => {
+    onModalChange?.(buying !== null || reward !== null || exitOpen);
+  }, [onModalChange, buying, reward, exitOpen]);
+
+  useEffect(() => {
+    if (covered) return;
     return platform.onBack(() => {
       if (buying !== null) {
         if (!buyingBusy.current) setBuying(null);
@@ -89,7 +100,7 @@ export function HomeScreen({
       else if (reward !== null) setReward(null);
       else setExitOpen((open) => !open);
     });
-  }, [reward, buying]);
+  }, [reward, buying, covered]);
 
   const slides = useMemo(() => {
     const everyone = everyoneSet(catalog);

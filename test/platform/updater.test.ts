@@ -137,6 +137,8 @@ const TABLE: Array<[string, unknown, 'corrupt' | 'network']> = [
   ['머리가 서로 다름', err('File header and local file header mismatch'), 'corrupt'],
   ['모르는 압축 방식', err('Unknown compression method'), 'corrupt'],
   ['밖으로 나가는 이름', err('illegal file name that breaks out of the target directory: ../../x'), 'corrupt'],
+  // 풀었지만 묶음이 아님 (부품 ERROR_BUNDLE_INDEX_HTML_MISSING, 해시가 맞은 뒤에만 난다. 부품도 BUNDLE_INVALID로 본다)
+  ['index.html 없음', err('The bundle does not contain an index.html file.'), 'corrupt'],
   // 연결 문제 (부품이 REQUEST_FAILED 코드를 붙인다: 끊김, 시간 넘김, 429, 5xx). 코드가 있으면 글을 보지 않는다
   ['시간 넘김', err('Request timed out.', 'REQUEST_FAILED'), 'network'],
   ['429·5xx', err('Bundle could not be downloaded.', 'REQUEST_FAILED'), 'network'],
@@ -149,7 +151,6 @@ const TABLE: Array<[string, unknown, 'corrupt' | 'network']> = [
   ['부모 폴더를 못 만듦', err('Unable to create parent directories: /data/x'), 'network'],
   ['해시를 못 셈', err('Failed to calculate checksum.'), 'network'],
   ['옮기지 못함', err('Bundle could not be moved.'), 'network'],
-  ['index.html 없음', err('The bundle does not contain an index.html file.'), 'network'],
   ['취소', err('Task cancelled'), 'network'],
   // 모름
   ['빈 글', err(''), 'network'],

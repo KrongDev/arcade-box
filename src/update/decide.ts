@@ -10,7 +10,7 @@ import type { Offer } from './verify.ts';
  * | 5 | 그 묶음이 요구하는 껍데기 > 내 껍데기 | open(needs-newer-shell) (메인 화면에 스토어 안내) |
  * | 6 | 이 기기에서 실패했던 버전 | open(failed-before) |
  * | 7 | 서명이 틀림, 30MB 넘음 | open(invalid) |
- * | 8 | 그 밖 (지금보다 낮아도) | 기기에 있으면 switch, 없으면 download |
+ * | 8 | 그 밖 (지금보다 낮아도) | 받은 목록에 있으면 switch, 들어 있던 묶음의 버전이면 reset, 없으면 download |
  */
 
 /** 받는 묶음 크기의 상한 */
@@ -30,7 +30,7 @@ export interface Device {
 export type Decision =
   | { act: 'block' }
   | { act: 'open'; why: 'no-answer' | 'same' | 'older-than-builtin' | 'needs-newer-shell' | 'failed-before' | 'invalid' }
-  /** 받은 묶음에서 들어 있던 묶음으로 돌아간다 */
+  /** 받은 묶음에서 들어 있던 묶음으로 돌아간다 (4번 줄, 또는 8번 줄에서 서버 버전이 들어 있던 묶음의 것일 때) */
   | { act: 'reset' }
   /** 이미 기기에 있다 */
   | { act: 'switch'; version: number }
@@ -50,5 +50,9 @@ export function decide(
   if (offer.minShellApi > device.shellApi) return { act: 'open', why: 'needs-newer-shell' };
   if (failed.includes(offer.version)) return { act: 'open', why: 'failed-before' };
   if (!signatureOk || offer.sizeBytes > MAX_BUNDLE_BYTES) return { act: 'open', why: 'invalid' };
-  return device.downloaded.includes(offer.version) ? { act: 'switch', version: offer.version } : { act: 'download', offer };
+  // 8: 이미 기기에 있으면 받지 않고 갈아 끼운다. 받은 목록에 있으면 switch, 들어 있던 묶음의 버전이면 reset
+  // (지금이 들어 있던 묶음이면 3번이 먼저 걸린다. 서명을 본 뒤라 서명이 틀린 답으로는 들어 있던 묶음으로 돌아가지 않는다)
+  if (device.downloaded.includes(offer.version)) return { act: 'switch', version: offer.version };
+  if (offer.version === device.builtin) return { act: 'reset' };
+  return { act: 'download', offer };
 }
