@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SaveProvider } from '../game/SaveProvider';
 import type { GameId } from '../game/registry';
 import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
 import Leaderboard from '../pages/Leaderboard';
 import Settings from '../pages/Settings';
-import Shop from '../pages/Shop';
 import { claimAttendance } from '../reward/index.ts';
 import { settingsStore } from '../settings/index.ts';
+import type { QueueOp } from '../sync/index.ts';
+import { ShopScreen } from '../shop/ShopScreen.tsx';
 import { setHapticEnabled } from '../ui/haptic';
 import { setSoundEnabled } from '../ui/sound/engine';
+import { walletStore } from '../wallet/index.ts';
 import type { AppServices } from './boot.ts';
 import { GameScreen } from './GameScreen';
 
@@ -58,12 +60,29 @@ function App({ services }: { services: AppServices }) {
     if (result.kind === 'done' || result.kind === 'already') void services.refreshMe();
     return result;
   }, [services]);
+  // 메인 화면이나 상점을 열 때: 목록을 받은 지 10분이 넘었으면 다시 받는다
   const onHomeShow = useCallback(() => void services.refreshCatalogIfStale(), [services]);
+  const enqueue = useCallback((op: QueueOp) => services.queue.enqueue(op), [services]);
+  const purchaseDeps = useMemo(
+    () => ({ api: services.api, queue: services.queue, refreshMe: () => services.refreshMe(), balance: () => walletStore.get().confirmed }),
+    [services],
+  );
 
   return (
     <SaveProvider>
       {screen.kind === 'game' && <GameScreen game={findGame(screen.id)} services={services} onExit={goHome} onLoadError={onLoadError} />}
-      {screen.kind === 'shop' && <Shop game={game as GameId} onGameChange={setGame} onExit={goHome} />}
+      {screen.kind === 'shop' && (
+        <ShopScreen
+          modules={GAME_MODULES}
+          game={game}
+          onGameChange={setGame}
+          onExit={goHome}
+          onShow={onHomeShow}
+          purchaseDeps={purchaseDeps}
+          newKey={services.newKey}
+          enqueue={enqueue}
+        />
+      )}
       {screen.kind === 'settings' && <Settings onExit={goHome} />}
       {screen.kind === 'leaderboard' && <Leaderboard game={game as GameId} onExit={goHome} />}
       {screen.kind === 'home' && (
@@ -76,6 +95,8 @@ function App({ services }: { services: AppServices }) {
           onOpenSettings={() => setScreen({ kind: 'settings' })}
           onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
           claimAttendance={claim}
+          purchaseDeps={purchaseDeps}
+          newKey={services.newKey}
           onShow={onHomeShow}
           notice={notice}
         />

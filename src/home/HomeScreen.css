@@ -67,18 +67,6 @@
   line-height: 1.5;
 }
 
-/* 종료 확인 창 — 화면 가운데 */
-.exit-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-5);
-  background: var(--dim);
-}
-
 /* 잠깐 보여 주는 한 줄 (게임을 열지 못했을 때) */
 .home-toast {
   position: fixed;

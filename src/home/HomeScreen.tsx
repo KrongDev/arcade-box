@@ -7,6 +7,8 @@ import { playStore, recordOf } from '../play/index.ts';
 import { AttendanceCard } from '../reward/AttendanceCard.tsx';
 import type { ClaimResult } from '../reward/index.ts';
 import { RewardPopup } from '../reward/RewardPopup.tsx';
+import type { PurchaseDeps } from '../shop/index.ts';
+import { PurchaseFlow } from '../shop/PurchaseFlow.tsx';
 import { ArcadeIcon } from '../ui/pixel/ArcadeIcon';
 import { useStore } from '../ui/useStore';
 import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
@@ -21,6 +23,7 @@ import './HomeScreen.css';
 /**
  * 메인 화면 — 화이트 오락기 (스펙 5.7·5.8, 시안 `screens.html` ①과 3번).
  * 맨 위의 "내 코인"은 게임 구분 없이 하나다. 게임 목록은 묶음과 서버 목록에 둘 다 있는 게임이다.
+ * 안 산 게임의 "열기"는 살지 묻는 창을 띄운다 (시안 ②③).
  * 뒤로 버튼 (표 K2): 창이 떠 있으면 창만 닫고, 아니면 종료할지 묻는다.
  */
 export function HomeScreen({
@@ -32,6 +35,8 @@ export function HomeScreen({
   onOpenSettings,
   onOpenLeaderboard,
   claimAttendance,
+  purchaseDeps,
+  newKey,
   onShow,
   notice,
 }: {
@@ -44,6 +49,9 @@ export function HomeScreen({
   onOpenSettings: () => void;
   onOpenLeaderboard: () => void;
   claimAttendance: () => Promise<ClaimResult>;
+  /** 게임을 코인으로 살 때 (대기열 비우기 → 사기 → 내 상태 다시 받기) */
+  purchaseDeps: PurchaseDeps;
+  newKey: () => string;
   /** 메인 화면을 열 때 (목록이 오래됐으면 다시 받는다) */
   onShow: () => void;
   /** 잠깐 보여 줄 한 줄 (게임을 열지 못했을 때) */
@@ -55,6 +63,9 @@ export function HomeScreen({
   const play = useStore(playStore);
   const [reward, setReward] = useState<number | null>(null);
   const [exitOpen, setExitOpen] = useState(false);
+  /** 살지 묻는 중인 게임 */
+  const [buying, setBuying] = useState<CabinetSlide | null>(null);
+  const closeBuying = useCallback(() => setBuying(null), []);
   const closeReward = useCallback(() => setReward(null), []);
 
   useEffect(() => {
@@ -63,10 +74,11 @@ export function HomeScreen({
 
   useEffect(() => {
     return platform.onBack(() => {
-      if (reward !== null) setReward(null);
+      if (buying !== null) setBuying(null);
+      else if (reward !== null) setReward(null);
       else setExitOpen((open) => !open);
     });
-  }, [reward]);
+  }, [reward, buying]);
 
   const slides = useMemo(() => {
     const everyone = everyoneSet(catalog);
@@ -84,6 +96,7 @@ export function HomeScreen({
   const onStart = useCallback(
     (slide: CabinetSlide) => {
       if (slide.playable) onPlay(slide.id);
+      else if (slide.price !== null && slide.productId !== null) setBuying(slide);
     },
     [onPlay],
   );
@@ -125,6 +138,16 @@ export function HomeScreen({
         <div className="home-toast" role="alert" style={{ bottom: insets.bottom + 34 }}>
           {notice}
         </div>
+      )}
+
+      {buying && buying.price !== null && buying.productId !== null && (
+        <PurchaseFlow
+          target={{ productId: buying.productId, name: buying.name, price: buying.price, verb: 'open', icon: modules.find((m) => m.id === buying.id)?.icon }}
+          deps={purchaseDeps}
+          newKey={newKey}
+          onDone={closeBuying}
+          onClose={closeBuying}
+        />
       )}
 
       {exitOpen && (

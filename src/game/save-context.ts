@@ -21,7 +21,6 @@ export interface ClearResult {
   newlyUnlocked: GameId[];
 }
 
-export type BuyResult = 'ok' | 'owned' | 'insufficient' | 'unavailable';
 
 export interface SaveApi {
   save: SaveData;
@@ -31,9 +30,6 @@ export interface SaveApi {
   recordClear: (stageKey: string, seconds: number) => ClearResult;
   /** 단계 점수를 기록한다 (높을수록 좋다). 못 깬 판도 기록한다 */
   recordStageScore: (stageKey: string, score: number) => { isBest: boolean; best: number };
-  /** 코인 아이템을 산다. 성공하면 바로 장착한다 */
-  buyItem: (itemId: string) => BuyResult;
-  equipItem: (itemId: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   canClaimAttendance: boolean;
   claimAttendance: (gameId: GameId) => void;

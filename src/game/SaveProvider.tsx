@@ -6,9 +6,7 @@ import { setHapticEnabled } from '../ui/haptic';
 import { newlyUnlocked } from './progression';
 import { eraseLocalSave, loadSave, persistSave, todayKey, type SaveData, type Settings } from './save';
 import { setSoundEnabled } from '../ui/sound/engine';
-import { getItem, slotKey } from './catalog';
-import { isOwned } from './equipped';
-import { SaveContext, type BuyResult, type ClearResult, type SaveApi, type ScoreResult } from './save-context';
+import { SaveContext, type ClearResult, type SaveApi, type ScoreResult } from './save-context';
 import { SyncEngine, type SyncOp, type SyncStatus } from './sync';
 
 const GAME_ID_SET = new Set<string>(GAMES.map((g) => g.id));
@@ -176,37 +174,6 @@ export function SaveProvider({ children }: { children: ReactNode }) {
     [commit],
   );
 
-  const buyItem = useCallback(
-    (itemId: string): BuyResult => {
-      const cur = latest.current;
-      const item = getItem(itemId);
-      if (!cur || !item || item.price.type !== 'coin') return 'unavailable';
-      if (isOwned(cur, item)) return 'owned';
-      const balance = cur.coins[item.game] ?? 0;
-      if (balance < item.price.amount) return 'insufficient';
-      commit({
-        ...cur,
-        coins: { ...cur.coins, [item.game]: balance - item.price.amount },
-        owned: [...cur.owned, item.id],
-        equipped: { ...cur.equipped, [slotKey(item.game, item.slot)]: item.id },
-      });
-      enqueue({ kind: 'buy', itemId: item.id });
-      return 'ok';
-    },
-    [commit, enqueue],
-  );
-
-  const equipItem = useCallback(
-    (itemId: string) => {
-      const cur = latest.current;
-      const item = getItem(itemId);
-      if (!cur || !item || !isOwned(cur, item)) return;
-      commit({ ...cur, equipped: { ...cur.equipped, [slotKey(item.game, item.slot)]: item.id } });
-      enqueue({ kind: 'equip', itemId: item.id });
-    },
-    [commit, enqueue],
-  );
-
   const updateSettings = useCallback(
     (patch: Partial<Settings>) => {
       const cur = latest.current;
@@ -277,8 +244,6 @@ export function SaveProvider({ children }: { children: ReactNode }) {
             recordScore,
             recordClear,
             recordStageScore,
-            buyItem,
-            equipItem,
             updateSettings,
             canClaimAttendance: save.lastAttendance !== todayKey(),
             claimAttendance,
@@ -293,8 +258,6 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       recordScore,
       recordClear,
       recordStageScore,
-      buyItem,
-      equipItem,
       updateSettings,
       claimAttendance,
       submitRun,

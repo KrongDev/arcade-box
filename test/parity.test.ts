@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as breakout from '../src/games/breakout/rules.ts';
-import { CATALOG } from '../src/game/catalog.ts';
+import { GAME_MODULES } from '../src/games/index.ts';
+import { MINESWEEPER_ITEMS } from '../src/games/minesweeper/items.ts';
 import { GAMES } from '../src/game/registry.ts';
 import { COIN_VALUE, DIFFICULTIES } from '../src/games/minesweeper/board.ts';
 import * as pinball from '../src/games/pinball/engine/index.ts';
@@ -81,9 +82,8 @@ test('지뢰찾기 판 크기·기준 시간·단계 순서가 같다', () => {
 
 test('지뢰찾기의 한 판 코인 상한이 가장 좋은 아이템 능력으로 벌 수 있는 코인까지 받아 준다', () => {
   // (숨은 동전 + 맵의 가장 큰 덤) × 동전 값 × (1 + 발판의 가장 큰 덤) + 깬 보너스
-  const ms = CATALOG.filter((i) => i.game === 'minesweeper');
-  const bestCoinValue = Math.max(...ms.map((i) => i.ability?.coinValue ?? 0));
-  const extra = ms.map((i) => i.ability?.extraCoins ?? [0, 0, 0]);
+  const bestCoinValue = Math.max(...MINESWEEPER_ITEMS.map((i) => i.ability?.coinValue ?? 0));
+  const extra = MINESWEEPER_ITEMS.map((i) => i.ability?.extraCoins ?? [0, 0, 0]);
   DIFFICULTIES.forEach((d, k) => {
     const bestExtra = Math.max(...extra.map((e) => e[k]));
     const most = Math.ceil((d.coins + bestExtra) * COIN_VALUE * (1 + bestCoinValue)) + d.clearBonus;
@@ -91,26 +91,22 @@ test('지뢰찾기의 한 판 코인 상한이 가장 좋은 아이템 능력으
   });
 });
 
-test('상점 아이템 ID·게임·슬롯·가격이 같다', () => {
-  const client = CATALOG.map((i) => ({
-    id: i.id,
-    gameId: i.game,
-    slot: i.slot,
-    price: i.price.type === 'coin' ? { type: 'coin', amount: i.price.amount } : i.price.type === 'paid' ? { type: 'paid', krw: i.price.krw } : { type: 'free' },
-  }));
-  // 서버: 무료는 누구나 가진 것(everyone)이고 가격이 없다. 코인 아이템은 COIN 가격, 유료는 KRW 가격(판매가)이 있다
+test('상점 아이템 ID·게임·자리가 같다 (게임 모듈의 아이템 = 서버 처음 자료의 아이템 상품)', () => {
+  const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+  const client = GAME_MODULES.flatMap((g) => g.items.map((i) => ({ id: i.id, gameId: g.id, slot: i.slot }))).sort(byId);
   const server = SEED.products
     .filter((p) => p.kind === 'item')
-    .map((p) => ({
-      id: p.id,
-      gameId: p.gameId,
-      slot: p.slot,
-      price:
-        p.access === 'everyone'
-          ? { type: 'free', ...p.prices }
-          : p.prices.COIN !== undefined
-            ? { type: 'coin', amount: p.prices.COIN, ...(p.prices.KRW === undefined ? {} : { krw: p.prices.KRW }) }
-            : { type: 'paid', krw: p.prices.KRW },
-    }));
+    .map((p) => ({ id: p.id, gameId: p.gameId, slot: p.slot }))
+    .sort(byId);
   assert.deepEqual(server, client);
+});
+
+test('자리의 기본 아이템은 서버에서 누구나 가진 상품이고, 나머지 아이템은 누구나 가진 것이 아니다 (가격은 서버 목록이 정한다)', () => {
+  const everyone = new Set(SEED.products.filter((p) => p.kind === 'item' && p.access === 'everyone').map((p) => p.id));
+  const defaults = new Set(GAME_MODULES.flatMap((g) => g.slots.map((s) => s.defaultItemId)));
+  assert.deepEqual([...everyone].sort(), [...defaults].sort());
+  // 누구나 가진 것이 아닌 아이템은 코인이나 현금 가격이 있다 (가격 없는 상품은 서버가 팔지 않는다)
+  for (const p of SEED.products.filter((p) => p.kind === 'item' && p.access !== 'everyone')) {
+    assert.ok(p.prices.COIN !== undefined || p.prices.KRW !== undefined, p.id);
+  }
 });

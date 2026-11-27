@@ -18,7 +18,7 @@ export function Pause({ size = '1em' }: IconProps) {
 }
 
 /** 코인 — 픽셀 동전 (코인은 하나라서 색도 하나다). 글자와 같은 높이로 놓인다 */
-export function Coin({ size = '1em' }: IconProps & { /** 옛 상점 화면이 넘기던 값. 보지 않는다 (Task 12에서 없앤다) */ game?: string }) {
+export function Coin({ size = '1em' }: IconProps) {
   return <ArcadeIcon name="coin" size={size} coin={COIN} />;
 }
 

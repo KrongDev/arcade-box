@@ -1,27 +1,15 @@
-import type { CSSProperties } from 'react';
 import type { BoardRecord } from '../contract.ts';
 import { useBackButton } from '../../game-kit/useBackButton';
 import { Lock } from '../../ui/icons/gameIcons';
-import { ArcadeIcon, GameIcon } from '../../ui/pixel/ArcadeIcon';
+import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
 import { COIN_VALUE, DIFFICULTIES, formatTime, getDifficulty, stageKey, type DifficultyId } from './board';
 import { COIN } from '../../ui/coin.ts';
 import { slotName, type MinesweeperGear } from './gear';
-import { MINESWEEPER_ICON } from './icon';
 import { abilityNotes } from './items';
 import '../../ui/styles/arcade.css';
 import '../../ui/styles/game-dialog.css';
 import './DifficultyPicker.css';
-
-/** 코인 카드의 색 변수(--cur-*) — 코인이 아직 게임마다 따로라서 지뢰찾기 코인 색을 쓴다 (표 D1, Task 11에서 하나로) */
-const COIN_VARS = {
-  '--cur-face': COIN.face,
-  '--cur-side': COIN.side,
-  '--cur-lcd': COIN.lcd,
-  '--cur-ink': COIN.ink,
-  '--cur-soft': COIN.soft,
-  '--cur-edge': COIN.edge,
-} as CSSProperties;
 
 /** 난이도 고르기 — 코인, 장착한 발판·맵, 난이도(앞 단계를 깨야 열림)와 내 기록, 하는 방법 */
 export function DifficultyPicker({
@@ -31,7 +19,7 @@ export function DifficultyPicker({
   onExit,
   onStart,
 }: {
-  /** 지금 가진 지뢰찾기 코인 */
+  /** 지금 가진 코인 (코인은 하나다) */
   coins: number;
   gear: MinesweeperGear;
   /** 난이도(순위표)마다의 내 기록 */
@@ -50,9 +38,9 @@ export function DifficultyPicker({
           <span className="ab-stripe">지뢰찾기</span>
         </h1>
         <p className="ms-select-subtitle">숫자를 보고 지뢰를 피해 모든 칸을 열어요</p>
-        <section className="ms-coin ab-card" aria-label="지뢰찾기 코인" style={COIN_VARS}>
-          <GameIcon icon={MINESWEEPER_ICON} size={16} />
-          <span className="ms-coin-name">지뢰찾기 코인</span>
+        <section className="ms-coin ab-card" aria-label="내 코인">
+          <ArcadeIcon name="coin" coin={COIN} size={16} />
+          <span className="ms-coin-name">내 코인</span>
           <span className="ab-lcd ms-coin-lcd">
             <ArcadeIcon name="coin" coin={COIN} size={16} /> {coins.toLocaleString()}
           </span>

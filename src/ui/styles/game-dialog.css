@@ -10,6 +10,18 @@
   background: var(--dim);
 }
 
+/* 화면 위에 뜨는 확인 창의 바탕 (종료 확인, 살지 묻는 창) — 화면 가운데 */
+.exit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: var(--dim);
+}
+
 .game-dialog {
   width: 100%;
   max-width: 360px;

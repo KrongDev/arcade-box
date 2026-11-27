@@ -36,7 +36,7 @@
   cursor: not-allowed;
 }
 
-/* 잔액 — 플라스틱 판 위 액정, 숫자는 지금 게임의 코인 색(--cur-*: game/currency.ts) */
+/* 잔액 — 플라스틱 판 위 액정, 숫자는 코인 색(--cur-*: tokens.css) */
 .shop-balance {
   margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4) var(--space-4);
@@ -248,18 +248,6 @@
   pointer-events: none;
 }
 
-.shop-overlay {
-  z-index: 10;
-}
-
-.shop-confirm-preview {
-  width: 96px;
-  margin: 0 auto var(--space-3);
-  overflow: hidden;
-  border-radius: 16px;
-  box-shadow: 0 4px 0 var(--line);
-}
-
 /* 능력·이펙트 */
 .shop-item-perk {
   margin: 0;
@@ -277,15 +265,3 @@
   font-weight: 400;
   color: var(--color-text-hint);
 }
-
-.shop-confirm-perks {
-  margin: var(--space-2) 0 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: 12px;
-  background: var(--brand-primary-soft);
-  font-size: var(--font-size-body-small);
-  font-weight: 600;
-  color: var(--brand-primary-dark);
-}
-
-

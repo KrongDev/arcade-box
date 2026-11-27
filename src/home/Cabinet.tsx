@@ -9,7 +9,7 @@ import './Cabinet.css';
 
 /**
  * 오락기 (표 K7): 화면 속 게임을 옆으로 넘겨 고르고, 조이스틱이 넘기는 쪽으로 딸각 기운다.
- * 안 산 게임은 그림이 어둡고 가격이 보인다 (시안 ①). 빨간 버튼은 할 수 있는 게임이면 "플레이"다.
+ * 안 산 게임은 그림이 어둡고 가격이 보인다 (시안 ①). 빨간 버튼은 할 수 있는 게임이면 "플레이", 안 산 게임이면 "열기"다.
  */
 export function Cabinet({
   slides,
@@ -184,12 +184,19 @@ export function Cabinet({
   );
 }
 
-/** 빨간 시작 버튼: 할 수 있는 게임은 "플레이", 안 산 게임은 잠금 그림 */
+/** 빨간 시작 버튼: 할 수 있는 게임은 "플레이", 안 산 게임은 "열기" (시안 ①), 팔지 않는 게임은 잠금 그림 */
 function StartButton({ slide, onStart }: { slide: CabinetSlide; onStart: (slide: CabinetSlide) => void }) {
   if (slide.playable) {
     return (
       <button type="button" className="machine-start ab-pixel" aria-label={`${slide.name} 플레이`} onClick={() => onStart(slide)}>
         플레이
+      </button>
+    );
+  }
+  if (slide.price !== null) {
+    return (
+      <button type="button" className="machine-start ab-pixel" aria-label={`${slide.name} 열기`} onClick={() => onStart(slide)}>
+        열기
       </button>
     );
   }
