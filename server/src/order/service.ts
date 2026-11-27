@@ -1,6 +1,6 @@
 import { listDeletedUsers, removeDeletedUser } from '../account/index.ts';
 import { grant, owns, revoke } from '../entitlement/index.ts';
-import { getGame, type Game, type LiveVersion } from '../game/index.ts';
+import { getGame } from '../game/index.ts';
 import { activePrice, getProduct } from '../product/index.ts';
 import type { Db, Q, Tx } from '../shared/db/index.ts';
 import { RuleError } from '../shared/errors.ts';
@@ -109,26 +109,14 @@ async function open(
 
 // ── 코인으로 사기 ──────────────────────────────────────────────
 
-/** 산 게임과 그 게임의 지금 버전. 앱이 목록을 다시 받지 않고 바로 묶음을 받을 수 있게 구매의 답에 넣는다 (스펙 5.6의 5번) */
-export interface PurchasedGame {
-  id: string;
-  /** 지금 받을 버전 (`/v2/catalog`의 `liveVersion`과 같은 모양). 내보낸 버전이 없거나 게임이 live가 아니면 null */
-  liveVersion: LiveVersion | null;
-}
-
 export interface Purchased {
   orderId: string;
   productId: string;
-  /** 게임 상품을 샀으면 그 게임과 지금 버전, 게임 상품이 아니면 null */
-  game: PurchasedGame | null;
   /** 사고 난 뒤의 잔액 */
   balance: number;
   /** 같은 키로 다시 보낸 요청이라 처음 답을 준 것인지 */
   replayed: boolean;
 }
-
-/** 구매의 답에 넣는 게임 정보. 묶음은 live 게임의 live 버전만 받을 수 있으니 게임이 live가 아니면 버전을 주지 않는다 */
-const purchasedGame = (game: Game): PurchasedGame => ({ id: game.id, liveVersion: game.status === 'live' ? game.liveVersion : null });
 
 /**
  * 같은 키로 다시 온 구매: 새로 사지 않고 처음 답을 다시 만들어 준다 (Review Focus 2).
@@ -137,15 +125,11 @@ const purchasedGame = (game: Game): PurchasedGame => ({ id: game.id, liveVersion
  * 처음 답은 저장해 두지 않는다: 그때의 잔액은 그 구매의 코인 기록(`completed` 사건이 가리키는 줄)에서 읽는다
  * (그사이 잔액이 바뀌어도 처음과 같다). 가격이 0이라 코인 기록이 없는 주문은 `completed` 사건의 `detail.balance`에 적어 둔 값을 준다.
  * 그사이 상품이 숨겨지거나 가격이 바뀌거나 주문이 환불됐어도 주문·상품·잔액은 처음 그대로다.
- *
- * `game`만은 처음 값이 아니라 **지금** 값이다: 그 게임의 지금 live 버전이다 (지휘자 결정). 앱이 이제 받을 것을 알려 주는 값이라,
- * 그사이 새 버전을 내보냈으면 새 버전을, 게임을 내렸으면 null을 준다.
+
  */
 async function replay(tx: Tx, a: { userId: string; productId: string; first: OrderRow; balance: number }): Promise<Purchased> {
   if (a.first.paymentMethod !== 'coin' || a.first.productId !== a.productId) throw idempotencyMismatch();
-  const product = await getProduct(tx, a.first.productId);
-  const game = product?.kind === 'game' && product.gameId !== null ? await getGame(tx, product.gameId) : null;
-  const out = { orderId: a.first.id, productId: a.first.productId, game: game ? purchasedGame(game) : null, replayed: true };
+  const out = { orderId: a.first.id, productId: a.first.productId, replayed: true };
   const paid = (await readEvents(tx, a.first.id)).find((e) => e.type === 'completed');
   if (!paid || paid.ledgerId === null) {
     const noted = (paid?.detail as { balance?: unknown } | null | undefined)?.balance;
@@ -205,8 +189,6 @@ export async function purchaseWithCoins(db: Db, userId: string, input: unknown, 
     // 사도 할 수 없고, 그 게임의 아이템은 목록(/v2/catalog)에도 나오지 않는다. 게임에 딸리지 않은 상품(gameId 없음)은 보지 않는다
     const ofGame = product.gameId !== null ? await getGame(tx, product.gameId) : null;
     if (product.gameId !== null && ofGame?.status !== 'live') throw notForSale();
-    // 답의 `game`은 게임 상품을 샀을 때만 준다
-    const game = product.kind === 'game' ? ofGame : null;
     const price = await activePrice(tx, product.id, 'COIN');
     if (!price) throw notForSale();
     if (await owns(tx, userId, product)) throw alreadyOwned();
@@ -239,7 +221,7 @@ export async function purchaseWithCoins(db: Db, userId: string, input: unknown, 
     const entitlementId = await grant(tx, { userId, productId: product.id, source: 'coin_purchase' });
     await writeEntitlement(tx, order.id, entitlementId);
     await record(tx, order, { type: 'granted', actor: 'system', detail: { entitlementId }, now });
-    return { orderId: order.id, productId: product.id, game: game ? purchasedGame(game) : null, balance: after, replayed: false };
+    return { orderId: order.id, productId: product.id, balance: after, replayed: false };
   });
 }
 

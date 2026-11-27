@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { devVerifier } from '../src/account/index.ts';
-import { commands as gameCommands } from '../src/game/index.ts';
+import { commands as bundleCommands } from '../src/bundle/index.ts';
 import { seed } from '../src/seed.ts';
 import { buildServer } from '../src/server.ts';
 import { runCli } from '../src/shared/cli/index.ts';
 import type { Config } from '../src/shared/config.ts';
 import type { Db } from '../src/shared/db/index.ts';
 import { testConfig } from './account/helpers.ts';
-import { keyPair, signManifest } from './game/helpers.ts';
+import { keyPair, signManifest } from './bundle/helpers.ts';
 import { fakeIo } from './helpers/cli.ts';
 import { fakeClock } from './helpers/clock.ts';
 import { testDb } from './helpers/db.ts';
@@ -33,7 +33,7 @@ interface World {
 }
 
 /**
- * 처음 자료를 넣고, 운영자가 하듯 명령줄로 지뢰찾기 묶음 버전 1을 올려 내보낸 서버.
+ * 처음 자료를 넣고, 운영자가 하듯 명령줄로 앱 묶음 버전 26112701을 올려 내보낸 서버.
  * 묶음은 테스트 안에서 만든 Ed25519 키로 서명한다. 개발용 로그인(devAuth)이 켜져 있다.
  */
 async function world(): Promise<World> {
@@ -43,14 +43,14 @@ async function world(): Promise<World> {
   const config: Config = { ...testConfig, dataDir: join(root, 'data'), bundlePublicKey: keys.publicKey, devAuth: true };
   await seed(db);
 
-  const bundle = Buffer.from(`PK-e2e-minesweeper-1 ${'x'.repeat(200)}`);
-  const file = join(root, 'minesweeper-1.zip');
+  const bundle = Buffer.from(`PK-e2e-app-26112701 ${'x'.repeat(200)}`);
+  const file = join(root, 'app-26112701.zip');
   await writeFile(file, bundle);
-  const signature = signManifest(keys.privateKey, { gameId: 'minesweeper', version: 1, sha256: createHash('sha256').update(bundle).digest('hex'), sizeBytes: bundle.length, minShellApi: 1 });
-  const ops = gameCommands(db, 'ops', { dataDir: config.dataDir, publicKey: config.bundlePublicKey });
+  const signature = signManifest(keys.privateKey, { version: 26112701, sha256: createHash('sha256').update(bundle).digest('hex'), sizeBytes: bundle.length, minShellApi: 2 });
+  const ops = bundleCommands(db, 'ops', { dataDir: config.dataDir, publicKey: config.bundlePublicKey });
   for (const argv of [
-    ['game', 'add-version', 'minesweeper', '1', '--file', file, '--signature', signature, '--min-shell-api', '1', '--reason', '첫 묶음', '--yes'],
-    ['game', 'publish', 'minesweeper', '1', '--reason', '첫 묶음', '--yes'],
+    ['app', 'add-version', '26112701', '--file', file, '--signature', signature, '--min-shell-api', '2', '--reason', '첫 묶음', '--yes'],
+    ['app', 'publish', '26112701', '--reason', '첫 묶음', '--yes'],
   ]) {
     const io = fakeIo();
     assert.equal(await runCli(argv, ops, io), 0, io.text());
@@ -78,7 +78,7 @@ async function playPinball(w: World, token: string, coins: number) {
   return res.body as { coins: number; coinsLeftToday: number | null; balance: number };
 }
 
-test('손님 등록 → 판 결과로 코인 벌기 → 출석 → 코인으로 게임 사기 → 묶음 받기 → 개발용 로그인으로 연결 → 다른 기기 비밀값으로 같은 계정에 들어가기 → 계정 삭제', async () => {
+test('묶음 받기 → 손님 등록 → 판 결과로 코인 벌기 → 출석 → 코인으로 게임 사기 → 개발용 로그인으로 연결 → 다른 기기 비밀값으로 같은 계정에 들어가기 → 계정 삭제', async () => {
   const w = await world();
   try {
     // 1. 손님 등록
@@ -102,26 +102,28 @@ test('손님 등록 → 판 결과로 코인 벌기 → 출석 → 코인으로 
     w.clock.advance(DAY_MS);
     for (let i = 0; i < 4; i++) await playPinball(w, phone.token, 400);
 
-    // 4. 코인으로 게임 사기. 사기 전에는 묶음을 받을 수 없다
-    const locked = await call(w.handler, 'GET', '/v2/games/minesweeper/versions/1/bundle', { token: phone.token });
-    assert.equal(locked.status, 403);
-    assert.equal(errorCode(locked.body), 'game_locked');
+    // 4. 앱 묶음 받기: 지금 버전을 묻고, 알려 준 주소로 받는다. 로그인과 상관없다 (안 산 게임의 코드도 묶음에 있다, 앱 설계 4.1)
+    const rel = await call(w.handler, 'GET', '/v2/app/release', { token: phone.token });
+    assert.equal(rel.status, 200);
+    const live = rel.body as { version: number; sha256: string; sizeBytes: number; url: string; channel: string; minShellApi: number };
+    assert.deepEqual([live.version, live.channel, live.minShellApi, live.url], [26112701, 'live', 2, '/v2/app/bundles/26112701.zip']);
+    const dl = await call(w.handler, 'GET', live.url);
+    assert.equal(dl.status, 200);
+    assert.equal(dl.headers['content-type'], 'application/zip');
+    assert.equal(dl.headers['content-length'], String(live.sizeBytes));
+    assert.ok(dl.raw.equals(w.bundle));
+    assert.equal(createHash('sha256').update(dl.raw).digest('hex'), live.sha256);
+
+    // 5. 코인으로 게임 사기. 답에는 게임의 버전이 없다
     const catalog = (await call(w.handler, 'GET', '/v2/catalog')).body as { games: Array<{ id: string; product: { id: string; price: { amount: number } | null } }> };
     const minesweeper = catalog.games.find((g) => g.id === 'minesweeper');
     assert.deepEqual(minesweeper?.product.price, { currency: 'COIN', amount: 3000 });
     const purchase = await call(w.handler, 'POST', '/v2/shop/purchase', { token: phone.token, body: { productId: 'game.minesweeper', idempotencyKey: key() } });
     assert.equal(purchase.status, 200, JSON.stringify(purchase.body));
-    const bought = purchase.body as { balance: number; game: { id: string; liveVersion: { version: number; sha256: string; sizeBytes: number } } };
+    const bought = purchase.body as { balance: number; productId: string };
+    assert.deepEqual(Object.keys(bought).sort(), ['balance', 'orderId', 'productId', 'replayed']);
     assert.equal(bought.balance, 3050 - 3000);
-    assert.equal(bought.game.id, 'minesweeper');
-
-    // 5. 묶음 받기: 구매 답의 버전으로 바로 받는다
-    const dl = await call(w.handler, 'GET', `/v2/games/minesweeper/versions/${bought.game.liveVersion.version}/bundle`, { token: phone.token });
-    assert.equal(dl.status, 200);
-    assert.equal(dl.headers['content-type'], 'application/zip');
-    assert.ok(dl.raw.equals(w.bundle));
-    assert.equal(createHash('sha256').update(dl.raw).digest('hex'), bought.game.liveVersion.sha256);
-    assert.equal(dl.raw.length, bought.game.liveVersion.sizeBytes);
+    assert.equal(bought.productId, 'game.minesweeper');
 
     // 6. 개발용 로그인으로 연결
     const link = async (token: string, path = '/v2/auth/link') => {

@@ -64,3 +64,10 @@ test('배포 워크플로는 variable ALLOW_SERVER_V2_DEPLOY가 yes일 때만, �
   // 배포 작업은 이미지 작업이 끝나야 돈다
   assert.match(workflow, /deploy:\s*\n\s+name: [^\n]*\n\s+needs: image/);
 });
+
+test('Caddy는 묶음을 받는 부품이 붙이는 기기 표시 헤더(X-Capawesome-Device-Id)를 서버에 넘기기 전에 지운다 (앱 설계 5.9)', () => {
+  // 사이트 블록 안에서, 서버로 넘기기 전에 지운다. 서버는 이 헤더를 읽지 않는다
+  const site = caddy.slice(caddy.indexOf('{$DOMAIN} {'));
+  assert.match(site, /^\s*request_header -X-Capawesome-Device-Id\s*$/m);
+  assert.ok(site.indexOf('request_header -X-Capawesome-Device-Id') < site.indexOf('reverse_proxy'));
+});

@@ -6,9 +6,9 @@
 #
 #   예) server/scripts/admin.sh product list
 #       server/scripts/admin.sh grant <사용자ID> game.minesweeper --reason "문의 #12 보상"
-#       server/scripts/admin.sh upload ./minesweeper-3.zip
-#       server/scripts/admin.sh game add-version minesweeper 3 --file /tmp/upload/minesweeper-3.zip \
-#         --signature <base64> --min-shell-api 1 --reason "3판"
+#       server/scripts/admin.sh upload ./26112701.zip
+#       server/scripts/admin.sh app add-version 26112701 --file /tmp/upload/26112701.zip \
+#         --signature <base64> --min-shell-api 2 --reason "11월 27일 첫 묶음"
 #
 # 접속 정보는 환경 변수로만 받는다 (이 파일에 적지 않는다). 값은 docs/deploy.md의 배포 secret과 같다.
 #   DEPLOY_HOST      서버 주소. IAP 터널로 붙을 때는 VM 이름

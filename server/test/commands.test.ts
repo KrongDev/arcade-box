@@ -30,7 +30,7 @@ test('스펙 5.11의 명령이 모두 등록돼 있고 이름이 겹치지 않�
       ...['product add', 'product update', 'product list', 'product show', 'price set', 'sku set'],
       ...['user find', 'user show'],
       ...['grant', 'revoke', 'coins adjust'],
-      ...['game add', 'game update', 'game list', 'board add', 'board update', 'game add-version', 'game publish', 'game rollback'],
+      ...['game add', 'game update', 'game list', 'board add', 'board update'],
       ...['order list', 'order show', 'order refund', 'orders purge-expired'],
       ...['config get', 'config set', 'wallet verify'],
       ...['app add-version', 'app publish', 'app withdraw', 'app rollback', 'app list', 'user tester'],
@@ -38,6 +38,8 @@ test('스펙 5.11의 명령이 모두 등록돼 있고 이름이 겹치지 않�
     ]) {
       assert.ok(names.includes(name), `${name} 명령이 없다`);
     }
+    // 게임마다의 묶음 명령은 없다 (앱 설계 5.9: app 명령으로 옮김)
+    for (const name of ['game add-version', 'game publish', 'game rollback']) assert.ok(!names.includes(name), `${name} 명령이 남아 있다`);
   } finally {
     await close();
   }

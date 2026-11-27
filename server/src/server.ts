@@ -102,7 +102,7 @@ export function buildServer(deps: ServerDeps): (req: IncomingMessage, res: Serve
     ...assetRoutes({ config }),
     ...bundleRoutes({ db, config }),
     ...entitlementRoutes({ db }),
-    ...playRoutes({ db, config }),
+    ...playRoutes({ db }),
     ...rewardRoutes({ db }),
     ...orderRoutes({ db }),
     ...viewRoutes({ db }),

@@ -1,5 +1,5 @@
 import { findSession } from '../../src/account/index.ts';
-import { addVersion, createGame, publish, updateGame } from '../../src/game/index.ts';
+import { createGame, updateGame } from '../../src/game/index.ts';
 import { createBoard } from '../../src/play/index.ts';
 import { createProduct, setPrice, type NewProduct } from '../../src/product/index.ts';
 import type { Db } from '../../src/shared/db/index.ts';
@@ -15,7 +15,7 @@ export const NOW = new Date('2026-11-26T03:00:00Z');
 
 /**
  * 목록에 나와야 하는 것과 나오면 안 되는 것을 섞은 자료.
- * - 게임: pinball(live), minesweeper(live, 버전 1·2를 차례로 내보냄), breakout(draft)
+ * - 게임: pinball(live), minesweeper(live), breakout(draft)
  * - 상품: 팔리는 것(on_sale)과 숨김·초안, 그리고 draft 게임(breakout)에 딸린 on_sale 상품
  */
 const PRODUCTS: Array<NewProduct & { coin?: number; krw?: number }> = [
@@ -70,14 +70,8 @@ export async function seedView(kit: GameKit): Promise<void> {
       sortOrder: 2,
     });
   });
-  // 지뢰찾기는 버전 1과 2를 차례로 내보낸다 (publish가 draft 게임을 live로 바꾼다)
-  for (const version of [1, 2]) {
-    const b = await kit.bundle('minesweeper', version);
-    await db.transaction(async (tx) => {
-      await addVersion(tx, { gameId: 'minesweeper', version, filePath: b.filePath, signature: b.signature, minShellApi: 1 }, kit.env);
-      await publish(tx, 'minesweeper', version);
-    });
-  }
+  // 지뢰찾기는 운영자가 game update --status live로 보이게 한다
+  await db.transaction((tx) => updateGame(tx, 'minesweeper', { status: 'live' }));
 }
 
 /** view의 경로만 붙인 HTTP 처리기. 세션은 진짜 `findSession`으로 찾는다 */

@@ -1,7 +1,7 @@
 import { getSettings, getUser, listProviders, type Provider, type Settings } from '../account/index.ts';
 import { iconUrl } from '../asset/index.ts';
 import { listEquipped, listOwned } from '../entitlement/index.ts';
-import { listLiveGames, type LiveVersion } from '../game/index.ts';
+import { listLiveGames } from '../game/index.ts';
 import { boardStats, listAllBoards, runCoinStatus, type Board, type Ordering } from '../play/index.ts';
 import { listCatalogProducts, type Currency, type ProductAccess, type ProductKind } from '../product/index.ts';
 import { rewardStatus } from '../reward/index.ts';
@@ -18,7 +18,6 @@ export interface CatalogGame {
   sortOrder: number;
   /** 이 게임의 게임 상품. 팔리는(on_sale) 것만 보이고 아니면 null. 가격은 켜진 COIN 가격 */
   product: { id: string; access: ProductAccess; price: { currency: 'COIN'; amount: number } | null } | null;
-  liveVersion: LiveVersion | null;
   boards: Array<{ id: string; label: string; ordering: Ordering }>;
 }
 
@@ -65,7 +64,6 @@ export async function catalog(q: Q, now: Date): Promise<Catalog> {
       iconUrl: iconUrl(g.iconPath),
       sortOrder: g.sortOrder,
       product: product ? { id: product.id, access: product.access, price: coin ? { currency: 'COIN', amount: coin.amount } : null } : null,
-      liveVersion: g.liveVersion,
       boards: boards.map((b) => ({ id: b.id, label: b.label, ordering: b.ordering })),
     };
   });

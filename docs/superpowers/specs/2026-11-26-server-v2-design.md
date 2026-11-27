@@ -94,6 +94,8 @@
 
 ### 5.2 테이블
 
+> **[앱 설계(2026-11-27) 5.9](2026-11-27-app-v2-design.md#59-서버에서-바뀌는-것)에서 바뀜:** 표 `game_versions`와 열 `games.live_version_id`를 없애고, 앱 묶음 하나의 버전 표 `app_versions`(실패 보고 수, 내려받기 열쇠 포함)와 지금 버전을 가리키는 `app_release`, `users.is_tester`, 설정값 `min_supported_shell_api`(처음 값 2)를 더했어요.
+
 모두 스키마 `app`에 둬요. `→`는 외래 키, `?`는 비어 있을 수 있는 열이에요. 시간은 전부 `timestamptz`예요.
 
 **계정**
@@ -213,6 +215,8 @@
 
 ### 5.6 상품, 구매, 지급
 
+> **[앱 설계(2026-11-27) 5.9](2026-11-27-app-v2-design.md#59-서버에서-바뀌는-것)에서 바뀜:** 구매 답에 `game`(받을 버전 정보)이 없어요. 답은 `{ orderId, productId, balance, replayed }`예요. 묶음 내려받기는 게임을 가졌는지 보지 않아요.
+
 **코인으로 사기** `POST /v2/shop/purchase` `{ productId, idempotencyKey }`. 한 트랜잭션으로:
 
 1. 상품이 `on_sale`이고 `access = 'purchase'`인지, 켜진 COIN 가격이 있는지 봐요. 게임 상품과 게임에 딸린 아이템은 그 게임이 `live`일 때만 팔아요 (할 수 없는 게임과, 목록에 보이지 않는 그 게임의 아이템에 코인을 받지 않아요). 아니면 `not_for_sale`이에요. 이미 산 사람의 보유는 게임을 내려도 그대로예요.
@@ -237,6 +241,8 @@
 
 ### 5.8 게임 목록과 묶음
 
+> **[앱 설계(2026-11-27) 5.9](2026-11-27-app-v2-design.md#59-서버에서-바뀌는-것)에서 바뀜:** 묶음은 게임마다가 아니라 앱 하나예요. 명령은 `app add-version`·`app publish`·`app withdraw`·`app rollback`·`app list`, 서명하는 글의 둘째 줄은 `app`으로 고정, 목록에 `liveVersion`이 없고, 게임을 보이게 하는 길은 `game update <게임> --status live`예요. 내보낸 묶음은 누구나 받는 공개 파일이에요 (4절의 "사지 않은 게임도 받을 수 있어요"를 뒤집음).
+
 - **올리기.** 운영자가 자기 컴퓨터에서 게임 묶음(zip)을 만들고 서명해요 (만드는 도구는 2번 작업). 묶음과 서명을 VM에 올리고 명령줄 `game add-version`을 실행하면, 서버가 크기·SHA-256·서명을 확인한 뒤 `game_versions`에 'uploaded'로 넣어요.
 - **서명.** Ed25519예요. 서명하는 내용은 `게임 ID, 버전, sha256, 크기, min_shell_api`를 정해진 순서로 이은 글이에요. 개인 키는 운영자 컴퓨터에만 있고 (저장소, CI, 서버에 두지 않아요) 공개 키는 서버 설정과 앱에 들어가요. 서버가 뚫려도 서명 없는 코드는 앱이 거부해요 (앱 쪽 확인은 2번 작업).
 - **내보내기.** `game publish <게임> <버전>`이 그 버전을 'live'로 바꾸고 `games.live_version_id`를 옮겨요.
@@ -255,6 +261,8 @@
 - **출석·광고 보상.** 한국 날짜 기준 하루 한도를 `reward_claims`의 유일 제약으로 막아요. 코인과 횟수는 `app_config`에서 읽어요. 받은 코인은 통일 지갑으로 가요 (v1은 게임을 골라 받았어요).
 
 ### 5.10 API
+
+> **[앱 설계(2026-11-27) 5.9](2026-11-27-app-v2-design.md#59-서버에서-바뀌는-것)에서 바뀜:** `GET /v2/games/:id/versions/:version/bundle`을 없애고 `GET /v2/app/release`(로그인 선택)와 `GET /v2/app/bundles/<버전>.zip`(로그인 없음)을 더했어요. `/v2/catalog`의 게임에 지금 버전이 없어요.
 
 모두 JSON이고, 로그인이 필요한 곳은 `Authorization: Bearer <세션 토큰>`이에요. 오류는 `{ "error": { "code", "message" } }` 모양이에요.
 
@@ -282,6 +290,8 @@
 - 요청 수 제한을 IP와 사용자 기준으로 둬요 (로그인, 구매, 판 결과, 묶음 받기). 서버가 한 대라 메모리 안에서 세요.
 
 ### 5.11 운영 도구
+
+> **[앱 설계(2026-11-27) 5.9](2026-11-27-app-v2-design.md#59-서버에서-바뀌는-것)에서 바뀜:** 게임의 `game add-version`·`game publish`·`game rollback`을 없애고 `app add-version`·`app publish`·`app withdraw`·`app rollback`·`app list`와 `user tester <사용자> on|off`를 더했어요.
 
 서버 컨테이너 안에서 `node src/cli.ts <명령>`으로 실행해요. 운영자는 자기 컴퓨터에서 SSH로 VM에 들어가 실행하고, 이를 감싼 스크립트(`server/scripts/admin.sh`)를 둬요. HTTP로 여는 관리 기능은 없어요.
 

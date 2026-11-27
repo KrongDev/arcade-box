@@ -21,7 +21,7 @@ export function allCommands(db: Db, actor: string, env: Pick<Config, 'dataDir' |
   return [
     ...adminCommands(db, actor),
     ...walletCommands(db, actor),
-    ...gameCommands(db, actor, { dataDir: env.dataDir, publicKey: env.bundlePublicKey }),
+    ...gameCommands(db, actor, { dataDir: env.dataDir }),
     ...bundleCommands(db, actor, { dataDir: env.dataDir, publicKey: env.bundlePublicKey }),
     ...productCommands(db, actor, { dataDir: env.dataDir }),
     ...entitlementCommands(db, actor),

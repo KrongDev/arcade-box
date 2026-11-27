@@ -82,7 +82,7 @@ test('같은 키의 구매를 동시에 5번 보내면 주문이 하나이고 �
       assert.deepEqual(out.failed, [], `${round}번째: 다시 보낸 요청은 거절되지 않는다`);
       assert.equal(out.ok.filter((r) => !r.replayed).length, 1, `${round}번째: 처음 반영된 것은 하나다`);
       const [order] = await ordersOf(db, me.userId);
-      for (const r of out.ok) assert.deepEqual({ ...r, replayed: false }, { orderId: order.id, productId: 'pinball.table.sunset', game: null, balance: 700, replayed: false }, `${round}번째`);
+      for (const r of out.ok) assert.deepEqual({ ...r, replayed: false }, { orderId: order.id, productId: 'pinball.table.sunset', balance: 700, replayed: false }, `${round}번째`);
       assert.deepEqual(await counts(db, me.userId), { orders: 1, events: 3, entitlements: 1, ledger: 2, balance: 700 });
     }
   } finally {

@@ -39,7 +39,6 @@ test('모든 도메인의 경로가 붙는다: 로그인이 필요한 경로는 
       ['GET', '/v2/me/ledger'],
       ['GET', '/v2/me/orders'],
       ['POST', '/v2/shop/purchase'],
-      ['GET', '/v2/games/pinball/versions/1/bundle'],
       ['POST', '/v2/auth/nonce'],
       ['POST', '/v2/auth/link'],
       ['POST', '/v2/auth/link/resolve'],
@@ -55,6 +54,25 @@ test('모든 도메인의 경로가 붙는다: 로그인이 필요한 경로는 
     const guest = await call(handler, 'POST', '/v2/auth/guest', { body: {} });
     assert.equal((guest.body as { error: { code: string } }).error.code, 'invalid_device_secret');
     assert.equal((await call(handler, 'GET', '/v2/nothing')).status, 404);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /v2/games/pinball/versions/1/bundle은 404다 (경로가 없다). 묶음은 앱 하나의 것으로 /v2/app/에서 받는다', async () => {
+  const { db, close } = await testDb();
+  try {
+    await seed(db);
+    const handler = server(db);
+    const me = await loginGuest(db, new Date(NOW));
+    for (const token of [undefined, me.token]) {
+      const res = await call(handler, 'GET', '/v2/games/pinball/versions/1/bundle', token ? { token } : {});
+      assert.equal(res.status, 404, String(token));
+      assert.equal((res.body as { error: { code: string } }).error.code, 'not_found');
+    }
+    // 앱 묶음의 두 경로는 붙어 있다
+    assert.deepEqual((await call(handler, 'GET', '/v2/app/release')).body, { version: null, minSupportedShellApi: 2 });
+    assert.equal((await call(handler, 'GET', '/v2/app/bundles/1.zip')).status, 404);
   } finally {
     await close();
   }

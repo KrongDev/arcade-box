@@ -98,10 +98,12 @@ test('거둔 버전은 열쇠가 맞아도 404', async () => {
     assert.equal(await findDownload(k.db, 9, null), null);
     assert.equal(await findDownload(k.db, 3, key3), null);
     assert.deepEqual(await findDownload(k.db, 1, null), { path: 'bundles/app/1.zip', shared: true });
+    // 모양이 틀린 버전은 DB에 묻지 않고 null이다
+    for (const bad of [0, -1, 1.5, Number.NaN, 2 ** 31, Number.MAX_SAFE_INTEGER + 2]) assert.equal(await findDownload(k.db, bad, null), null, String(bad));
   });
 });
 
-for (const name of ['../1.zip', '01.zip', '1.zip.zip', 'abc.zip', '1', '1.tar', '0.zip', '-1.zip', '2147483648.zip', '%2e%2e%2f1.zip', '1.zip%00']) {
+for (const name of ['../1.zip', '01.zip', '1.zip.zip', 'abc.zip', '1', '1.tar', '0.zip', '-1.zip', '2147483648.zip', '%2e%2e%2f1.zip', '1.zip%00', '1e0.zip', '0x1.zip', '+1.zip', '1 .zip', ' 1.zip', '1/../1.zip', '%EF%BC%91.zip', '.zip', '99999999999999999999.zip']) {
   test(`${name}: 404이고 파일을 내주지 않는다`, async () => {
     const k = await bundleKit();
     await closing(k, async () => {

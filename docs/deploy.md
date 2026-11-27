@@ -51,11 +51,11 @@ npm run dev                                                             # http:/
 | Variable | 내용 |
 |---|---|
 | `GOOGLE_CLIENT_IDS` | 구글 로그인에서 받아들이는 우리 앱의 클라이언트 ID. 여러 개면 쉼표로 이어요 (빈칸 없이). 없으면 구글 계정 연결이 모두 거절돼요 |
-| `BUNDLE_PUBLIC_KEY` | 게임 묶음 서명을 확인하는 Ed25519 **공개 키**의 base64 한 줄. 공개 키라 비밀값이 아니에요. 없으면 게임 묶음을 올릴 수 없어요 |
+| `BUNDLE_PUBLIC_KEY` | 앱 묶음 서명을 확인하는 Ed25519 **공개 키**의 base64 한 줄. 공개 키라 비밀값이 아니에요. 없으면 앱 묶음을 올릴 수 없어요 (`app add-version`) |
 | `ALLOWED_ORIGINS` | (선택) 앱의 origin을 쉼표로. 비우면 `https://localhost,capacitor://localhost` (안드로이드와 아이폰 앱) |
 | `ALLOW_SERVER_V2_DEPLOY` | 배포 잠금. `yes`가 아니면 `서버 배포`가 맨 앞에서 실패해요. 앱이 `/v2`를 부르는 버전으로 나간 뒤에 `yes`를 넣어요. 그 전에 배포하면 앱이 부르는 `/v1`이 사라져요 |
 
-**묶음 서명의 개인 키는 운영자 컴퓨터에만 있어요.** 저장소, GitHub(secret·variable), CI, 서버 어디에도 두지 않아요. 서버가 뚫려도 서명 없는 게임 코드는 앱이 받지 않게 하려는 거예요.
+**묶음 서명의 개인 키는 운영자 컴퓨터에만 있어요.** 저장소, GitHub(secret·variable), CI, 서버 어디에도 두지 않아요. 서버가 뚫려도 서명 없는 코드는 앱이 받지 않게 하려는 거예요.
 
 `gh` CLI로 등록하는 예:
 
@@ -192,9 +192,9 @@ done; echo   # 200 200 200 200 200 200 200 200 200 200 429
    server/scripts/admin.sh seed --reason "처음 자료"
    ```
    이미 있는 게임·순위표·상품은 건드리지 않아서 두 번 돌려도 돼요.
-3. 게임 묶음을 올리고 내보내요 ([`server/README.md`](../server/README.md)의 '게임 묶음 올리기').
+3. 앱 묶음을 올리고 내보내요 ([`server/README.md`](../server/README.md)의 '앱 묶음 올리기'). 내보내기 전에 받아 볼 운영자 폰의 사용자를 테스터로 정해 둬요: `server/scripts/admin.sh user tester <사용자 ID> on --reason "운영자 폰"`.
 
-게임 묶음과 아이콘은 VM의 docker 볼륨 `data`에 있어요. DB(`pgdata`)와 함께 지켜야 하는 자료예요.
+앱 묶음과 아이콘은 VM의 docker 볼륨 `data`에 있어요. DB(`pgdata`)와 함께 지켜야 하는 자료예요.
 
 ## 운영 도구
 
@@ -223,7 +223,7 @@ server/scripts/admin.sh wallet verify
 
 - 서버가 진짜인지는 ssh가 `known_hosts`로 확인해요. 처음이라면 `setup-gcp.sh`가 출력한 `DEPLOY_KNOWN_HOSTS` 한 줄을 `~/.ssh/known_hosts`에 더해 둬요.
 - 바꾸는 명령은 `--reason`이 꼭 있어야 하고, 실행 전에 요약을 보여 주고 확인을 받아요. 누가·무엇을·왜 했는지 `admin_actions`에 남아요.
-- 명령의 목록과 게임 묶음을 올리는 순서는 [`server/README.md`](../server/README.md)에 있어요. v1 테이블을 지우는 SQL도 거기에 있어요 (사용자가 정한 때에만 실행해요).
+- 명령의 목록과 앱 묶음을 올리는 순서는 [`server/README.md`](../server/README.md)에 있어요. v1 테이블을 지우는 SQL도 거기에 있어요 (사용자가 정한 때에만 실행해요).
 
 ## 미니앱(토스) 배포
 
