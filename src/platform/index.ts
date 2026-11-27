@@ -27,4 +27,4 @@ export function configureGoogleSignIn(opts: { clientId: string; devSignIn: Googl
 
 export { devGoogleSignIn } from './dev-google.ts';
 
-export type { GoogleSignInFn, HapticKind, Insets, KeyValueStore, Platform, PlatformKind } from './types.ts';
+export type { GoogleSignInFn, HapticKind, Insets, KeyValueStore, Platform, PlatformKind, Updater } from './types.ts';

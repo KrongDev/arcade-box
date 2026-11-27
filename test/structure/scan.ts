@@ -202,3 +202,44 @@ export function nativeImporters(sources: Record<string, string>): string[] {
   }
   return out;
 }
+
+/** 묶음을 갈아 끼우는 부품. 가져오는 곳은 이 파일 하나다 (스펙 5.11) */
+export const LIVE_UPDATE_PACKAGE = '@capawesome/capacitor-live-update';
+export const LIVE_UPDATE_FILE = 'platform/native/updater.ts';
+/** 부르는 부품 함수 (계획 Task 16). 클라우드 기능(sync, fetchLatestBundle, fetchChannels, setChannel, setConfig)은 없다 */
+export const LIVE_UPDATE_ALLOWED = ['getCurrentBundle', 'getBundles', 'downloadBundle', 'setNextBundle', 'reset', 'reload', 'ready', 'deleteBundle', 'addListener'];
+
+/**
+ * 부품을 쓰는 곳의 문제 ("경로: 무엇"). 주석은 보지 않는다.
+ * - 부품을 가져오는 파일은 LIVE_UPDATE_FILE 하나이고, `import { LiveUpdate } from '…'` 모양으로만 가져온다 (다른 이름·통째로 가져오기 금지)
+ * - 그 파일에서 LiveUpdate는 `LiveUpdate.<허용한 함수>`로만 쓴다 (객체를 통째로 넘기면 무엇이든 부를 수 있다)
+ * - addListener는 'downloadBundleProgress'만 듣는다
+ * - 어디서도 클라우드 기능의 이름을 쓰지 않고, 부품을 다른 길(registerPlugin('LiveUpdate'), Capacitor.Plugins.LiveUpdate)로 얻지 않는다
+ */
+export function liveUpdateProblems(sources: Record<string, string>): string[] {
+  const out: string[] = [];
+  const exactImport = /import\s*\{\s*LiveUpdate\s*\}\s*from\s*['"]@capawesome\/capacitor-live-update['"]\s*;?/g;
+  for (const [path, source] of Object.entries(sources)) {
+    const css = path.endsWith('.css');
+    const code = stripComments(source, css);
+    for (const m of code.matchAll(/\b(fetchLatestBundle|fetchChannels|setChannel|getChannel|setConfig|resetConfig|isSyncing)\b/g)) out.push(`${path}: ${m[1]}`);
+    if (/registerPlugin\s*(<[^>]*>)?\s*\(\s*['"`]LiveUpdate['"`]/.test(code) || /Plugins\s*(\.\s*LiveUpdate\b|\[\s*['"`]LiveUpdate['"`])/.test(code)) out.push(`${path}: 다른 길로 부품을 얻는다`);
+    const imports = importsOf(source, css).filter((i) => i.spec === LIVE_UPDATE_PACKAGE);
+    if (imports.length === 0) continue;
+    if (path !== LIVE_UPDATE_FILE) {
+      out.push(`${path}: 부품을 가져온다`);
+      continue;
+    }
+    const exact = [...code.matchAll(exactImport)].length;
+    if (exact !== 1 || imports.length !== 1) out.push(`${path}: 가져오는 모양이 import { LiveUpdate }가 아니다`);
+    const body = code.replace(exactImport, '');
+    for (const m of body.matchAll(/\bLiveUpdate\b(\s*\.\s*([A-Za-z_$][\w$]*))?/g)) {
+      const name = m[2];
+      if (name === undefined || !LIVE_UPDATE_ALLOWED.includes(name)) out.push(`${path}: LiveUpdate${name === undefined ? ' (함수를 부르지 않고 씀)' : `.${name}`}`);
+    }
+    for (const m of body.matchAll(/\baddListener\s*\(\s*([^,)]*)/g)) {
+      if (!/^['"`]downloadBundleProgress['"`]$/.test(m[1].trim())) out.push(`${path}: addListener(${m[1].trim()})`);
+    }
+  }
+  return out;
+}

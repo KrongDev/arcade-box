@@ -5,6 +5,7 @@ import { Preferences } from '@capacitor/preferences';
 import { cssSafeArea, onWindowOnline, STORE_URL } from '../common.ts';
 import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
 import { secureSecrets } from './secrets.ts';
+import { nativeUpdater } from './updater.ts';
 
 export { nativeGoogleSignIn } from './google.ts';
 
@@ -121,5 +122,7 @@ export function createNativePlatform(kind: 'android' | 'ios'): Platform {
 
     // 켤 때 설정값을 받아 정한다 (platform/index.ts의 configureGoogleSignIn)
     googleSignIn: null,
+
+    updater: nativeUpdater,
   };
 }

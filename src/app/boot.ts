@@ -63,6 +63,11 @@ export interface AppServices {
    * 기기의 보관 자료와 대기열은 이미 비우고 새 사용자의 내 상태를 받는 중이다. 화면은 처음 화면으로 간다. 끊는 함수를 돌려준다
    */
   onAccountSwitched(listener: () => void): () => void;
+  /**
+   * 지금 버전 묻기 (`GET /v2/app/release`, 스펙 5.2). 세션이 있으면 토큰을 붙인다: 테스터에게 먼저 주는 묶음은 서버가 세션으로 알아본다.
+   * 세션이 없으면 토큰 없이 묻는다 (손님 등록을 기다리지 않는다). failed는 이 기기에서 실패한 버전 (한 번만 알린다). 답의 몸을 그대로 준다
+   */
+  fetchRelease(failed: number | null, timeoutMs: number): Promise<unknown>;
   /** 지금 하던 연결·보내기가 끝날 때까지 (테스트) */
   whenSettled(): Promise<void>;
   /** 잇던 것을 모두 끊는다 */
@@ -199,6 +204,8 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
       else if (isStale(catalogStore.get().fetchedAt, deps.now())) await track(doRefreshCatalog());
     },
     connect: () => track(connect(false)),
+    // 세션은 켤 때 이미 읽었다 (session.load). 받는 쪽이 optional이라 401이 오지 않는다: 세션을 새로 받으러 가지 않는다
+    fetchRelease: (failed, timeoutMs) => api.get<unknown>(`/v2/app/release${failed === null ? '' : `?failed=${failed}`}`, { auth: true, timeoutMs }),
     nudge() {
       const s = queue.state();
       if (s.size === 0 || s.sending) return;

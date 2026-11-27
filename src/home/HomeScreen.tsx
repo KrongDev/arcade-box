@@ -12,6 +12,7 @@ import { PurchaseFlow } from '../shop/PurchaseFlow.tsx';
 import { ArcadeIcon } from '../ui/pixel/ArcadeIcon';
 import { useStore } from '../ui/useStore';
 import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
+import { StoreNotice } from '../update/StoreNotice.tsx';
 import { CoinStrip } from '../wallet/CoinStrip.tsx';
 import { Cabinet } from './Cabinet.tsx';
 import { cabinetSlides, headlineRecord, type CabinetSlide } from './cabinet.ts';
@@ -39,6 +40,7 @@ export function HomeScreen({
   newKey,
   onShow,
   notice,
+  storeNotice = false,
 }: {
   modules: readonly GameModule[];
   /** 지금 오락기 화면에 띄운 게임 (상점·순위표도 이 게임으로 열린다) */
@@ -56,6 +58,8 @@ export function HomeScreen({
   onShow: () => void;
   /** 잠깐 보여 줄 한 줄 (게임을 열지 못했을 때) */
   notice: string | null;
+  /** 새 묶음이 더 새 앱을 요구해서 받지 않았다: 스토어 안내를 보여 준다 (스펙 5.2 표의 5번 줄) */
+  storeNotice?: boolean;
 }) {
   const insets = useSafeArea();
   const { catalog } = useStore(catalogStore);
@@ -119,6 +123,8 @@ export function HomeScreen({
       </header>
 
       <CoinStrip />
+
+      {storeNotice && <StoreNotice onOpen={() => platform.openStore()} />}
 
       <Cabinet slides={slides} modules={modules} activeId={activeId} onActiveChange={onActiveChange} best={best} onStart={onStart} />
 

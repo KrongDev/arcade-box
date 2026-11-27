@@ -1,0 +1,370 @@
+/*
+ * 시작 화면 (스펙 5.2, 시안 start-screen.html의 B "공이 굴러가는 길"). 폰 화면 전체가 게임기 화면이다.
+ * 시안의 기준 크기는 390×844다. 세로 자리는 --r(화면 높이 / 844)로 늘이고 줄이며, 글자 크기는 줄이지 않는다 (12px 이상).
+ * data-st: splash(첫 화면과 같은 그림) · on(켜짐) · check · down(받는 중, 공이 굴러감) · ready · off(연결 없음) · slow · blocked
+ */
+.ss {
+  --r: 1;
+  --icon: calc(160px * min(var(--r), 1));
+  --hero-top: calc(216px * var(--r));
+  --ld-top: calc(592px * var(--r));
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  background: #101433;
+  color: #fff;
+  font-family: 'Galmuri11', system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  text-align: left;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  transform-origin: 0 0;
+  clip-path: inset(0px 0px 0px 0px round 0px);
+}
+
+.ss *,
+.ss *::before,
+.ss *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── 화면 속 바탕: 점, 바닥 불빛, 가운데 불빛, 흐르는 띠, 주사선, 가장자리 어둠, 번쩍임 ── */
+.ss-grid {
+  position: absolute;
+  inset: 0;
+  /* 50px마다 5px 점 (#2a3170). 그림 파일 대신 그라데이션으로 그린다 */
+  background-image: conic-gradient(at 5px 5px, transparent 75%, #2a3170 0);
+  background-size: 50px 50px;
+  background-position: 20px 28px;
+  transition: opacity 0.3s;
+  animation: ss-grid 6s linear infinite;
+}
+@keyframes ss-grid {
+  to {
+    background-position: 20px 78px;
+  }
+}
+.ss-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(320px * var(--r));
+  background: radial-gradient(ellipse at 50% 100%, rgba(34, 184, 240, 0.44) 0%, rgba(34, 184, 240, 0.15) 45%, rgba(34, 184, 240, 0) 72%);
+  transition: opacity 0.5s;
+}
+.ss-spot {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% calc(296px * var(--r)), rgba(79, 192, 242, 0.22) 0, rgba(79, 192, 242, 0.08) 140px, rgba(79, 192, 242, 0) 270px);
+  transition: opacity 0.5s;
+}
+.ss-roll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -34%;
+  height: 34%;
+  z-index: 29;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0));
+  animation: ss-roll 7s linear infinite;
+}
+@keyframes ss-roll {
+  to {
+    transform: translateY(420%);
+  }
+}
+/* 주사선: 메인 화면 오락기 화면(.ab-crt::after)과 같은 것 */
+.ss-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px);
+}
+.ss-vig {
+  position: absolute;
+  inset: 0;
+  z-index: 31;
+  pointer-events: none;
+  background: radial-gradient(ellipse 90% 78% at 50% 50%, rgba(3, 5, 22, 0) 55%, rgba(3, 5, 22, 0.62) 100%);
+}
+.ss-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  pointer-events: none;
+  background: #fff;
+  opacity: 0;
+}
+.ss[data-st='splash'] :is(.ss-spot, .ss-roll, .ss-grid, .ss-floor, .ss-scan, .ss-vig, .ss-hud) {
+  opacity: 0;
+  transition: none;
+}
+.ss[data-st='splash'] .ss-star {
+  visibility: hidden;
+}
+.ss[data-st='on'] .ss-flash {
+  animation: ss-on 0.42s steps(1) 1;
+}
+.ss[data-st='ready'] .ss-flash {
+  animation: ss-fl 0.5s steps(1) 1;
+}
+@keyframes ss-on {
+  0% {
+    opacity: 0.34;
+  }
+  18% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.14;
+  }
+  44% {
+    opacity: 0;
+  }
+}
+@keyframes ss-fl {
+  0% {
+    opacity: 0.3;
+  }
+  14% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.16;
+  }
+  42% {
+    opacity: 0;
+  }
+}
+
+/* 반짝이는 별 (픽셀 십자) */
+.ss-star {
+  position: absolute;
+  z-index: 2;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  box-shadow: 5px 0, -5px 0, 0 5px, 0 -5px;
+  animation: ss-tw 2.4s steps(1) infinite;
+}
+@keyframes ss-tw {
+  0%,
+  100% {
+    box-shadow: 5px 0, -5px 0, 0 5px, 0 -5px;
+    opacity: 1;
+  }
+  45% {
+    box-shadow: 0 0 transparent;
+    opacity: 0.75;
+  }
+  60% {
+    box-shadow: 0 0 transparent;
+    opacity: 0.2;
+  }
+  75% {
+    box-shadow: 0 0 transparent;
+    opacity: 0.75;
+  }
+}
+
+/* ── 위쪽 꼬리표와 단계, 아래쪽 버전 ── */
+.ss-hud {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 14px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #ffe14d;
+  transition: opacity 0.2s;
+}
+.ss-hud-top {
+  top: max(calc(64px * var(--r)), calc(env(safe-area-inset-top, 0px) + 16px));
+}
+.ss-hud-bottom {
+  bottom: max(calc(36px * var(--r)), calc(env(safe-area-inset-bottom, 0px) + 12px));
+  justify-content: center;
+  color: #6168a8;
+}
+.ss-tag {
+  display: flex;
+  gap: 8px;
+}
+.ss-test {
+  color: #ff6fae;
+}
+.ss-steps {
+  display: flex;
+  gap: 5px;
+}
+.ss-steps i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  background: #4a4d6b;
+}
+.ss-steps i.is-on {
+  background: #ffe14d;
+}
+
+/* ── 아이콘과 로고 ── */
+.ss-hero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--hero-top);
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.36s steps(6, end);
+}
+/* 첫 화면: 아이콘이 화면 가운데 (네이티브 첫 화면과 같은 자리) */
+.ss[data-st='splash'] .ss-hero,
+.ss.is-instant .ss-hero {
+  transition: none;
+}
+.ss[data-st='splash'] .ss-hero {
+  transform: translateY(calc(var(--h, 100vh) / 2 - var(--hero-top) - var(--icon) / 2));
+}
+.ss-cab {
+  display: block;
+  width: var(--icon);
+  height: var(--icon);
+  overflow: visible;
+}
+.ss-pxa {
+  fill: #22b8f0;
+  animation: ss-pxa 1.1s steps(1) infinite;
+}
+.ss-pxb {
+  fill: #ffd93d;
+  animation: ss-pxb 1.5s steps(1) infinite;
+}
+.ss-mq {
+  fill: #fff;
+  animation: ss-mq 1.6s steps(9, end) infinite;
+}
+@keyframes ss-pxa {
+  50% {
+    fill: #a6e6ff;
+  }
+}
+@keyframes ss-pxb {
+  50% {
+    fill: #3a3a52;
+  }
+}
+@keyframes ss-mq {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(9px);
+  }
+}
+.ss-logo {
+  margin-top: calc(24px * min(var(--r), 1));
+  /* 좁은 화면에서는 로고만 줄인다 (여섯 글자와 그림자가 화면 안에 들어오게) */
+  font-size: min(55px, calc((100vw - 44px) / 6.1));
+  line-height: 1;
+  white-space: nowrap;
+  clip-path: inset(-12px -12px -12px 0);
+  transition: clip-path 0.48s steps(6, end) 0.22s;
+}
+.ss[data-st='splash'] .ss-logo {
+  clip-path: inset(-12px 100% -12px 0);
+  transition: none;
+}
+.ss.is-instant .ss-logo {
+  transition: none;
+}
+.ss-stripe {
+  display: inline-block;
+  color: transparent;
+  background-image: linear-gradient(112deg, rgba(255, 255, 255, 0) 43%, rgba(255, 255, 255, 0.95) 50%, rgba(255, 255, 255, 0) 57%),
+    linear-gradient(180deg, #ffe14d 0 46%, #fff6b0 46% 54%, #4fc0f2 54% 100%);
+  background-size: 280% 100%, 100% 100%;
+  background-position: 170% 0, 0 0;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(5px 5px 0 #8e1f22);
+  animation: ss-shine 3.6s linear infinite;
+}
+@keyframes ss-shine {
+  0%,
+  55% {
+    background-position: 170% 0, 0 0;
+  }
+  85%,
+  100% {
+    background-position: -70% 0, 0 0;
+  }
+}
+.ss-sub {
+  margin-top: calc(18px * min(var(--r), 1));
+  padding-left: 0.44em;
+  font-size: 14px;
+  letter-spacing: 0.44em;
+  color: #4fc0f2;
+  transition: opacity 0.2s 0.7s;
+}
+.ss[data-st='splash'] .ss-sub {
+  opacity: 0;
+  transition: none;
+}
+
+/* ── 메인 화면으로 넘어갈 때: 화면 속만 남기고 나머지는 먼저 사라진다 ── */
+.ss.is-zooming :is(.ss-ld, .ss-hud, .ss-sub) {
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.ss.is-zooming .ss-star {
+  visibility: hidden;
+}
+
+/* 메인 화면은 시작 화면이 줄어드는 동안 조금 큰 데서 제자리로 물러난다 (시안의 .home) */
+.app-pullback {
+  transform-origin: 50% 50%;
+  animation: app-pullback 0.85s cubic-bezier(0.66, 0, 0.2, 1) both;
+}
+@keyframes app-pullback {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* 움직임을 줄이는 설정: 흐르는 움직임을 멈춘다 (넘어갈 때는 줄이지 않고 사라지기만 한다, StartScreen.tsx) */
+@media (prefers-reduced-motion: reduce) {
+  .ss-grid,
+  .ss-roll,
+  .ss-star,
+  .ss-stripe,
+  .ss-dd::after,
+  .ss-pxa,
+  .ss-pxb,
+  .ss-mq {
+    animation: none;
+  }
+  .ss-hero,
+  .ss-logo {
+    transition: none;
+  }
+}

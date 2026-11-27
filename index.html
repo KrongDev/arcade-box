@@ -6,7 +6,26 @@
     <title>아케이드박스</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!--
+        자바스크립트를 읽는 동안 보이는 첫 화면: 네이티브 첫 화면과 같은 남색 바탕 가운데 오락기 아이콘 (스펙 5.2 ①②).
+        React가 그리면 시작 화면(src/update/StartScreen.tsx)의 첫 그림으로 바뀐다. 그림은 src/update/sprites.ts의 CABINET과 같다
+      -->
+      <div class="boot-splash" aria-hidden="true">
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <path fill="#ff6fae" d="M2 1h12v1h-12zM2 2h1v1h-1zM13 2h1v1h-1zM2 3h12v1h-12z" />
+          <path fill="#fff3a8" d="M3 2h10v1h-10z" />
+          <path fill="#d6dbe6" d="M2 4h12v1h-12zM2 5h1v1h-1zM13 5h1v1h-1zM2 6h1v1h-1zM13 6h1v1h-1zM2 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM13 8h1v1h-1zM2 9h1v1h-1zM13 9h1v1h-1zM2 10h12v1h-12zM2 11h1v1h-1zM4 11h6v1h-6zM12 11h2v1h-2zM2 12h1v1h-1zM5 12h4v1h-4zM12 12h2v1h-2zM2 13h12v1h-12z" />
+          <path fill="#1c1d22" d="M3 5h10v1h-10zM3 6h1v1h-1zM12 6h1v1h-1zM3 7h1v1h-1zM12 7h1v1h-1zM3 8h1v1h-1zM12 8h1v1h-1zM3 9h10v1h-10z" />
+          <path fill="#3a3a52" d="M4 6h8v1h-8zM4 7h1v1h-1zM6 7h4v1h-4zM11 7h1v1h-1zM4 8h8v1h-8z" />
+          <path fill="#22b8f0" d="M5 7h1v1h-1z" />
+          <path fill="#ffd93d" d="M10 7h1v1h-1z" />
+          <path fill="#e5262e" d="M3 11h1v1h-1zM3 12h2v1h-2z" />
+          <path fill="#ffffff" d="M10 11h2v1h-2zM9 12h3v1h-3zM3 2h1v1h-1z" />
+          <path fill="#8f97ab" d="M2 14h12v1h-12z" />
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

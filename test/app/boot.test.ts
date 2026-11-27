@@ -270,3 +270,40 @@ test('켜기: 세션이 서버에서 다른 사용자로 바뀐 것을 알면(�
   assert.equal(walletStore.get().confirmed, 0);
   assert.equal(JSON.parse(storage.data.get(STORAGE_KEYS.me) ?? '{}').userId, user.userId);
 });
+
+test('지금 버전 묻기(fetchRelease): 저장된 세션이 있으면 토큰을 붙이고, 알릴 실패가 있으면 ?failed=를 붙인다 (스펙 5.2)', async () => {
+  const seen: Array<{ url: string; auth: string | null }> = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/v2/app/release') {
+      seen.push({ url: url.pathname + url.search, auth: new Headers(init?.headers).get('authorization') });
+      return json(200, { version: null, minSupportedShellApi: 2 });
+    }
+    throw new TypeError('fetch failed');
+  }) as typeof globalThis.fetch;
+  const secrets = memoryStore({ 'arcade-box.session': JSON.stringify({ userId: '11111111-1111-4111-8111-111111111111', token: 'tok-saved', expiresAt: '2027-01-01T00:00:00Z' }) });
+  const app = await boot({ ...base, storage: memoryStore(), secrets, fetch });
+  assert.deepEqual(await app.fetchRelease(26112701, 3000), { version: null, minSupportedShellApi: 2 });
+  await app.fetchRelease(null, 3000);
+  assert.deepEqual(seen, [
+    { url: '/v2/app/release?failed=26112701', auth: 'Bearer tok-saved' },
+    { url: '/v2/app/release', auth: 'Bearer tok-saved' },
+  ]);
+  await app.whenSettled();
+});
+
+test('지금 버전 묻기(fetchRelease): 세션이 없으면 토큰 없이 묻는다 (손님 등록을 기다리지 않는다)', async () => {
+  const seen: Array<string | null> = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/v2/app/release') {
+      seen.push(new Headers(init?.headers).get('authorization'));
+      return json(200, { version: null, minSupportedShellApi: 2 });
+    }
+    throw new TypeError('fetch failed');
+  }) as typeof globalThis.fetch;
+  const app = await boot({ ...base, storage: memoryStore(), secrets: memoryStore(), fetch });
+  await app.fetchRelease(null, 3000);
+  assert.deepEqual(seen, [null]);
+  await app.whenSettled();
+});

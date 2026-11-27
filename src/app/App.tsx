@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteAccount, linkGoogle, logout, type LinkDeps } from '../account/index.ts';
 import { canPlayGame, catalogStore, everyoneSet } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
@@ -15,6 +15,8 @@ import { resetLocal, type QueueOp } from '../sync/index.ts';
 import { setHapticEnabled } from '../ui/haptic';
 import { setSoundEnabled } from '../ui/sound/engine';
 import { useStore } from '../ui/useStore';
+import { shouldRestartOnResume, type FlowState, type StartupResult } from '../update/index.ts';
+import { StartScreen } from '../update/StartScreen.tsx';
 import { walletStore, type WalletState } from '../wallet/index.ts';
 import type { AppServices } from './boot.ts';
 import { GameScreen } from './GameScreen';
@@ -43,12 +45,91 @@ function useSettingsEffect(): void {
 
 const syncStatusOf = (w: WalletState): SyncStatus => (!w.online ? 'offline' : w.pending > 0 || w.sending ? 'sending' : 'synced');
 
+/** 켤 때의 흐름 하나를 돌린다 (main.tsx가 update의 runStartup으로 만든다. 개발에서는 ?start=로 상태를 띄워 볼 수 있다) */
+export type Startup = (opts: { resumed: boolean; onState: (state: FlowState) => void }) => Promise<StartupResult>;
+
+/** 메인 화면 오락기의 화면 자리 (시작 화면이 그리로 줄어든다) */
+const machineScreen = () => document.querySelector('.machine-crt')?.getBoundingClientRect() ?? null;
+
+/**
+ * 시작 화면 (스펙 5.2): 켤 때, 그리고 30분 넘게 뒤에 있다가 메인 화면으로 돌아왔을 때 흐름을 돌리고 시작 화면을 띄운다.
+ * 흐름이 'enter'로 끝나면 메인 화면을 뒤에 그리고 시작 화면이 그 오락기 화면으로 줄어든다. 'reloading'이면 웹이 다시 뜨고,
+ * 'blocked'면 시작 화면에 머문다 (스토어 업데이트 안내).
+ */
+function useStartScreen(startup: Startup, screenKind: () => string) {
+  const [start, setStart] = useState<{ run: number; resumed: boolean } | null>({ run: 1, resumed: false });
+  const [flow, setFlow] = useState<FlowState | null>(null);
+  const [result, setResult] = useState<StartupResult | null>(null);
+  /** 메인 화면을 그려도 된다 (처음 'enter' 뒤로는 늘) */
+  const [entered, setEntered] = useState(false);
+  const [storeNotice, setStoreNotice] = useState(false);
+  /** 시작 화면이 줄어드는 동안 메인 화면이 뒤로 물러난다 */
+  const [pullback, setPullback] = useState(false);
+  const runRef = useRef(0);
+  const startRef = useRef(start);
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
+
+  useEffect(() => {
+    // 같은 실행을 두 번 돌리지 않는다 (개발의 StrictMode가 effect를 두 번 부른다)
+    if (!start || runRef.current === start.run) return;
+    const run = start.run;
+    runRef.current = run;
+    let last: FlowState | null = null;
+    void startup({
+      resumed: start.resumed,
+      onState: (state) => {
+        last = state;
+        if (runRef.current === run) setFlow(state);
+      },
+    }).then((r) => {
+      if (runRef.current !== run) return;
+      setResult(r);
+      if (r === 'enter') {
+        setStoreNotice(last?.storeNotice ?? false);
+        setEntered(true);
+      }
+    });
+  }, [start, startup]);
+
+  // 30분 넘게 뒤에 있다가 메인 화면으로 돌아오면 시작 화면부터 다시 (게임 중이나 다른 화면이면 끼어들지 않는다)
+  useEffect(
+    () =>
+      platform.onResume((awayMs) => {
+        if (startRef.current !== null || !shouldRestartOnResume(awayMs, screenKind())) return;
+        setFlow(null);
+        setResult(null);
+        setStart({ run: runRef.current + 1, resumed: true });
+      }),
+    [screenKind],
+  );
+
+  const onLeaving = useCallback((reduced: boolean) => setPullback(!reduced), []);
+  const onDone = useCallback(() => {
+    setStart(null);
+    setPullback(false);
+  }, []);
+
+  return { start, flow, canLeave: result === 'enter' && entered, entered, storeNotice, pullback, onLeaving, onDone };
+}
+
 /**
  * 화면 전환 (스펙 5.5의 app). 화면은 도메인의 화면을 쓰고, 서버·대기열·세션은 켤 때 만든 것(boot.ts)을 넘겨준다.
  * 뒤로 버튼은 화면마다 받는다 (표 K2): 게임 중이면 일시정지, 창이 떠 있으면 창만 닫고, 그 밖의 화면이면 메인으로, 메인이면 종료 확인.
  */
-function App({ services }: { services: AppServices }) {
+function App({ services, startup }: { services: AppServices; startup: Startup }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
+  const screenRef = useRef<Screen['kind']>('home');
+  useEffect(() => {
+    screenRef.current = screen.kind;
+  }, [screen]);
+  const screenKind = useCallback(() => screenRef.current, []);
+  const boot = useStartScreen(startup, screenKind);
+  const [appVersion, setAppVersion] = useState('');
+  useEffect(() => {
+    void platform.appVersion().then(setAppVersion);
+  }, []);
   // 지금 고른 게임 — 오락기 화면·상점·순위표가 함께 쓴다
   const [game, setGame] = useState<string>('pinball');
   const [notice, setNotice] = useState<string | null>(null);
@@ -136,35 +217,54 @@ function App({ services }: { services: AppServices }) {
 
   return (
     <>
-      {screen.kind === 'game' && <GameScreen game={findGame(screen.id)} services={services} onExit={exitGame} onLoadError={onLoadError} />}
-      {screen.kind === 'shop' && (
-        <ShopScreen
-          modules={GAME_MODULES}
-          game={game}
-          onGameChange={setGame}
-          onExit={goHome}
-          onShow={onHomeShow}
-          purchaseDeps={purchaseDeps}
-          newKey={services.newKey}
-          enqueue={enqueue}
-        />
+      {boot.entered && (
+        <div className={boot.pullback ? 'app-stage app-pullback' : 'app-stage'}>
+          {screen.kind === 'game' && <GameScreen game={findGame(screen.id)} services={services} onExit={exitGame} onLoadError={onLoadError} />}
+          {screen.kind === 'shop' && (
+            <ShopScreen
+              modules={GAME_MODULES}
+              game={game}
+              onGameChange={setGame}
+              onExit={goHome}
+              onShow={onHomeShow}
+              purchaseDeps={purchaseDeps}
+              newKey={services.newKey}
+              enqueue={enqueue}
+            />
+          )}
+          {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} />}
+          {screen.kind === 'leaderboard' && <LeaderboardScreen boards={boards} initialBoard={firstBoardOfGame} load={loadBoard} onExit={goHome} />}
+          {screen.kind === 'home' && (
+            <HomeScreen
+              modules={GAME_MODULES}
+              activeId={game}
+              onActiveChange={setGame}
+              onPlay={(id) => setScreen({ kind: 'game', id })}
+              onOpenShop={() => setScreen({ kind: 'shop' })}
+              onOpenSettings={() => setScreen({ kind: 'settings' })}
+              onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
+              claimAttendance={claim}
+              purchaseDeps={purchaseDeps}
+              newKey={services.newKey}
+              onShow={onHomeShow}
+              notice={notice}
+              storeNotice={boot.storeNotice}
+            />
+          )}
+        </div>
       )}
-      {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} />}
-      {screen.kind === 'leaderboard' && <LeaderboardScreen boards={boards} initialBoard={firstBoardOfGame} load={loadBoard} onExit={goHome} />}
-      {screen.kind === 'home' && (
-        <HomeScreen
-          modules={GAME_MODULES}
-          activeId={game}
-          onActiveChange={setGame}
-          onPlay={(id) => setScreen({ kind: 'game', id })}
-          onOpenShop={() => setScreen({ kind: 'shop' })}
-          onOpenSettings={() => setScreen({ kind: 'settings' })}
-          onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
-          claimAttendance={claim}
-          purchaseDeps={purchaseDeps}
-          newKey={services.newKey}
-          onShow={onHomeShow}
-          notice={notice}
+      {boot.start && (
+        <StartScreen
+          key={boot.start.run}
+          flow={boot.flow}
+          resumed={boot.start.resumed}
+          canLeave={boot.canLeave}
+          appVersion={appVersion}
+          bundleVersion={services.gameVersion}
+          target={machineScreen}
+          onStore={platform.openStore}
+          onLeaving={boot.onLeaving}
+          onDone={boot.onDone}
         />
       )}
     </>

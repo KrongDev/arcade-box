@@ -43,6 +43,41 @@ export type HapticKind =
  */
 export type GoogleSignInFn = (nonce: string) => Promise<{ idToken: string } | 'canceled'>;
 
+/**
+ * 묶음 갈아 끼우기 (스펙 5.2·5.4). 폰은 `@capawesome/capacitor-live-update`(native/updater.ts), 브라우저는 없다(null).
+ * 묶음 ID는 버전을 글로 쓴 것이다 ('26112701'). 들어 있던 묶음에는 ID가 없다(null).
+ */
+export interface Updater {
+  /** 지금 돌고 있는 받은 묶음. 들어 있던 묶음이면 null */
+  currentBundleId(): Promise<string | null>;
+  downloadedBundleIds(): Promise<string[]>;
+  /**
+   * 주소에서 받아 SHA-256을 확인하고 풀어 둔다 (확인은 부품이 한다: 다르면 버리고 실패).
+   * 실패하면 DownloadError를 던진다. 받는 도중에 앱이 꺼지면 부품이 다음에 켤 때 반쯤 받은 것을 지운다
+   */
+  download(input: { bundleId: string; url: string; sha256: string; onProgress(received: number, total: number): void }): Promise<void>;
+  /** 다음에 뜰 묶음. null이면 들어 있던 묶음 */
+  setNext(bundleId: string | null): Promise<void>;
+  /** 웹을 다시 띄워 다음 묶음을 적용한다 */
+  reload(): Promise<void>;
+  /** 켜졌다고 알린다. 받은 묶음이 10초 안에 알리지 않으면 부품이 들어 있던 묶음으로 되돌린다 */
+  ready(): Promise<void>;
+  remove(bundleId: string): Promise<void>;
+}
+
+/**
+ * 묶음 받기 실패. corrupt: 받은 파일의 해시가 다르거나 압축 형식이 틀려 풀 수 없음 (같은 버전에서 세 번이면 실패로 적는다).
+ * 그 밖의 실패(연결 끊김, 시간 넘김, 429, 5xx, 공간 부족, 권한, 모르는 오류)는 모두 network이고 세지 않는다
+ */
+export class DownloadError extends Error {
+  readonly kind: 'corrupt' | 'network';
+  constructor(kind: 'corrupt' | 'network') {
+    super(kind === 'corrupt' ? '받은 묶음 파일이 깨졌어요' : '묶음을 받지 못했어요');
+    this.name = 'DownloadError';
+    this.kind = kind;
+  }
+}
+
 export interface Platform {
   kind: PlatformKind;
   /** 보관 자료 (내 상태, 대기열, 목록). 비밀값과 토큰은 넣지 않는다 */
@@ -75,4 +110,6 @@ export interface Platform {
    * 아이폰은 부품이 nonce를 넣지 못해(서버가 받지 않는다) null이다
    */
   googleSignIn: GoogleSignInFn | null;
+  /** 묶음 갈아 끼우기. 브라우저는 null (받지 않고 지금 묶음으로 연다) */
+  updater: Updater | null;
 }
