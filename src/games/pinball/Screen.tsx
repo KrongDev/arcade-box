@@ -12,7 +12,7 @@ import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import { playSfx } from '../../ui/sound/engine';
 import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
 import { cameraTarget, focusBall, snapCamera, stepCamera } from './camera';
-import { PINBALL_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import { BALLS_PER_GAME, PinballEngine, type PinballEvent } from './engine';
 import { PinballFx } from './fx';
 import { gearNotes, pinballGear, pinballLooks } from './gear';
@@ -388,7 +388,7 @@ const PinballScreen: GameScreen = function PinballScreen({ host }) {
             ))}
           </span>
           <span className="hud-coins">
-            <ArcadeIcon name="coin" coin={PINBALL_COIN} size="1em" /> +{hud.coins}
+            <ArcadeIcon name="coin" coin={COIN} size="1em" /> +{hud.coins}
           </span>
         </div>
       </header>
@@ -417,7 +417,7 @@ const PinballScreen: GameScreen = function PinballScreen({ host }) {
         <ScoreResultDialog
           score={result.score}
           outcome={result}
-          coin={PINBALL_COIN}
+          coin={COIN}
           onRetry={restart}
           onHome={onExit}
         />

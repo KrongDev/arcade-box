@@ -16,6 +16,14 @@
   --color-text-disabled: #b2b5bf; /* 비활성·장식 라벨 */
   --color-text-inverse: #ffffff; /* 브랜드·강조로 채운 표면 위 텍스트 */
 
+  /* 코인 — 하나뿐인 코인의 색 (ui/coin.ts와 같은 값) */
+  --cur-face: #ffd93d;
+  --cur-side: #c98a00;
+  --cur-lcd: #ffd93d;
+  --cur-ink: #8f5a00;
+  --cur-soft: #fff3d6;
+  --cur-edge: #f5c96a;
+
   /* 배경 */
   --color-bg: #f7f8fa; /* 기본 배경(플라스틱 판 면) */
   --color-bg-canvas: #e3e5ea; /* 칩·잠긴 면처럼 한 단계 들어간 면 */

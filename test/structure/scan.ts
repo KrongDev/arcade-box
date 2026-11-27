@@ -160,7 +160,9 @@ export function findViolations(sources: Record<string, string>, layers: Record<s
       // platform/types.ts는 타입뿐이라 타입으로는 바로 가져와도 된다: 폰 구현이 딸려 오지 않고,
       // node --test로 확인하는 규칙·저장소가 platform/index.ts(DOM·Capacitor)를 타입 검사에 끌어들이지 않는다
       const typesOnly = target === 'platform/types' && typeOnly;
-      if (INDEX_ONLY.has(b) && target !== `${b}/index` && !typesOnly) out.push({ rule: 'internal', from, to });
+      // 도메인의 화면(폴더 바로 아래, 대문자로 시작하는 .tsx)은 바로 가져온다: index.ts는 node --test가 읽어 React·CSS를 실을 수 없다
+      const screen = DOMAINS.includes(b) && /^[^/]+\/[A-Z][A-Za-z0-9]*$/.test(target) && `${target}.tsx` in sources;
+      if (INDEX_ONLY.has(b) && target !== `${b}/index` && !typesOnly && !screen) out.push({ rule: 'internal', from, to });
       if (!layers[a].includes(b)) out.push({ rule: 'direction', from, to });
     }
   }

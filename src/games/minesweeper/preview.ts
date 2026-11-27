@@ -2,7 +2,7 @@ import type { PixelPicture } from '../contract.ts';
 import { mixHex } from '../../ui/color.ts';
 import { paletteColor } from '../../ui/pixel/arcadeIconData.ts';
 import { Raster } from '../../ui/pixel/pixelRaster.ts';
-import { MINESWEEPER_COIN } from './coin.ts';
+import { COIN } from '../../ui/coin.ts';
 import { MINESWEEPER_ICONS } from './icon.ts';
 import type { MapLook, MinesweeperItem, TileLook } from './items.ts';
 
@@ -116,7 +116,7 @@ function drawMap(l: MapLook, extra: number, glow: boolean): Raster {
   }
   // 숨은 동전 수: 맵이 좋을수록 많다(기본 1 · 숲 3 · 섬 4 · 신전 6)
   const coins = extra > 0 ? Math.min(6, 2 + extra) : 1;
-  const coin = MINESWEEPER_COIN;
+  const coin = COIN;
   const order = [0, 4, 2, 3, 5, 1];
   for (let i = 0; i < 6; i++) {
     const x = 1 + (i % 3) * 6;

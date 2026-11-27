@@ -16,7 +16,8 @@ const INITIAL: RewardState = { attendanceClaimedToday: false, adRewardsLeft: 0, 
 
 export const rewardStore: Store<RewardState> = createStore<RewardState>(INITIAL);
 
-export function bindReward(): () => void {
+/** 출석·광고 보상의 오늘 상태를 내 상태에 잇는다 (bindReward가 출석 요청 키와 함께 부른다) */
+export function bindRewardStore(): () => void {
   const offs = [
     // 켤 때 저장값으로 편 것은 어느 날의 것인지 모른다 (date null). 출석은 연결돼야 받으니 화면은 받은 뒤의 값을 쓴다
     onMe((me, meta) =>

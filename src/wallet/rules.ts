@@ -9,3 +9,13 @@ export function estimateRunCoins(coins: number, today: { earned: number; limit: 
   const out = Math.min(coins, left);
   return { coins: out, capped: out < coins };
 }
+
+/**
+ * 아직 서버에 보내지 못한 판의 코인을 액정 옆 알약으로 (시안 `screens.html` 3번). 보이는 숫자에는 더하지 않는다.
+ * 연결 문제로 기다리는 중이면 "연결되면 +65", 아니면 곧 보내므로 "+65 보내는 중"이다.
+ */
+export function pendingNote(w: { pending: number; online: boolean }): { text: string; offline: boolean } | null {
+  if (w.pending <= 0) return null;
+  const amount = w.pending.toLocaleString('ko-KR');
+  return w.online ? { text: `+${amount} 보내는 중`, offline: false } : { text: `연결되면 +${amount}`, offline: true };
+}

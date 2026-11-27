@@ -32,7 +32,8 @@ export const LAYERS: Record<string, string[]> = {
   play: [...BELOW_DOMAINS, 'wallet', 'entitlement'],
   reward: [...BELOW_DOMAINS, 'wallet'],
   settings: [...BELOW_DOMAINS, 'account'],
-  home: [...DOMAINS, 'ui'],
+  // home은 종료 확인 창(platform.exit)과 뒤로 버튼(platform.onBack)에 platform을 쓴다
+  home: [...DOMAINS, 'ui', 'platform'],
   app: ['update', 'account', 'wallet', 'catalog', 'entitlement', 'shop', 'play', 'reward', 'settings', 'sync', 'api', 'home', 'games', 'game-kit', 'ui', 'platform'],
 };
 

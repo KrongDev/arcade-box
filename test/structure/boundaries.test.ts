@@ -76,9 +76,20 @@ test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면
   assert.deepEqual(check({ 'wallet/store.ts': `import { s } from '../shop/index.ts';` }), ['direction: wallet/store.ts → shop/index.ts']);
   assert.deepEqual(check({ 'catalog/rules.ts': `import { e } from '../entitlement/index.ts';` }), ['direction: catalog/rules.ts → entitlement/index.ts']);
   assert.deepEqual(check({ 'wallet/store.ts': `import { H } from '../home/HomeScreen.tsx';` }), ['direction: wallet/store.ts → home/HomeScreen.tsx']);
-  assert.deepEqual(check({ 'home/x.tsx': `import { platform } from '../platform';` }), ['direction: home/x.tsx → platform/index']);
+  assert.deepEqual(check({ 'home/x.tsx': `import { flush } from '../sync/index.ts';` }), ['direction: home/x.tsx → sync/index.ts']);
+  // home은 종료 확인 창과 뒤로 버튼에 platform을 쓴다 (index로만)
+  assert.deepEqual(check({ 'home/x.tsx': `import { platform } from '../platform';` }), []);
   // 4. 도메인의 속 파일
   assert.deepEqual(check({ 'shop/rules.ts': `import { s } from '../wallet/store.ts';` }), ['internal: shop/rules.ts → wallet/store.ts']);
+  // 도메인의 화면(폴더 바로 아래의 대문자로 시작하는 .tsx)은 index.ts를 거치지 않고 가져온다:
+  // index.ts는 node --test가 읽어서 React·CSS를 실을 수 없다 (스펙 5.5의 "app → home, settings, 도메인의 화면")
+  const screens = { 'wallet/CoinStrip.tsx': `export function CoinStrip() {}`, 'wallet/store.ts': `export const s = 1;`, 'wallet/parts/Row.tsx': `export const R = 1;`, 'wallet/coinStrip.tsx': `export const c = 1;` };
+  assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), []);
+  assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { CoinStrip } from '../wallet/CoinStrip';` }), []);
+  assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { R } from '../wallet/parts/Row.tsx';` }), ['internal: home/HomeScreen.tsx → wallet/parts/Row.tsx']);
+  assert.deepEqual(check({ ...screens, 'home/HomeScreen.tsx': `import { c } from '../wallet/coinStrip.tsx';` }), ['internal: home/HomeScreen.tsx → wallet/coinStrip.tsx']);
+  // 화면이어도 방향은 지킨다
+  assert.deepEqual(check({ ...screens, 'catalog/x.tsx': `import { CoinStrip } from '../wallet/CoinStrip.tsx';` }), ['direction: catalog/x.tsx → wallet/CoinStrip.tsx']);
   assert.deepEqual(check({ 'app/App.tsx': `import { s } from '../sync/queue.ts';` }), ['internal: app/App.tsx → sync/queue.ts']);
   // 속 파일을 거꾸로 가져오면 둘 다 걸린다
   assert.deepEqual(check({ 'wallet/x.ts': `import { r } from '../shop/rules.ts';` }), ['internal: wallet/x.ts → shop/rules.ts', 'direction: wallet/x.ts → shop/rules.ts']);

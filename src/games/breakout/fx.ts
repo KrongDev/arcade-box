@@ -1,6 +1,6 @@
 import { ArcadeFx } from '../../game-kit/canvas/fx';
 import { withAlpha, type PixelPainter } from '../../game-kit/canvas/pixel';
-import { BREAKOUT_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import type { Ball, BreakoutEvent } from './engine';
 import { BALL_R, FIELD_W, POWER_TIME } from './rules';
 import type { PowerKind } from './stages';
@@ -12,7 +12,6 @@ import type { BreakoutTheme } from './render';
  */
 
 const TRAIL_LENGTH = 7;
-const COIN = BREAKOUT_COIN;
 
 /** 아이템을 받았을 때 알림 문구와 색 */
 export const POWER_INFO: Record<PowerKind, { title: string; sub: string; color: string }> = {

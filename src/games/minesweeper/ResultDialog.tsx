@@ -1,6 +1,7 @@
+import { CAPPED_NOTE } from '../../game-kit/dialogs/ScoreResultDialog';
 import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import { formatTime } from './board';
-import { MINESWEEPER_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import type { Result } from './useGame';
 import './ResultDialog.css';
 
@@ -68,10 +69,11 @@ export function ResultDialog({
           <div className="result-row">
             <dt>받은 코인</dt>
             <dd>
-              <ArcadeIcon name="coin" coin={MINESWEEPER_COIN} size="1em" /> {result.coins + result.bonus}
+              <ArcadeIcon name="coin" coin={COIN} size="1em" /> {result.coins}
             </dd>
           </div>
         </dl>
+        {result.capped && <p className="result-capped">{CAPPED_NOTE}</p>}
         {result.unlocks.map((n) => (
           <p key={n.message} className="result-unlock">
             <ArcadeIcon name="unlock" size={16} /> {n.message}

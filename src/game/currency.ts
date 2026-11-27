@@ -1,7 +1,5 @@
 import type { CSSProperties } from 'react';
-import { BREAKOUT_COIN } from '../games/breakout/coin.ts';
-import { MINESWEEPER_COIN } from '../games/minesweeper/coin.ts';
-import { PINBALL_COIN } from '../games/pinball/coin.ts';
+import { COIN } from '../ui/coin.ts';
 import type { GameId } from './registry.ts';
 
 /**
@@ -20,10 +18,10 @@ export interface CurrencyColor {
 }
 
 export const CURRENCY: Record<GameId, CurrencyColor> = {
-  // 게임 폴더의 코인 색
-  pinball: PINBALL_COIN,
-  minesweeper: MINESWEEPER_COIN,
-  breakout: BREAKOUT_COIN,
+  // 코인은 하나다 (표 D1). 옛 상점 화면이 이 파일을 쓰는 동안만 남는다 (Task 12에서 지운다)
+  pinball: COIN,
+  minesweeper: COIN,
+  breakout: COIN,
 };
 
 /** 화면 CSS가 쓰는 코인 색 변수(--cur-*) */

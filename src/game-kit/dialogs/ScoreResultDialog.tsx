@@ -3,8 +3,11 @@ import type { RunOutcome } from '../../games/contract.ts';
 import { ArcadeIcon, type CoinTint } from '../../ui/pixel/ArcadeIcon';
 import '../../ui/styles/game-dialog.css';
 
+/** 하루 상한 때문에 코인을 덜 받았을 때 결과 창에 보여 주는 글 (스펙 5.7) */
+export const CAPPED_NOTE = '오늘 판으로 벌 수 있는 코인을 다 벌었어요';
+
 /**
- * 점수 게임 결과 창 — 점수, 최고 기록, 받은 코인, 다시 하기·홈으로.
+ * 점수 게임 결과 창 — 점수, 최고 기록, 받은 코인(하루 상한을 미리 반영한 값), 다시 하기·홈으로.
  * 게임마다 다른 줄(예: 도달한 스테이지)은 extraRows로 넣는다. coin은 그 게임의 코인 색이다.
  */
 export function ScoreResultDialog({
@@ -47,6 +50,7 @@ export function ScoreResultDialog({
             </dd>
           </div>
         </dl>
+        {outcome.capped && <p className="result-capped">{CAPPED_NOTE}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn btn-primary" onClick={onRetry}>
             다시 하기

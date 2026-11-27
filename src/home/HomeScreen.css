@@ -1,0 +1,98 @@
+/* 메인 화면 — 화이트 오락기: 이름표 · 코인 액정 · 화면(게임 고르기) · 조작판 · 동전 넣는 문 · 상점과 순위표 */
+.home {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-1) 0 var(--space-4);
+}
+
+.home-brand-name {
+  font-size: 22px;
+  color: var(--color-text-strong);
+}
+
+.home-settings {
+  margin-left: auto;
+}
+
+/* 상점 · 순위표 */
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-tile:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--line-strong);
+}
+
+.home-tile-title {
+  margin-top: var(--space-2);
+  font-family: var(--font-pixel);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-text-strong);
+}
+
+.home-tile-desc {
+  font-size: var(--font-size-caption);
+  line-height: 1.35;
+  color: var(--color-text-subtle);
+}
+
+.home-note {
+  margin: var(--space-5) 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-text-subtle);
+  line-height: 1.5;
+}
+
+/* 종료 확인 창 — 화면 가운데 */
+.exit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  background: var(--dim);
+}
+
+/* 잠깐 보여 주는 한 줄 (게임을 열지 못했을 때) */
+.home-toast {
+  position: fixed;
+  left: 50%;
+  z-index: 30;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--bezel);
+  color: #fff;
+  font-size: var(--font-size-body-small);
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  transform: translateX(-50%);
+  pointer-events: none;
+}

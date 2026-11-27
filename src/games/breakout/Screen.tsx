@@ -11,7 +11,7 @@ import { Pause } from '../../ui/icons/gameIcons';
 import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import { playSfx } from '../../ui/sound/engine';
 import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
-import { BREAKOUT_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import { BreakoutEngine, type BreakoutEvent } from './engine';
 import { BreakoutFx } from './fx';
 import { breakoutGear, breakoutLooks, gearNotes } from './gear';
@@ -254,7 +254,7 @@ const BreakoutScreen: GameScreen = function BreakoutScreen({ host }) {
     if (pointerRef.current === ev.pointerId) pointerRef.current = null;
   };
 
-  const coinColor = { '--ag-coin': BREAKOUT_COIN.lcd } as CSSProperties;
+  const coinColor = { '--ag-coin': COIN.lcd } as CSSProperties;
 
   return (
     <div
@@ -279,7 +279,7 @@ const BreakoutScreen: GameScreen = function BreakoutScreen({ host }) {
             ))}
           </span>
           <span className="hud-coins">
-            <ArcadeIcon name="coin" coin={BREAKOUT_COIN} size="1em" /> +{hud.coins}
+            <ArcadeIcon name="coin" coin={COIN} size="1em" /> +{hud.coins}
           </span>
         </div>
       </header>
@@ -309,7 +309,7 @@ const BreakoutScreen: GameScreen = function BreakoutScreen({ host }) {
         <ScoreResultDialog
           score={result.score}
           outcome={result}
-          coin={BREAKOUT_COIN}
+          coin={COIN}
           extraRows={
             <div className="result-row">
               <dt>도달한 스테이지</dt>

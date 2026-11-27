@@ -1,18 +1,32 @@
 import { useMemo } from 'react';
-import { equippedItemId } from '../game/equipped';
-import type { GameId } from '../game/registry';
-import { useSave } from '../game/save-context';
-import type { GameHost } from '../games/contract.ts';
-import { createSaveHost } from './host.ts';
+import { boardOrdering, catalogStore } from '../catalog/index.ts';
+import { entitlementStore } from '../entitlement/index.ts';
+import type { GameHost, SlotDef } from '../games/contract.ts';
+import { playStore } from '../play/index.ts';
+import { useStore } from '../ui/useStore';
+import { walletStore, type WalletState } from '../wallet/index.ts';
+import type { AppServices } from './boot.ts';
+import { createGameHost } from './host.ts';
+
+const selectConfirmed = (w: WalletState) => w.confirmed;
 
 /**
- * 게임 화면에 넘겨줄 GameHost — 이 작업에서는 옛 저장(useSave)으로 만든다 (Task 11에서 도메인 저장소로).
- * 저장이 바뀌면 새 host를 준다 (record()가 지금 기록을 보도록). 저장하는 함수들은 늘 최신 저장에 쓴다.
+ * 게임 화면에 넘겨줄 GameHost. 게임이 화면에 쓰는 값(확인된 코인, 보유·장착, 기록, 목록)이 바뀌면 새 host를 줘서
+ * 게임 화면이 다시 그려진다 (예: 지뢰찾기 난이도 화면의 코인 카드). 못 보낸 코인·보내는 중이 바뀔 때는 다시 그리지 않는다.
+ * host의 함수들은 늘 지금 저장소를 읽으므로, 판 도중에 host가 바뀌어도 같은 판이 이어진다.
  */
-export function useGameHost(gameId: GameId, onExit: () => void): GameHost {
-  const api = useSave();
-  return useMemo(
-    () => createSaveHost(() => ({ ...api, equippedItemId: (slot: string) => equippedItemId(api.save, gameId, slot) }), gameId, onExit),
-    [api, gameId, onExit],
-  );
+export function useGameHost(gameId: string, slots: readonly SlotDef[], services: AppServices, onExit: () => void): GameHost {
+  const confirmed = useStore(walletStore, selectConfirmed);
+  const entitlement = useStore(entitlementStore);
+  const play = useStore(playStore);
+  const { catalog } = useStore(catalogStore);
+  return useMemo(() => {
+    // 이 값들이 바뀌면 새 host를 만든다 (게임 화면을 다시 그리게). 값 자체는 host가 저장소에서 읽는다
+    void [confirmed, entitlement, play, catalog];
+    return createGameHost(
+      gameId,
+      { queue: services.queue, newKey: services.newKey, gameVersion: services.gameVersion, slots, ordering: (boardId) => boardOrdering(catalogStore.get().catalog, boardId) },
+      onExit,
+    );
+  }, [gameId, slots, services, onExit, confirmed, entitlement, play, catalog]);
 }

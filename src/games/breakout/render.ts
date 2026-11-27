@@ -1,6 +1,6 @@
 import { PixelPainter, lowCanvas, mix, withAlpha } from '../../game-kit/canvas/pixel';
 import type { BrickSetLook, PaddleLook } from './items';
-import { BREAKOUT_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import type { BreakoutEngine, Drop } from './engine';
 import { brickColor, POWER_INFO, type BreakoutFx } from './fx';
 import { BALL_R, DROP_SIZE, FIELD_H, FIELD_W } from './rules';
@@ -19,7 +19,6 @@ export interface BreakoutTheme {
 export const P = 3;
 const LOW_W = Math.ceil(FIELD_W / P);
 const LOW_H = Math.ceil(FIELD_H / P);
-const COIN = BREAKOUT_COIN;
 
 let low: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; pix: PixelPainter } | null = null;
 /** 바뀌지 않는 바닥·테두리는 한 번만 그려 둔다(벽돌 색이 바뀌면 다시) */

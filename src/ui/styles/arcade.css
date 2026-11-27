@@ -203,7 +203,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 액정 숫자판 — 검은 판 위에 코인 색 숫자 (--cur-ink-lcd는 game/currency.ts) */
+/* 액정 숫자판 — 검은 판 위에 코인 색 숫자 (--cur-lcd는 tokens.css) */
 .ab-lcd {
   display: inline-flex;
   align-items: center;

@@ -1,9 +1,8 @@
 /**
  * 게임 화면 전용 아이콘 — icons.tsx와 같은 규격(24 뷰박스, currentColor).
  */
-import { CURRENCY } from '../../game/currency';
+import { COIN } from '../coin.ts';
 import { ArcadeIcon } from '../pixel/ArcadeIcon';
-import type { GameId } from '../../game/registry';
 
 type IconProps = {
   size?: string | number;
@@ -18,9 +17,9 @@ export function Pause({ size = '1em' }: IconProps) {
   );
 }
 
-/** 게임 코인 — 픽셀 동전. 게임마다 색이 다르다(game/currency.ts). 글자와 같은 높이로 놓인다 */
-export function Coin({ game, size = '1em' }: IconProps & { game: GameId }) {
-  return <ArcadeIcon name="coin" size={size} coin={CURRENCY[game]} />;
+/** 코인 — 픽셀 동전 (코인은 하나라서 색도 하나다). 글자와 같은 높이로 놓인다 */
+export function Coin({ size = '1em' }: IconProps & { /** 옛 상점 화면이 넘기던 값. 보지 않는다 (Task 12에서 없앤다) */ game?: string }) {
+  return <ArcadeIcon name="coin" size={size} coin={COIN} />;
 }
 
 /** 설정(톱니바퀴) */

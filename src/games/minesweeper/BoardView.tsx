@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, type CSSProperties } from 'react';
 import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import type { Board, Difficulty } from './board';
-import { MINESWEEPER_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import { MINESWEEPER_ICONS } from './icon';
 import type { Effect, TileLook } from './items';
 import { mineRevealDelays } from './reveal';
@@ -170,7 +170,7 @@ const CellView = memo(function CellView({
         style={openDelay !== undefined ? ({ '--open-delay': `${openDelay}ms` } as CSSProperties) : undefined}
       >
         {adj > 0 ? adj : ''}
-        {coin && <span className="ms-cell-coin"><ArcadeIcon name="coin" coin={MINESWEEPER_COIN} size="1em" /></span>}
+        {coin && <span className="ms-cell-coin"><ArcadeIcon name="coin" coin={COIN} size="1em" /></span>}
       </div>
     );
   }

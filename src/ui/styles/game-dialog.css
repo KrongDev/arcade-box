@@ -180,6 +180,18 @@
   font-weight: 600;
 }
 
+/* 하루 상한에 걸려 코인을 덜 받았을 때 (스펙 5.7) */
+.result-capped {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: 16px;
+  background: var(--cur-soft);
+  color: var(--cur-ink);
+  font-size: var(--font-size-body-small);
+  font-weight: 600;
+  word-break: keep-all;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-dialog {
     animation: none;

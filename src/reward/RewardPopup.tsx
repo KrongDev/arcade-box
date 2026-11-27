@@ -1,11 +1,9 @@
 import { useEffect, type CSSProperties } from 'react';
-import { currencyVars } from '../game/currency';
-import { haptic } from './haptic';
-import { getGame, type GameId } from '../game/registry';
-import { playSfx } from './sound/engine';
-import { Coin } from './icons/gameIcons';
-import './styles/game-dialog.css';
-import './styles/reward.css';
+import { haptic } from '../ui/haptic';
+import { Coin } from '../ui/icons/gameIcons';
+import { playSfx } from '../ui/sound/engine';
+import '../ui/styles/game-dialog.css';
+import './RewardPopup.css';
 
 /** 저절로 닫히기까지(밀리초). 누르면 바로 닫힌다 */
 const AUTO_CLOSE_MS = 2600;
@@ -17,13 +15,11 @@ const SPARKS = [0, 36, 72, 108, 144, 180, 216, 252, 288, 324];
  * 효과음·진동을 내고, 잠시 뒤 저절로 닫힌다.
  */
 export function RewardPopup({
-  game,
   amount,
   title,
   note,
   onClose,
 }: {
-  game: GameId;
   amount: number;
   title: string;
   note?: string;
@@ -36,30 +32,28 @@ export function RewardPopup({
     return () => window.clearTimeout(t);
   }, [onClose]);
 
-  const name = getGame(game).name;
   return (
     <div className="reward-overlay" onClick={onClose}>
       <section
         className="reward-card"
         role="status"
         aria-live="polite"
-        style={currencyVars(game) as CSSProperties}
         onClick={(ev) => ev.stopPropagation()}
       >
         <p className="reward-kicker">{title}</p>
         <div className="reward-coin" aria-hidden="true">
           {SPARKS.map((deg) => (
             <span key={deg} className="reward-spark" style={{ '--a': `${deg}deg` } as CSSProperties}>
-              <Coin game={game} size={18} />
+              <Coin size={18} />
             </span>
           ))}
           <span className="reward-coin-face">
-            <Coin game={game} size={72} />
+            <Coin size={72} />
           </span>
         </div>
         <p className="reward-amount">+{amount.toLocaleString()}</p>
         <p className="reward-what">
-          {name} 코인 {amount.toLocaleString()}개를 받았어요
+          코인 {amount.toLocaleString()}개를 받았어요
         </p>
         {note && <p className="reward-note">{note}</p>}
         <button type="button" className="btn btn-primary reward-button" onClick={onClose} autoFocus>

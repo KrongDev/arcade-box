@@ -1,7 +1,7 @@
 import type { PixelPicture } from '../contract.ts';
 import { mixHex } from '../../ui/color.ts';
 import { Raster } from '../../ui/pixel/pixelRaster.ts';
-import { BREAKOUT_COIN } from './coin.ts';
+import { COIN } from '../../ui/coin.ts';
 import type { BreakoutItem, BrickSetLook, PaddleLook } from './items.ts';
 
 /**
@@ -52,7 +52,7 @@ function drawPaddle(l: PaddleLook, coinBonus: boolean): Raster {
   r.disc(10, 15, 2.2, l.ballDark);
   r.rect(9, 14, 2, 1, l.ballLight);
   if (coinBonus) {
-    const coin = BREAKOUT_COIN;
+    const coin = COIN;
     r.rect(15, 12, 3, 3, coin.side);
     r.rect(15, 12, 2, 2, coin.face);
     r.put(15, 12, coin.light);
@@ -74,7 +74,7 @@ function drawBricks(l: BrickSetLook, coinSpawn: number): Raster {
   r.rect(0, 0, W, 1, l.frame);
   r.rect(0, 0, 1, H, l.frame);
   r.rect(W - 1, 0, 1, H, l.frame);
-  const coin = BREAKOUT_COIN;
+  const coin = COIN;
   const coins = coinSpawn >= 0.2 ? [[0, 1], [2, 2], [4, 0]] : coinSpawn > 0 ? [[1, 1], [3, 2]] : [[2, 1]];
   for (let row = 0; row < 6; row++) {
     const offset = row % 2 === 0 ? 1 : 3;

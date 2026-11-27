@@ -1,7 +1,7 @@
 import { Pause } from '../../ui/icons/gameIcons';
 import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import { formatTime } from './board';
-import { MINESWEEPER_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import { MINESWEEPER_ICONS } from './icon';
 import type { Phase } from './useGame';
 import './Hud.css';
@@ -56,7 +56,7 @@ export function Hud({
           </span>
         )}
         <span className="ms-hud-coins">
-          <ArcadeIcon name="coin" coin={MINESWEEPER_COIN} size="1em" /> +{coins}
+          <ArcadeIcon name="coin" coin={COIN} size="1em" /> +{coins}
         </span>
       </div>
     </header>

@@ -43,8 +43,10 @@ export interface Result {
   score: ScoreBreakdown;
   bestScore: number;
   isBestScore: boolean;
+  /** 받은 코인 (찾은 동전 + 클리어 보너스, 하루 상한을 미리 반영한 값) */
   coins: number;
-  bonus: number;
+  /** 하루 상한 때문에 코인을 덜 받았다 */
+  capped: boolean;
   /** 이번 판으로 새로 열린 다음 난이도 (새 게임 알림은 없앴다, 표 D2) */
   unlocks: LevelUnlock[];
 }
@@ -124,7 +126,7 @@ export function useGame(host: GameHost, difficultyId: DifficultyId, onSelect: ()
       const score = scoreRun(diff, stats);
       const coins = coinsRef.current + bonus;
       const outcome = run.settle({ report: { boardId: stageKey(diff.id), coins, ...stats }, value: score.total });
-      return { score, best: { isBest: outcome.isBest, best: outcome.best ?? score.total }, firstClear: outcome.firstClear };
+      return { score, best: { isBest: outcome.isBest, best: outcome.best ?? score.total }, firstClear: outcome.firstClear, coins: outcome.coins, capped: outcome.capped };
     },
     [run, diff],
   );
@@ -136,7 +138,7 @@ export function useGame(host: GameHost, difficultyId: DifficultyId, onSelect: ()
     const stats = runStats(board, won, secs, shieldsUsed.current);
     if (won) {
       const next = DIFFICULTIES.find((d) => d.requires === diff.id);
-      const { score, best, firstClear } = settle(diff.clearBonus, stats);
+      const { score, best, firstClear, coins, capped } = settle(diff.clearBonus, stats);
       haptic('confetti', 0);
       playSfx('win');
       setResult({
@@ -145,15 +147,15 @@ export function useGame(host: GameHost, difficultyId: DifficultyId, onSelect: ()
         score,
         bestScore: best.best,
         isBestScore: best.isBest,
-        coins: coinsRef.current,
-        bonus: diff.clearBonus,
+        coins,
+        capped,
         unlocks: firstClear && next ? [levelUnlock(next.name)] : [],
       });
       setPhase('won');
       // 마지막 칸들이 번지며 열리는 걸 다 본 뒤 결과를 띄운다
       later(() => setShowResult(true), Math.max(600, rippleMs.current + 350));
     } else {
-      const { score, best } = settle(0, stats);
+      const { score, best, coins, capped } = settle(0, stats);
       haptic('error', 0);
       playSound('boom');
       setResult({
@@ -162,8 +164,8 @@ export function useGame(host: GameHost, difficultyId: DifficultyId, onSelect: ()
         score,
         bestScore: best.best,
         isBestScore: best.isBest,
-        coins: coinsRef.current,
-        bonus: 0,
+        coins,
+        capped,
         unlocks: [],
       });
       setPhase('lost');

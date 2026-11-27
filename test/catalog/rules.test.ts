@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Catalog, CatalogGame, CatalogProduct } from '../../src/api/index.ts';
 import type { ItemDef } from '../../src/games/contract.ts';
-import { everyoneSet, gameOffer, isStale, readCatalog, shopEntries, visibleGames } from '../../src/catalog/index.ts';
+import { boardOrdering, everyoneSet, gameOffer, isStale, readCatalog, shopEntries, visibleGames } from '../../src/catalog/index.ts';
 
 const game = (id: string, sortOrder: number, product: CatalogGame['product']): CatalogGame => ({
   id,
@@ -142,4 +142,14 @@ test('isStale: 받은 적 없음 → 참, 9분 59초 → 거짓, 10분 1초 → 
   assert.equal(isStale(t0, t0 + 10 * 60_000 + 1000), true);
   // 기기 시계가 뒤로 갔으면 받은 때를 믿을 수 없으니 다시 받는다
   assert.equal(isStale(t0, t0 - 60_000), true);
+});
+
+test('boardOrdering: 목록의 순위표 순서, 목록에 없는 순위표는 higher', () => {
+  const catalog: Catalog = {
+    serverDate: '2026-11-27',
+    games: [{ id: 'golf', name: '골프', description: '', iconUrl: null, sortOrder: 1, product: null, boards: [{ id: 'golf.18', label: '18홀', ordering: 'lower' }] }],
+    products: [],
+  };
+  assert.equal(boardOrdering(catalog, 'golf.18'), 'lower');
+  assert.equal(boardOrdering(catalog, 'nope'), 'higher');
 });

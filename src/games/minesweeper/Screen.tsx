@@ -5,7 +5,7 @@ import { UnlockCelebration } from '../../ui/UnlockCelebration';
 import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
 import type { DifficultyId } from './board';
 import { BoardView } from './BoardView';
-import { MINESWEEPER_COIN } from './coin';
+import { COIN } from '../../ui/coin.ts';
 import { DifficultyPicker } from './DifficultyPicker';
 import { minesweeperGear } from './gear';
 import { Hud } from './Hud';
@@ -76,7 +76,7 @@ function MinesweeperPlay({
           '--ms-open-edge': tiles.openEdge,
           '--ms-ink': map.ink,
           '--ms-ink-sub': map.inkSub,
-          '--ms-coin-ink': MINESWEEPER_COIN.ink,
+          '--ms-coin-ink': COIN.ink,
         } as CSSProperties
       }
     >

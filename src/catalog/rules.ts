@@ -139,3 +139,12 @@ export const STALE_MS = 10 * 60 * 1000;
 export function isStale(fetchedAt: number | null, now: number): boolean {
   return fetchedAt === null || now < fetchedAt || now - fetchedAt > STALE_MS;
 }
+
+/** 순위표의 순서 (목록의 boards[].ordering). 목록에 없는 순위표는 높을수록 좋은 것으로 본다 */
+export function boardOrdering(catalog: Catalog, boardId: string): Ordering {
+  for (const g of catalog.games) {
+    const board = g.boards.find((b) => b.id === boardId);
+    if (board) return board.ordering;
+  }
+  return 'higher';
+}
