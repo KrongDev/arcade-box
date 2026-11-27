@@ -134,3 +134,22 @@ test('설정을 바꾼 트랜잭션이 실패하면 값이 그대로다', async 
     await close();
   }
 });
+
+test('min_supported_shell_api는 1 이상만 받는다 (껍데기 약속은 1부터)', async () => {
+  const { db, close } = await testDb();
+  try {
+    await assert.rejects(db.transaction((tx) => setNumber(tx, 'min_supported_shell_api', 0)), (err) => err instanceof RuleError && err.code === 'invalid_value');
+    const io = fakeIo();
+    assert.equal(await runCli(['config', 'set', 'min_supported_shell_api', '0', '--reason', '시험', '--yes'], commands(db, 'ops-kim'), io), 1);
+    assert.match(io.text(), /1~100,000/);
+    assert.equal(await getNumber(db, 'min_supported_shell_api'), 2);
+    assert.deepEqual(await db.select().from(adminActions), []);
+    await db.transaction((tx) => setNumber(tx, 'min_supported_shell_api', 3));
+    assert.equal(await getNumber(db, 'min_supported_shell_api'), 3);
+    // 다른 설정은 0을 그대로 받는다
+    await db.transaction((tx) => setNumber(tx, 'attendance_coins', 0));
+    assert.equal(await getNumber(db, 'attendance_coins'), 0);
+  } finally {
+    await close();
+  }
+});

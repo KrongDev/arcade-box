@@ -77,7 +77,7 @@ export function checkCoins(board: Board, v: unknown): number {
   return v;
 }
 
-/** 판을 낸 게임 묶음의 버전. 적지 않아도 된다(null). 적으면 1 이상의 정수 */
+/** 판을 낸 앱 묶음의 버전 (앱이 `gameVersion`에 묶음 버전을 넣는다, 앱 설계 5.9). 적지 않아도 된다(null). 적으면 1 이상의 정수 */
 export function checkGameVersion(v: unknown): number | null {
   if (v === undefined || v === null) return null;
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1 || v > VERSION_MAX) throw invalid('game_version', '게임 버전은 1 이상의 정수여야 해요');

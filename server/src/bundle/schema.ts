@@ -42,7 +42,7 @@ export const appVersions = app.table(
 
 /**
  * 지금 버전 (한 줄짜리 표). 내보내기·되돌리기가 버전 상태와 함께 한 트랜잭션으로 바꾼다.
- * 행은 처음 내보낼 때 생긴다 (행이 없거나 `live_version_id`가 비어 있으면 내보낸 버전이 없다).
+ * 행은 처음 잠글 때(`lockRelease`: 첫 올리기·내보내기·거두기·되돌리기) 생긴다. 행이 없거나 `live_version_id`가 비어 있으면 내보낸 버전이 없다.
  */
 export const appRelease = app.table(
   'app_release',

@@ -42,6 +42,9 @@ export const CONFIG_DEFAULTS: Record<ConfigKey, number> = {
 };
 
 const CONFIG_MAX = 100_000;
+/** 0을 받지 않는 설정의 가장 작은 값. 적지 않은 설정은 0부터 받는다 (껍데기 약속의 버전은 1부터다) */
+const CONFIG_MIN: Partial<Record<ConfigKey, number>> = { min_supported_shell_api: 1 };
+const minOf = (key: ConfigKey) => CONFIG_MIN[key] ?? 0;
 
 export function isConfigKey(key: string): key is ConfigKey {
   return Object.hasOwn(CONFIG_DEFAULTS, key);
@@ -53,21 +56,21 @@ function checkKey(key: string): asserts key is ConfigKey {
   }
 }
 
-function isConfigValue(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= CONFIG_MAX;
+function isConfigValue(key: ConfigKey, value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= minOf(key) && value <= CONFIG_MAX;
 }
 
 export async function getNumber(q: Q, key: ConfigKey): Promise<number> {
   checkKey(key);
   const stored = await readConfig(q, key);
   // 행이 없으면 기본값. 손으로 넣은 엉뚱한 값도 기본값으로 본다
-  return isConfigValue(stored) ? stored : CONFIG_DEFAULTS[key];
+  return isConfigValue(key, stored) ? stored : CONFIG_DEFAULTS[key];
 }
 
-/** 0~100,000의 정수만 받는다 */
+/** 0~100,000의 정수만 받는다 (`min_supported_shell_api`는 1~100,000) */
 export async function setNumber(tx: Tx, key: ConfigKey, value: number): Promise<void> {
   checkKey(key);
-  if (!isConfigValue(value)) throw new RuleError(400, 'invalid_value', '설정값은 0~100,000의 정수여야 해요');
+  if (!isConfigValue(key, value)) throw new RuleError(400, 'invalid_value', `${key}는 ${minOf(key)}~100,000의 정수여야 해요`);
   await writeConfig(tx, key, value);
 }
 

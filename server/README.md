@@ -115,7 +115,7 @@ server/scripts/admin.sh product list
 2. 묶음을 서버 컨테이너에 올려요: `server/scripts/admin.sh upload ./26112701.zip` → `/tmp/upload/26112701.zip`
 3. `app add-version 26112701 --file /tmp/upload/26112701.zip --signature <base64> --min-shell-api 2 --reason "…"` — 서버가 크기·sha256·서명을 확인하고 `uploaded`로 넣어요. 서명이 틀리면 들어가지 않아요. 이때는 테스터(`user tester <사용자> on`)만 받아요.
 4. 테스터 폰에서 확인한 뒤 `app publish 26112701 --reason "…"` — 모두에게 내보내요. 문제가 있으면 내보내기 전에는 `app withdraw 26112701 --reason "…"`, 내보낸 뒤에는 `app rollback --reason "…"`(직전에 내보낸 버전으로)이에요.
-5. `app list`로 버전마다 상태, 크기, 요구하는 껍데기, 앱이 알려 온 실패 보고 수를 봐요. 실패 보고가 늘면 되돌릴지 정해요.
+5. `app list`로 버전마다 상태, 크기, 요구하는 껍데기, 앱이 알려 온 실패 보고 수를 봐요. 실패 보고가 늘면 되돌릴지 정해요. 이 수는 로그인 없이 누구나 보낼 수 있어서(누가 보냈는지 남기지 않아요) 참고값이에요. 테스터 폰과 함께 봐요.
 
 지원하는 가장 낮은 껍데기는 `config set min_supported_shell_api <n>`으로 정해요 (처음 값 2). 이보다 낮은 껍데기의 앱은 시작 화면에서 스토어 업데이트를 안내해요.
 

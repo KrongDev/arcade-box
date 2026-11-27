@@ -87,7 +87,7 @@ export async function addVersion(
 }
 
 /**
- * 버전을 내보낸다: 그 버전을 'live'로, 지금 버전을 그 버전으로 (한 트랜잭션).
+ * 버전을 내보낸다: 그 버전을 'live'로(처음 내보낼 때만 `published_at`을 적는다), 지금 버전을 그 버전으로 (한 트랜잭션).
  * 거둔 버전은 다시 내보내지 않는다(`409 version_withdrawn`). 이미 지금 버전이면 `409 already_live`.
  */
 export async function publish(tx: Tx, version: number): Promise<void> {
@@ -97,7 +97,8 @@ export async function publish(tx: Tx, version: number): Promise<void> {
   if (!row) throw noVersion();
   if (row.status === 'withdrawn') throw new RuleError(409, 'version_withdrawn', '거둔 버전은 다시 내보낼 수 없어요. 새 버전으로 올려 주세요');
   if (release.liveVersionId === row.id) throw new RuleError(409, 'already_live', '이미 지금 버전이에요');
-  await setVersionStatus(tx, row.id, 'live', true);
+  // 앞서 내보낸(live) 버전을 다시 지금 버전으로 할 때는 처음 내보낸 시각을 그대로 둔다
+  if (row.status !== 'live') await setVersionStatus(tx, row.id, 'live', true);
   await setLiveVersion(tx, row.id);
 }
 

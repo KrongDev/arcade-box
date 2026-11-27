@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { setTester } from '../../src/account/index.ts';
 import { setNumber } from '../../src/admin/index.ts';
 import { publish, release, reportFailure, rollback, withdraw } from '../../src/bundle/index.ts';
@@ -162,6 +162,20 @@ test('?failed=<있는 버전>은 그 버전의 fail_reports를 1 올린다', asy
     const me = await loginGuest(k.db, NOW);
     await call(k.handler, 'GET', '/v2/app/release?failed=1', { token: me.token });
     assert.deepEqual(await failsOf(k.db), { 1: 2, 2: 2 });
+  });
+});
+
+test('실패 보고를 세다가 DB 오류가 나도 지금 버전은 답한다', async () => {
+  const k = await bundleKit();
+  await closing(k, async () => {
+    await k.add(1, { live: true });
+    // app_versions의 UPDATE를 모두 실패하게 한다 (문장 시간 제한 같은 오류 대신)
+    await k.db.execute(sql`create function app.no_update() returns trigger language plpgsql as $$ begin raise exception 'update blocked'; end $$`);
+    await k.db.execute(sql`create trigger no_update before update on app.app_versions for each row execute function app.no_update()`);
+    const r = await call(k.handler, 'GET', '/v2/app/release?failed=1');
+    assert.equal(r.status, 200);
+    assert.equal((r.body as { version: number }).version, 1);
+    assert.deepEqual(await failsOf(k.db), { 1: 0 });
   });
 });
 

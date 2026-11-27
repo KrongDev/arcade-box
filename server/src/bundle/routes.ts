@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { isTester } from '../account/index.ts';
 import type { Config } from '../shared/config.ts';
 import type { Db } from '../shared/db/index.ts';
-import { RuleError } from '../shared/errors.ts';
+import { RuleError, safeMessage } from '../shared/errors.ts';
 import { file, json, type Route } from '../shared/http/index.ts';
 import { parseBundleFile, parseFailed } from './rules.ts';
 import { findDownload, release, reportFailure } from './service.ts';
@@ -31,7 +31,9 @@ export function routes(deps: BundleDeps): Route[] {
       limit: { by: 'ip', perMinute: 60 },
       async handle(ctx) {
         const failed = parseFailed(ctx.query.get('failed'));
-        if (failed !== null) await reportFailure(db, failed);
+        // 세다가 실패해도(문장 시간 제한 등) 지금 버전은 답한다. 보고는 덤이고, 답이 없으면 앱이 새 버전을 받지 못한다.
+        // 로그에는 DB 오류의 메시지만 남긴다 (누가 보냈는지는 어디에도 남기지 않는다)
+        if (failed !== null) await reportFailure(db, failed).catch((err: unknown) => console.error('[bundle] 실패 보고를 세지 못했어요:', safeMessage(err)));
         const tester = ctx.session ? await isTester(db, ctx.session.userId) : false;
         // 사람(테스터인지)에 따라 답이 달라서 중간에서 캐시하지 않는다
         return json(await release(db, { tester }), 'no-store');

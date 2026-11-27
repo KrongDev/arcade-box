@@ -35,9 +35,9 @@ export interface Config {
   sessionTtlDays: number;
   /** 구글 ID 토큰의 대상(aud)으로 받아들이는 우리 앱 ID */
   googleClientIds: string[];
-  /** 게임 묶음의 서명을 확인하는 Ed25519 공개 키 (base64). 비밀값이 아니다 */
+  /** 앱 묶음의 서명을 확인하는 Ed25519 공개 키 (base64). 비밀값이 아니다 */
   bundlePublicKey: string | null;
-  /** 게임 묶음과 아이콘을 두는 디렉토리 */
+  /** 앱 묶음과 아이콘을 두는 디렉토리 */
   dataDir: string;
   /** 개발용 가짜 로그인. 운영에서는 켤 수 없다 */
   devAuth: boolean;

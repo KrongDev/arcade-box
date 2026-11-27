@@ -125,7 +125,6 @@ export interface Purchased {
  * 처음 답은 저장해 두지 않는다: 그때의 잔액은 그 구매의 코인 기록(`completed` 사건이 가리키는 줄)에서 읽는다
  * (그사이 잔액이 바뀌어도 처음과 같다). 가격이 0이라 코인 기록이 없는 주문은 `completed` 사건의 `detail.balance`에 적어 둔 값을 준다.
  * 그사이 상품이 숨겨지거나 가격이 바뀌거나 주문이 환불됐어도 주문·상품·잔액은 처음 그대로다.
-
  */
 async function replay(tx: Tx, a: { userId: string; productId: string; first: OrderRow; balance: number }): Promise<Purchased> {
   if (a.first.paymentMethod !== 'coin' || a.first.productId !== a.productId) throw idempotencyMismatch();

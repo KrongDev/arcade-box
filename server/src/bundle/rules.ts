@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { RuleError } from '../shared/errors.ts';
+import { hasControlChars } from '../shared/validate.ts';
 
 /** 앱 묶음 버전의 상태: 올리기만 함(테스터만 받음) → 내보냄(누구나 받음) → 거둠(아무도 받지 않음) */
 export const VERSION_STATUSES = ['uploaded', 'live', 'withdrawn'] as const;
@@ -33,7 +34,8 @@ export function checkSignature(v: unknown): string {
 
 export function checkNotes(v: unknown): string | null {
   if (v === undefined || v === null) return null;
-  if (typeof v !== 'string' || v.length > NOTES_MAX || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(v)) {
+  // 여러 줄일 수 있어서 줄바꿈(LF)만 받고 그 밖의 제어 문자(CR, 탭, NUL, ESC …)는 받지 않는다
+  if (typeof v !== 'string' || v.length > NOTES_MAX || hasControlChars(v.replaceAll('\n', ''))) {
     throw invalid('notes', `메모는 ${NOTES_MAX}자까지이고, 줄바꿈 말고 다른 제어 문자는 넣을 수 없어요`);
   }
   return v;

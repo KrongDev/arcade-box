@@ -187,9 +187,12 @@ test('publish: uploaded → live, 지금 버전이 그 버전이 된다. 이미 
     await assert.rejects(pub(k.db, 1.5), rule(400, 'invalid_version'));
     assert.deepEqual(await state(k.db), { live: 2, versions: { 1: 'live', 2: 'live' } });
 
-    // 앞서 내보낸 버전을 다시 내보내면 지금 버전이 그리로 간다 (상태는 live 그대로)
+    // 앞서 내보낸 버전을 다시 내보내면 지금 버전이 그리로 간다 (상태는 live 그대로, 처음 내보낸 시각도 그대로)
+    await k.db.update(appVersions).set({ publishedAt: new Date('2026-11-20T00:00:00Z') }).where(eq(appVersions.version, 1));
     await pub(k.db, 1);
     assert.deepEqual(await state(k.db), { live: 1, versions: { 1: 'live', 2: 'live' } });
+    const [again] = await k.db.select().from(appVersions).where(eq(appVersions.version, 1));
+    assert.equal(again.publishedAt?.toISOString(), '2026-11-20T00:00:00.000Z');
   } finally {
     await k.close();
   }
