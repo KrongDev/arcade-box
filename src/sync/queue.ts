@@ -243,9 +243,12 @@ export class SyncQueue {
     return this.sent;
   }
 
-  private changed(): void {
-    const snapshot = [...this.items];
-    this.saving = this.saving.then(() => this.deps.save(snapshot)).catch(() => undefined);
+  /** 바뀐 것을 알린다. 항목이 바뀌었으면(persist) 저장도 한다 (보내는 중·기다림만 바뀐 것은 저장하지 않는다) */
+  private changed(persist = true): void {
+    if (persist) {
+      const snapshot = [...this.items];
+      this.saving = this.saving.then(() => this.deps.save(snapshot)).catch(() => undefined);
+    }
     this.deps.onChange(this.state());
   }
 
@@ -288,7 +291,7 @@ export class SyncQueue {
     while (this.items.length > 0) {
       const op = this.items[0];
       this.inflight = op;
-      this.changed();
+      this.changed(false);
       let answer: unknown;
       try {
         answer = await this.deps.send(op);
@@ -299,7 +302,7 @@ export class SyncQueue {
           // 서버에는 닿았다: 연결 없음이 아니라 잠깐 기다리는 것이다
           this.looping = false;
           this.waiting = false;
-          this.changed();
+          this.changed(false);
           this.cancelRetry();
           this.retryLater(TOO_FAST_DELAY_MS);
           return exit(false);
@@ -307,7 +310,7 @@ export class SyncQueue {
         if (this.deps.retryable(error)) {
           this.looping = false;
           this.waiting = true;
-          this.changed();
+          this.changed(false);
           this.retryLater();
           return exit(false);
         }
@@ -332,7 +335,7 @@ export class SyncQueue {
     this.failures = 0;
     if (this.waiting) {
       this.waiting = false;
-      this.changed();
+      this.changed(false);
     }
     return exit(true);
   }

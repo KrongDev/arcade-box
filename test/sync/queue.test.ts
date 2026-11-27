@@ -392,3 +392,25 @@ test('연결이 돌아와 보낸 뒤 too_fast면 낡은 긴 예약을 기다리�
   await settle();
   assert.equal(t.sent.length, 2);
 });
+
+test('저장은 항목이 바뀔 때만 한다 (보내는 중·기다림만 바뀐 것은 쓰지 않는다)', async () => {
+  let saves = 0;
+  const queue = new SyncQueue({
+    send: async () => ({}),
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => null,
+    save: async () => {
+      saves++;
+    },
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  const afterStart = saves;
+  queue.enqueue(run('key-nnnn1'));
+  await queue.flush();
+  assert.equal(saves - afterStart, 2, '넣을 때 한 번, 보내서 뺄 때 한 번');
+});
