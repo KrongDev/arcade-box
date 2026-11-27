@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GameIcon } from '../ui/pixel/ArcadeIcon';
+import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
 import { PixelPicture } from '../ui/pixel/PixelPicture';
 import { ChevronLeft } from '../ui/icons/icons';
 import { CATALOG, TIER_NAMES, slotsOf, tierOf, type ShopItem } from '../game/catalog';
@@ -206,14 +206,21 @@ export default function Shop({
 
 /** 아이템 능력·이펙트 한 줄씩 */
 function ItemPerks({ item }: { item: ShopItem }) {
-  if (item.notes.length === 0) return <p className="shop-item-perk is-none">꾸미기만 해요</p>;
+  const lines = item.notes;
+  const effect = item.effect;
+  if (lines.length === 0 && !effect) return <p className="shop-item-perk is-none">꾸미기만 해요</p>;
   return (
     <>
-      {item.notes.map((line) => (
+      {lines.map((line) => (
         <p key={line} className="shop-item-perk">
           {line}
         </p>
       ))}
+      {effect && (
+        <p className="shop-item-perk is-effect">
+          <ArcadeIcon name="sparkle" size={16} /> {effect}
+        </p>
+      )}
     </>
   );
 }

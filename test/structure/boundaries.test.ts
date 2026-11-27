@@ -29,6 +29,10 @@ test('src의 폴더는 LAYERS나 LEGACY에 있는 것뿐이다', () => {
   assert.deepEqual(show('unknown'), []);
 });
 
+test('LEGACY의 폴더는 src에 실제로 남아 있다 (옮겨서 비면 LEGACY에서 뺀다)', () => {
+  for (const dir of LEGACY) assert.ok(Object.keys(real).some((p) => p.startsWith(`${dir}/`)), `src/${dir}/가 없는데 LEGACY에 있다`);
+});
+
 test('검사기가 진짜 src를 읽고 있다', () => {
   // 아무것도 못 읽어서 통과하는 일이 없게, 있어야 하는 파일과 import가 보이는지 본다
   assert.ok('platform/index.ts' in real);

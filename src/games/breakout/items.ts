@@ -114,7 +114,7 @@ export const BREAKOUT_ITEMS: BreakoutItem[] = [
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** 능력 설명 한 줄씩 — 상점 카드와 장착 안내에 쓴다 */
-export function itemNotes(item: BreakoutItem): string[] {
+export function abilityNotes(item: BreakoutItem): string[] {
   const a = item.ability;
   if (!a) return [];
   const out: string[] = [];

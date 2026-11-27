@@ -228,7 +228,7 @@ export function abilityNotes(item: PinballItem): string[] {
 }
 
 /** 이펙트 설명 — 유료 아이템 카드에 쓴다 */
-function effectNote(item: PinballItem): string | null {
+export function effectNote(item: PinballItem): string | null {
   const e = item.effect;
   if (!e) return null;
   if (e.trail === 'fire') return '불꽃 꼬리 · 부딪히면 불꽃';
@@ -237,10 +237,4 @@ function effectNote(item: PinballItem): string | null {
   if (e.table === 'neon') return '네온이 맥박처럼 빛나요';
   if (e.table === 'stars') return '별이 반짝이고 별똥별이 지나가요';
   return null;
-}
-
-/** 상점 카드의 설명: 능력 줄 다음에 이펙트 줄 */
-export function itemNotes(item: PinballItem): string[] {
-  const effect = effectNote(item);
-  return effect ? [...abilityNotes(item), effect] : abilityNotes(item);
 }

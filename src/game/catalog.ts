@@ -33,8 +33,10 @@ export interface ShopItem {
   name: string;
   price: Price;
   ability?: Ability;
-  /** 능력·이펙트 설명 한 줄씩 */
+  /** 능력 설명 한 줄씩 */
   notes: string[];
+  /** 이펙트 한 줄 (있으면) */
+  effect?: string;
   preview: () => PixelPicture;
 }
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { GAME_MODULES } from '../../src/games/index.ts';
 
@@ -55,6 +56,8 @@ test('등록된 모든 게임: 아이템 ID가 서로 다르고 slot이 그 게�
     for (const i of g.items) {
       assert.ok(slots.has(i.slot), `${i.id}: ${i.slot}`);
       assert.ok(i.name.trim().length > 0, i.id);
+      for (const line of i.notes) assert.ok(line.trim().length > 0, i.id);
+      if (i.effect !== undefined) assert.ok(i.effect.trim().length > 0, `${i.id}의 이펙트 글이 비었다`);
     }
   }
 });
@@ -75,4 +78,14 @@ test('등록된 모든 게임: art()는 66×42이고 preview()는 빈 그림이 
 
 test('등록된 모든 게임: 화면은 열 때 읽는다 (load가 함수다)', () => {
   for (const g of GAME_MODULES) assert.equal(typeof g.load, 'function', g.id);
+});
+
+test('등록된 모든 게임: 화면(Screen.tsx)은 약속의 GameScreen 타입으로 선언해서 내보낸다', () => {
+  // module.ts의 load 줄은 테스트 설정 때문에 타입 검사를 끄므로, 화면 파일이 직접 약속을 지키는지 앱 타입 검사가 보게 한다
+  for (const g of GAME_MODULES) {
+    const source = readFileSync(new URL(`../../src/games/${g.id}/Screen.tsx`, import.meta.url), 'utf8');
+    const declared = /^const (\w+): GameScreen = function \1\(/m.exec(source);
+    assert.ok(declared, `${g.id}/Screen.tsx가 const 이름: GameScreen = function 이름(…)으로 선언하지 않는다`);
+    assert.match(source, new RegExp(`^export default ${declared[1]};$`, 'm'), g.id);
+  }
 });

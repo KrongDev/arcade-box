@@ -1,7 +1,7 @@
 import type { GameModule } from '../contract.ts';
 import { pinballArt } from './art.ts';
 import { PINBALL_ICON } from './icon.ts';
-import { itemNotes, PINBALL_ITEMS, PINBALL_SLOTS } from './items.ts';
+import { abilityNotes, effectNote, PINBALL_ITEMS, PINBALL_SLOTS } from './items.ts';
 import { itemPreview } from './preview.ts';
 
 /**
@@ -20,7 +20,8 @@ export const pinball: GameModule = {
     id: item.id,
     slot: item.slot,
     name: item.name,
-    notes: itemNotes(item),
+    notes: abilityNotes(item),
+    effect: effectNote(item) ?? undefined,
     preview: () => itemPreview(item),
   })),
   // @ts-ignore -- 테스트의 타입 검사(tsconfig.test.json, JSX 없음)가 화면 파일까지 따라가지 않게

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import type { GameHost, RunOutcome } from '../contract.ts';
+import type { GameScreen, RunOutcome } from '../contract.ts';
 import { prefersReducedMotion } from '../../game-kit/canvas/motion';
 import { useCanvasLoop } from '../../game-kit/canvas/useCanvasLoop';
 import { PauseDialog } from '../../game-kit/dialogs/PauseDialog';
@@ -40,7 +40,7 @@ const sameHud = (a: Hud, b: Hud) =>
 /** 키보드로 패들을 옮기는 속력 (개발용) */
 const KEY_SPEED = 420;
 
-export default function BreakoutScreen({ host }: { host: GameHost }) {
+const BreakoutScreen: GameScreen = function BreakoutScreen({ host }) {
   const onExit = host.exit;
   const run = useRunOnce(host);
   const looks = breakoutLooks(host);
@@ -322,4 +322,6 @@ export default function BreakoutScreen({ host }: { host: GameHost }) {
       )}
     </div>
   );
-}
+};
+
+export default BreakoutScreen;

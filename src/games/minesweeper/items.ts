@@ -146,17 +146,11 @@ export function abilityNotes(item: MinesweeperItem): string[] {
 }
 
 /** 이펙트 설명 — 유료 아이템 카드에 쓴다 */
-function effectNote(item: MinesweeperItem): string | null {
+export function effectNote(item: MinesweeperItem): string | null {
   const e = item.effect;
   if (!e) return null;
   if (e.open === 'sparkle') return '열 때 반짝임';
   if (e.open === 'gold') return '열 때 금가루';
   if (e.coinGlow) return '동전이 금빛으로 빛나요';
   return null;
-}
-
-/** 상점 카드의 설명: 능력 줄 다음에 이펙트 줄 */
-export function itemNotes(item: MinesweeperItem): string[] {
-  const effect = effectNote(item);
-  return effect ? [...abilityNotes(item), effect] : abilityNotes(item);
 }

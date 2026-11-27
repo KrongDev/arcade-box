@@ -1,6 +1,6 @@
 import type { GameHost } from '../contract.ts';
 import type { BreakoutGear } from './engine.ts';
-import { BREAKOUT_ITEMS, BREAKOUT_SLOTS, itemNotes, type BreakoutItem, type BrickSetLook, type PaddleLook } from './items.ts';
+import { BREAKOUT_ITEMS, BREAKOUT_SLOTS, abilityNotes, type BreakoutItem, type BrickSetLook, type PaddleLook } from './items.ts';
 
 /** 그 자리에 장착한 아이템 (모르는 ID면 그 자리의 기본 아이템) */
 function equipped<S extends BreakoutItem['slot']>(host: GameHost, slot: S): Extract<BreakoutItem, { slot: S }> {
@@ -27,5 +27,5 @@ export function breakoutGear(host: GameHost): BreakoutGear {
 
 /** 시작 안내에 보여 줄 장착 능력 (패들, 벽돌 순) */
 export function gearNotes(host: GameHost): string[] {
-  return [...itemNotes(equipped(host, 'paddle')), ...itemNotes(equipped(host, 'bricks'))];
+  return [...abilityNotes(equipped(host, 'paddle')), ...abilityNotes(equipped(host, 'bricks'))];
 }

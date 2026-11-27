@@ -323,5 +323,3 @@ export function useGame(host: GameHost, difficultyId: DifficultyId, onSelect: ()
     quit,
   };
 }
-
-export type Game = ReturnType<typeof useGame>;

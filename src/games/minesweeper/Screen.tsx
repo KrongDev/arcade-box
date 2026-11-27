@@ -1,5 +1,5 @@
 import { useCallback, useState, type CSSProperties } from 'react';
-import type { GameHost } from '../contract.ts';
+import type { GameHost, GameScreen } from '../contract.ts';
 import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
 import { UnlockCelebration } from '../../ui/UnlockCelebration';
 import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
@@ -19,7 +19,7 @@ import '../../ui/styles/game-dialog.css';
 import './Screen.css';
 
 /** 지뢰찾기 화면 — 난이도를 고르면 한 판을 띄운다. 다시 하기는 같은 난이도의 새 판이다 */
-export default function MinesweeperScreen({ host }: { host: GameHost }) {
+const MinesweeperScreen: GameScreen = function MinesweeperScreen({ host }) {
   const [playing, setPlaying] = useState<{ id: DifficultyId; run: number } | null>(null);
   const backToSelect = useCallback(() => setPlaying(null), []);
 
@@ -43,7 +43,9 @@ export default function MinesweeperScreen({ host }: { host: GameHost }) {
       onStart={(id) => setPlaying({ id, run: 0 })}
     />
   );
-}
+};
+
+export default MinesweeperScreen;
 
 /** 한 판 — 상태는 useGame 하나가 갖고, 조각들은 그 값만 받아 그린다 */
 function MinesweeperPlay({

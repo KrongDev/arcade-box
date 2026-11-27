@@ -1,7 +1,7 @@
 import type { GameModule } from '../contract.ts';
 import { breakoutArt } from './art.ts';
 import { BREAKOUT_ICON } from './icon.ts';
-import { BREAKOUT_ITEMS, BREAKOUT_SLOTS, itemNotes } from './items.ts';
+import { BREAKOUT_ITEMS, BREAKOUT_SLOTS, abilityNotes } from './items.ts';
 import { itemPreview } from './preview.ts';
 
 /**
@@ -21,7 +21,7 @@ export const breakout: GameModule = {
     id: item.id,
     slot: item.slot,
     name: item.name,
-    notes: itemNotes(item),
+    notes: abilityNotes(item),
     preview: () => itemPreview(item),
   })),
   // @ts-ignore -- 테스트의 타입 검사(tsconfig.test.json, JSX 없음)가 화면 파일까지 따라가지 않게

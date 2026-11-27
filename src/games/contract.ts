@@ -35,8 +35,10 @@ export interface ItemDef {
   id: string;
   slot: string;
   name: string;
-  /** 능력·이펙트 설명 한 줄씩 (상점 카드와 장착 안내) */
+  /** 능력 설명 한 줄씩 (상점 카드·사기 확인 창·장착 안내) */
   notes: string[];
+  /** 눈에 보이는 이펙트 한 줄 (상점 카드에 반짝이와 함께). 없으면 비운다 */
+  effect?: string;
   /** 상점 미리보기 그림 */
   preview: () => PixelPicture;
 }
@@ -86,6 +88,12 @@ export interface GameHost {
   exit(): void;
 }
 
+/**
+ * 게임 화면 — 앱은 host 하나만 넘긴다. 각 게임의 Screen.tsx는 이 타입으로 선언해서
+ * 앱 타입 검사가 화면 파일에서 직접 약속을 본다 (module.ts의 load 줄은 테스트 설정 때문에 타입 검사를 끈다).
+ */
+export type GameScreen = ComponentType<{ host: GameHost }>;
+
 export interface GameModule {
   /** 서버의 게임 ID와 같다: ^[a-z][a-z0-9-]{1,31}$ */
   id: string;
@@ -103,5 +111,5 @@ export interface GameModule {
   slots: SlotDef[];
   items: ItemDef[];
   /** 게임 화면. 열 때 읽는다 */
-  load: () => Promise<{ default: ComponentType<{ host: GameHost }> }>;
+  load: () => Promise<{ default: GameScreen }>;
 }

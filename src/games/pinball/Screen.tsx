@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { GameHost, RunOutcome } from '../contract.ts';
+import type { GameScreen, RunOutcome } from '../contract.ts';
 import { prefersReducedMotion } from '../../game-kit/canvas/motion';
 import { useCanvasLoop } from '../../game-kit/canvas/useCanvasLoop';
 import { PauseDialog } from '../../game-kit/dialogs/PauseDialog';
@@ -45,7 +45,7 @@ const sameHud = (a: Hud, b: Hud) =>
   a.multiplier === b.multiplier &&
   a.multiball === b.multiball;
 
-export default function PinballScreen({ host }: { host: GameHost }) {
+const PinballScreen: GameScreen = function PinballScreen({ host }) {
   const onExit = host.exit;
   const run = useRunOnce(host);
   const looks = pinballLooks(host);
@@ -424,4 +424,6 @@ export default function PinballScreen({ host }: { host: GameHost }) {
       )}
     </div>
   );
-}
+};
+
+export default PinballScreen;
