@@ -1,7 +1,8 @@
 /**
  * 빌드할 때 넣은 공개 설정값을 읽는 유일한 곳 (스펙 5.11). 값은 `app.config.json`에서 오고,
- * 개발할 때만 `.env.development(.local)`의 `VITE_API_BASE`, `VITE_DEV_BUNDLE_PUBLIC_KEY`, `VITE_DEV_LOGIN`이 덮는다
- * (`vite.config.ts`, `tools/app-config.ts`).
+ * 개발할 때와 확인용 빌드(`--mode rehearsal`, 묶음 도구가 로컬 서버로 확인하는 앱에 쓴다)만
+ * `VITE_API_BASE`, `VITE_DEV_BUNDLE_PUBLIC_KEY`, `VITE_DEV_LOGIN`이 덮는다 (`vite.config.ts`, `tools/app-config.ts`).
+ * 묶음 버전은 묶음 도구(`tools/release`)가 `ARCADE_BUNDLE_VERSION`으로 넘긴다.
  *
  * 규칙과 저장소(node --test로 확인하는 파일)는 이 파일을 가져오지 않고, 필요한 값을 인자로 받는다.
  */
@@ -25,7 +26,7 @@ export const config: {
   readonly googleWebClientId: string;
   /** 이 묶음이 요구하는 가장 낮은 껍데기 API */
   readonly minShellApi: number;
-  /** 이 묶음의 버전. 묶음 도구가 넣기 전(개발)에는 0이다 */
+  /** 이 묶음의 버전. 묶음 도구가 넣는다 (zip 이름·서명하는 글·서버에 등록하는 값과 같다). 개발에서는 0이다 */
   readonly bundleVersion: number;
   readonly devLogin: boolean;
 } = Object.freeze({ ...__APP_CONFIG__ });

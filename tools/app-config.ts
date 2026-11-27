@@ -9,7 +9,7 @@ export interface AppConfig {
   bundlePublicKey: string;
   googleWebClientId: string;
   minShellApi: number;
-  /** 이 묶음의 버전. 묶음 도구(Task 17)가 넣기 전에는 0이다 */
+  /** 이 묶음의 버전. 묶음 도구가 ARCADE_BUNDLE_VERSION으로 넘긴다. 없으면(개발) 0이다 */
   bundleVersion: number;
   /** 개발용 로그인 (서버의 devAuth와 짝). 개발할 때만 켤 수 있다 */
   devLogin: boolean;
@@ -21,7 +21,27 @@ function fail(message: string): never {
   throw new Error(`app.config.json: ${message}`);
 }
 
-export function resolveAppConfig(file: Record<string, unknown>, env: Record<string, string | undefined>, opts: { dev: boolean }): AppConfig {
+/** PostgreSQL integer에 들어가는 양의 정수 (서버의 묶음 버전과 같은 범위) */
+const INT_MAX = 2_147_483_647;
+
+/**
+ * 개발용 덮어쓰기(VITE_*)를 읽는 빌드인지: 개발 서버, `--mode development`, 확인용 빌드(`--mode rehearsal`).
+ * 출시 빌드(그 밖의 mode)는 읽지 않는다. 확인용 빌드는 에뮬레이터·테스터 폰에서 로컬 서버로 확인하는 앱에만 쓴다 (묶음 도구).
+ */
+export function allowsDevOverrides(command: 'serve' | 'build', mode: string): boolean {
+  return command === 'serve' || mode === 'development' || mode === 'rehearsal';
+}
+
+export interface ResolveOptions {
+  /** 개발용 덮어쓰기를 읽는다 (allowsDevOverrides) */
+  dev: boolean;
+  /** 확인용 빌드: 로컬 서버 주소와 개발용 공개 키가 꼭 있어야 한다 (운영 서버로 가지 않게) */
+  rehearsal?: boolean;
+  /** 묶음 도구가 넣는 이 묶음의 버전 (환경 변수 ARCADE_BUNDLE_VERSION). 없으면 0 */
+  bundleVersion?: number;
+}
+
+export function resolveAppConfig(file: Record<string, unknown>, env: Record<string, string | undefined>, opts: ResolveOptions): AppConfig {
   for (const key of Object.keys(file)) if (!(FILE_KEYS as readonly string[]).includes(key)) fail(`모르는 값 ${key}이 있어요. 공개해도 되는 값만 둬요`);
   const text = (key: string) => (typeof file[key] === 'string' ? (file[key] as string) : fail(`${key}는 글자여야 해요`));
   const minShellApi = file.minShellApi;
@@ -34,8 +54,18 @@ export function resolveAppConfig(file: Record<string, unknown>, env: Record<stri
     if (env.VITE_API_BASE) apiBase = env.VITE_API_BASE;
     if (env.VITE_DEV_BUNDLE_PUBLIC_KEY) bundlePublicKey = env.VITE_DEV_BUNDLE_PUBLIC_KEY;
     devLogin = env.VITE_DEV_LOGIN === '1' || env.VITE_DEV_LOGIN === 'true';
+    if (opts.rehearsal) {
+      if (!env.VITE_API_BASE) fail('확인용 빌드(rehearsal)에는 로컬 서버 주소 VITE_API_BASE가 있어야 해요');
+      if (apiBase.replace(/\/+$/, '') === text('apiBase').replace(/\/+$/, '')) fail('확인용 빌드(rehearsal)는 운영 서버 주소를 쓰지 않아요');
+      if (!env.VITE_DEV_BUNDLE_PUBLIC_KEY) fail('확인용 빌드(rehearsal)에는 개발용 공개 키 VITE_DEV_BUNDLE_PUBLIC_KEY가 있어야 해요');
+    }
   } else if (!/^https:\/\/[a-z0-9.-]+(:[0-9]+)?\/?$/.test(apiBase)) {
     fail('출시 빌드의 apiBase는 https:// 주소여야 해요');
+  }
+
+  const bundleVersion = opts.bundleVersion ?? 0;
+  if (opts.bundleVersion !== undefined && (!Number.isSafeInteger(bundleVersion) || bundleVersion < 1 || bundleVersion > INT_MAX)) {
+    fail(`bundleVersion은 1~${INT_MAX}의 정수여야 해요`);
   }
 
   return {
@@ -43,7 +73,7 @@ export function resolveAppConfig(file: Record<string, unknown>, env: Record<stri
     bundlePublicKey,
     googleWebClientId: text('googleWebClientId'),
     minShellApi,
-    bundleVersion: 0,
+    bundleVersion,
     devLogin,
   };
 }

@@ -6,10 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:android": "npm run build && cap sync android",
+    "build:android": "node tools/release/cli.ts store-check && npm run build && cap sync android",
+    "build:android:rehearsal": "node tools/release/cli.ts rehearsal-build",
     "lint": "oxlint",
     "test": "node --test 'test/**/*.test.ts'",
-    "catalog:snapshot": "node tools/catalog-snapshot.ts"
+    "catalog:snapshot": "node tools/catalog-snapshot.ts",
+    "release": "node tools/release/cli.ts release",
+    "release:keygen": "node tools/release/cli.ts keygen",
+    "release:publish": "node tools/release/cli.ts publish",
+    "release:withdraw": "node tools/release/cli.ts withdraw",
+    "release:rollback": "node tools/release/cli.ts rollback",
+    "release:status": "node tools/release/cli.ts status"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.1",

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { resolveAppConfig } from '../../tools/app-config.ts';
+import { allowsDevOverrides, resolveAppConfig } from '../../tools/app-config.ts';
 
 const FILE = { apiBase: 'https://arcade-api.geonbox.com', bundlePublicKey: '', googleWebClientId: '', minShellApi: 2 };
 
@@ -34,4 +34,37 @@ test('resolveAppConfig: 출시 빌드의 서버 주소가 https가 아니거나 
   assert.throws(() => resolveAppConfig({ ...FILE, apiBase: 'http://arcade-api.geonbox.com' }, {}, { dev: false }), /https/);
   assert.throws(() => resolveAppConfig({ ...FILE, minShellApi: 'two' }, {}, { dev: false }), /minShellApi/);
   assert.throws(() => resolveAppConfig({ ...FILE, secret: 'x' }, {}, { dev: false }), /secret/);
+});
+
+test('resolveAppConfig: 묶음 도구가 넘긴 묶음 버전을 넣는다. 정수가 아니거나 범위를 벗어나면 멈춘다', () => {
+  assert.equal(resolveAppConfig(FILE, {}, { dev: false, bundleVersion: 26112801 }).bundleVersion, 26112801);
+  assert.equal(resolveAppConfig(FILE, {}, { dev: true, bundleVersion: 1 }).bundleVersion, 1);
+  for (const bad of [0, -1, 1.5, 2147483648, Number.NaN]) {
+    assert.throws(() => resolveAppConfig(FILE, {}, { dev: false, bundleVersion: bad }), /bundleVersion/);
+  }
+});
+
+test('resolveAppConfig: 확인용 빌드(rehearsal)는 로컬 서버 주소와 개발용 공개 키가 꼭 있어야 하고 운영 주소를 쓰지 않는다', () => {
+  const env = { VITE_API_BASE: 'http://localhost:58080', VITE_DEV_BUNDLE_PUBLIC_KEY: 'dev-key', VITE_DEV_LOGIN: '' };
+  assert.deepEqual(resolveAppConfig(FILE, env, { dev: true, rehearsal: true, bundleVersion: 26112801 }), {
+    ...FILE,
+    apiBase: 'http://localhost:58080',
+    bundlePublicKey: 'dev-key',
+    bundleVersion: 26112801,
+    devLogin: false,
+  });
+  // 개발용 로그인을 켠 것과 끈 것을 둘 다 만들 수 있다
+  assert.equal(resolveAppConfig(FILE, { ...env, VITE_DEV_LOGIN: '1' }, { dev: true, rehearsal: true }).devLogin, true);
+  assert.throws(() => resolveAppConfig(FILE, { ...env, VITE_API_BASE: '' }, { dev: true, rehearsal: true }), /VITE_API_BASE/);
+  assert.throws(() => resolveAppConfig(FILE, { ...env, VITE_API_BASE: FILE.apiBase }, { dev: true, rehearsal: true }), /운영/);
+  assert.throws(() => resolveAppConfig(FILE, { ...env, VITE_DEV_BUNDLE_PUBLIC_KEY: '' }, { dev: true, rehearsal: true }), /VITE_DEV_BUNDLE_PUBLIC_KEY/);
+});
+
+test('allowsDevOverrides: 개발 서버와 development·rehearsal 빌드만 VITE_* 값을 읽는다. 출시 빌드는 읽지 않는다', () => {
+  assert.equal(allowsDevOverrides('serve', 'development'), true);
+  assert.equal(allowsDevOverrides('serve', 'production'), true);
+  assert.equal(allowsDevOverrides('build', 'development'), true);
+  assert.equal(allowsDevOverrides('build', 'rehearsal'), true);
+  assert.equal(allowsDevOverrides('build', 'production'), false);
+  assert.equal(allowsDevOverrides('build', 'android'), false);
 });

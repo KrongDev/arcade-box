@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
-import { resolveAppConfig } from './tools/app-config.ts'
+import { allowsDevOverrides, resolveAppConfig } from './tools/app-config.ts'
 
 /** 게임 화면 조각(src/games/<id>/Screen.tsx를 열 때 읽음)의 파일 이름에 게임 ID를 붙인다 */
 function gameChunkName(chunk: { facadeModuleId?: string | null }): string {
@@ -15,11 +15,13 @@ function gameChunkName(chunk: { facadeModuleId?: string | null }): string {
  * 화면 끝까지 그리기(viewport-fit=cover)는 index.html에 적는다.
  */
 export default defineConfig(({ command, mode }) => {
-  // 공개 설정값: app.config.json이 정본이고, 개발할 때만 .env.development(.local)의 VITE_* 값이 덮는다.
-  // 앱은 src/app/config.ts 한 곳에서 __APP_CONFIG__로 읽는다
+  // 공개 설정값: app.config.json이 정본이고, 개발할 때(와 확인용 빌드 --mode rehearsal)만 VITE_* 값이 덮는다.
+  // 묶음 버전은 묶음 도구(tools/release)가 ARCADE_BUNDLE_VERSION으로 넘긴다. 앱은 src/app/config.ts 한 곳에서 __APP_CONFIG__로 읽는다
   const file = JSON.parse(readFileSync(new URL('./app.config.json', import.meta.url), 'utf8')) as Record<string, unknown>
-  const dev = command === 'serve' || mode === 'development'
-  const appConfig = resolveAppConfig(file, loadEnv(mode, process.cwd(), 'VITE_'), { dev })
+  const dev = allowsDevOverrides(command, mode)
+  const versionText = process.env.ARCADE_BUNDLE_VERSION
+  const bundleVersion = versionText ? (/^[0-9]+$/.test(versionText) ? Number(versionText) : Number.NaN) : undefined
+  const appConfig = resolveAppConfig(file, dev ? loadEnv(mode, process.cwd(), 'VITE_') : {}, { dev, rehearsal: mode === 'rehearsal', bundleVersion })
   return {
     plugins: [react()],
     // 개발용 로그인은 따로 상수로도 넣는다: 꺼진 빌드에서 조건이 접혀 개발용 로그인 코드가 결과물에 들어가지 않게 (src/app/config.ts의 DEV_LOGIN)

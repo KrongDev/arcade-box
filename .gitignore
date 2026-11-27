@@ -42,5 +42,8 @@ mtls/
 *.p12
 *.pfx
 
+# 묶음 도구가 만든 묶음(zip)과 그 정보 (npm run release). 맨 위의 release/만 — tools/release와 android의 release 소스는 무시하지 않는다
+/release/
+
 # 기획 문서는 저장소에 올리지 않는다
 PRD.md
