@@ -33,6 +33,7 @@ test('스펙 5.11의 명령이 모두 등록돼 있고 이름이 겹치지 않�
       ...['game add', 'game update', 'game list', 'board add', 'board update', 'game add-version', 'game publish', 'game rollback'],
       ...['order list', 'order show', 'order refund', 'orders purge-expired'],
       ...['config get', 'config set', 'wallet verify'],
+      ...['app add-version', 'app publish', 'app withdraw', 'app rollback', 'app list', 'user tester'],
       'seed',
     ]) {
       assert.ok(names.includes(name), `${name} 명령이 없다`);
@@ -85,7 +86,7 @@ test('모든 명령: 모르는 flag가 오면 거절하고 아무것도 하지 �
 test('바꾸는 명령은 --reason과 --yes를 받고, 읽기만 하는 명령은 둘 다 받지 않는다', async () => {
   const { close, commands } = await registered();
   try {
-    const readOnly = ['config get', 'wallet verify', 'game list', 'board list', 'product list', 'product show', 'order list', 'order show', 'user find', 'user show'];
+    const readOnly = ['config get', 'wallet verify', 'game list', 'board list', 'product list', 'product show', 'order list', 'order show', 'user find', 'user show', 'app list'];
     for (const c of commands) {
       const takes = (name: string) => c.flags.includes(name);
       if (readOnly.includes(c.name)) assert.ok(!takes('reason') && !takes('yes'), `${c.name}: 읽기만 하는 명령이 --reason·--yes를 받는다`);

@@ -85,6 +85,13 @@
       "when": 1795686357000,
       "tag": "0011_order",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795765534887,
+      "tag": "0012_bundle",
+      "breakpoints": true
     }
   ]
 }

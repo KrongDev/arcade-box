@@ -186,3 +186,22 @@ export async function readUser(q: Q, userId: string): Promise<{ id: string; stat
   const [row] = await q.select({ id: users.id, status: users.status, createdAt: users.createdAt }).from(users).where(eq(users.id, userId));
   return row ?? null;
 }
+
+/** 살아 있는 사용자의 테스터 표시. 없거나 지워진 사용자면 null */
+export async function readTester(q: Q, userId: string): Promise<boolean | null> {
+  const [row] = await q
+    .select({ isTester: users.isTester })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.status, 'active')));
+  return row?.isTester ?? null;
+}
+
+/** 살아 있는 사용자의 테스터 표시를 바꾼다. 바꾼 행이 있으면 참 */
+export async function writeTester(tx: Tx, userId: string, on: boolean): Promise<boolean> {
+  const changed = await tx
+    .update(users)
+    .set({ isTester: on })
+    .where(and(eq(users.id, userId), eq(users.status, 'active')))
+    .returning({ id: users.id });
+  return changed.length > 0;
+}

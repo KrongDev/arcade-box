@@ -18,9 +18,11 @@ import {
   insertUser,
   lockUser,
   readSettings,
+  readTester,
   readUser,
   touchIdentity,
   upsertSettings,
+  writeTester,
 } from './repo.ts';
 import {
   DEFAULT_SETTINGS,
@@ -143,4 +145,16 @@ export async function getUser(q: Q, userId: string): Promise<{ id: string; statu
   if (!isUuid(userId)) return null;
   const row = await readUser(q, userId);
   return row ? { id: row.id, status: row.status, createdAt: row.createdAt.toISOString() } : null;
+}
+
+/** 테스터인지 (앱 설계 5.9). 없거나 지워진 사용자, 사용자 번호 모양이 아닌 값이면 false */
+export async function isTester(q: Q, userId: string): Promise<boolean> {
+  if (!isUuid(userId)) return false;
+  return (await readTester(q, userId)) === true;
+}
+
+/** 테스터 표시를 켜거나 끈다. 살아 있는 사용자가 없으면(모양이 틀린 값 포함) false */
+export async function setTester(tx: Tx, userId: string, on: boolean): Promise<boolean> {
+  if (!isUuid(userId)) return false;
+  return writeTester(tx, userId, on);
 }

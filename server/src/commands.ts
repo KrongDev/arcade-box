@@ -3,6 +3,7 @@
  * `cli.ts`가 이것으로 실행하고, 테스트가 같은 목록으로 "모든 명령이 받는 flag를 적어 두었는지"를 본다.
  */
 import { commands as adminCommands } from './admin/index.ts';
+import { commands as bundleCommands } from './bundle/index.ts';
 import { commands as entitlementCommands } from './entitlement/index.ts';
 import { commands as gameCommands } from './game/index.ts';
 import { commands as orderCommands } from './order/index.ts';
@@ -21,6 +22,7 @@ export function allCommands(db: Db, actor: string, env: Pick<Config, 'dataDir' |
     ...adminCommands(db, actor),
     ...walletCommands(db, actor),
     ...gameCommands(db, actor, { dataDir: env.dataDir, publicKey: env.bundlePublicKey }),
+    ...bundleCommands(db, actor, { dataDir: env.dataDir, publicKey: env.bundlePublicKey }),
     ...productCommands(db, actor, { dataDir: env.dataDir }),
     ...entitlementCommands(db, actor),
     ...playCommands(db, actor),
