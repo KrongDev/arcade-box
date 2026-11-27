@@ -157,7 +157,10 @@ export function findViolations(sources: Record<string, string>, layers: Record<s
         }
       }
       if (a === b) continue;
-      if (INDEX_ONLY.has(b) && target !== `${b}/index`) out.push({ rule: 'internal', from, to });
+      // platform/types.ts는 타입뿐이라 타입으로는 바로 가져와도 된다: 폰 구현이 딸려 오지 않고,
+      // node --test로 확인하는 규칙·저장소가 platform/index.ts(DOM·Capacitor)를 타입 검사에 끌어들이지 않는다
+      const typesOnly = target === 'platform/types' && typeOnly;
+      if (INDEX_ONLY.has(b) && target !== `${b}/index` && !typesOnly) out.push({ rule: 'internal', from, to });
       if (!layers[a].includes(b)) out.push({ rule: 'direction', from, to });
     }
   }

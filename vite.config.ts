@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { resolveAppConfig } from './tools/app-config.ts'
 
 /** 게임 화면 조각(src/games/<id>/Screen.tsx를 열 때 읽음)의 파일 이름에 게임 ID를 붙인다 */
 function gameChunkName(chunk: { facadeModuleId?: string | null }): string {
@@ -12,11 +14,19 @@ function gameChunkName(chunk: { facadeModuleId?: string | null }): string {
  * 플랫폼 구현은 빌드할 때가 아니라 실행 중에 고른다(src/platform/index.ts).
  * 화면 끝까지 그리기(viewport-fit=cover)는 index.html에 적는다.
  */
-export default defineConfig({
-  plugins: [react()],
-  build: {
-    rolldownOptions: {
-      output: { chunkFileNames: gameChunkName },
+export default defineConfig(({ command, mode }) => {
+  // 공개 설정값: app.config.json이 정본이고, 개발할 때만 .env.development(.local)의 VITE_* 값이 덮는다.
+  // 앱은 src/app/config.ts 한 곳에서 __APP_CONFIG__로 읽는다
+  const file = JSON.parse(readFileSync(new URL('./app.config.json', import.meta.url), 'utf8')) as Record<string, unknown>
+  const dev = command === 'serve' || mode === 'development'
+  const appConfig = resolveAppConfig(file, loadEnv(mode, process.cwd(), 'VITE_'), { dev })
+  return {
+    plugins: [react()],
+    define: { __APP_CONFIG__: JSON.stringify(appConfig) },
+    build: {
+      rolldownOptions: {
+        output: { chunkFileNames: gameChunkName },
+      },
     },
-  },
+  }
 })

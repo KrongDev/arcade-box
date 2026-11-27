@@ -35,7 +35,14 @@ export type HapticKind =
 
 export interface Platform {
   kind: PlatformKind;
+  /** 보관 자료 (내 상태, 대기열, 목록). 비밀값과 토큰은 넣지 않는다 */
   storage: KeyValueStore;
+  /**
+   * 비밀값 저장소: 기기 비밀값과 세션 토큰만 둔다. 폰은 안드로이드 키 저장소·아이폰 키체인으로 암호화하고,
+   * 브라우저(개발용)는 localStorage다. 일반 저장소와 달리 읽기·쓰기에 실패하면 던진다
+   * (읽지 못했다고 없는 것으로 보면 새 비밀값으로 덮어 손님 계정을 잃는다).
+   */
+  secrets: KeyValueStore;
   haptic(kind: HapticKind): void;
   safeArea: {
     get(): Insets;

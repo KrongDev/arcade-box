@@ -30,9 +30,27 @@ const storage: KeyValueStore = {
   },
 };
 
+/**
+ * 비밀값 저장소 — 브라우저는 개발용이라 localStorage에 그대로 둔다 (암호화하지 않는다).
+ * 폰은 native/secrets.ts의 키 저장소를 쓴다. 일반 저장소와 키가 겹치지 않게 앞에 붙이고, 실패는 던진다.
+ */
+const SECRET_PREFIX = 'arcade-box.dev-secret.';
+const secrets: KeyValueStore = {
+  async getItem(key) {
+    return window.localStorage.getItem(SECRET_PREFIX + key);
+  },
+  async setItem(key, value) {
+    window.localStorage.setItem(SECRET_PREFIX + key, value);
+  },
+  async removeItem(key) {
+    window.localStorage.removeItem(SECRET_PREFIX + key);
+  },
+};
+
 export const webPlatform: Platform = {
   kind: 'web',
   storage,
+  secrets,
 
   haptic() {
     // 브라우저에는 진동이 없다

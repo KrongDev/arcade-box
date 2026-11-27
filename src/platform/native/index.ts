@@ -4,6 +4,7 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
 import { cssSafeArea, STORE_URL } from '../common.ts';
 import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
+import { secureSecrets } from './secrets.ts';
 
 /**
  * 폰 앱 플랫폼(Capacitor) — @capacitor/*를 쓰는 유일한 곳.
@@ -68,6 +69,7 @@ export function createNativePlatform(kind: 'android' | 'ios'): Platform {
   return {
     kind,
     storage,
+    secrets: secureSecrets,
 
     haptic(type) {
       void vibrate(type).catch(() => undefined);

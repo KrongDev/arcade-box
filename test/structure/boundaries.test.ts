@@ -114,7 +114,12 @@ test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면
   assert.deepEqual(check({ 'ui/x.ts': `// import { y } from '../game-kit/y.ts';\n/* import '../game-kit/z.ts'; */\nconst url = 'http://example.com';` }), []);
   // 10. platform은 index로만 (폰 구현을 바로 가져오면 브라우저에서도 폰 구현이 돈다)
   assert.deepEqual(check({ 'ui/x.ts': `import { createNativePlatform } from '../platform/native/index.ts';` }), ['internal: ui/x.ts → platform/native/index.ts']);
-  assert.deepEqual(check({ 'ui/x.ts': `import type { Insets } from '../platform/types.ts';` }), ['internal: ui/x.ts → platform/types.ts']);
+  // 다만 타입뿐인 platform/types.ts는 타입으로 가져와도 된다 (값으로 가져오거나 아래 단이 아닌 쪽이 가져오면 걸린다)
+  assert.deepEqual(check({ 'ui/x.ts': `import type { Insets } from '../platform/types.ts';` }), []);
+  assert.deepEqual(check({ 'sync/x.ts': `import { type KeyValueStore } from '../platform/types.ts';` }), []);
+  assert.deepEqual(check({ 'ui/x.ts': `import { Insets } from '../platform/types.ts';` }), ['internal: ui/x.ts → platform/types.ts']);
+  assert.deepEqual(check({ 'ui/x.ts': `import type { Insets } from '../platform/web.ts';` }), ['internal: ui/x.ts → platform/web.ts']);
+  assert.deepEqual(check({ 'games/a/x.ts': `import type { Insets } from '../../platform/types.ts';` }), ['direction: games/a/x.ts → platform/types.ts']);
   // 11. 약속은 타입으로만: 이름마다 type을 붙인 꼴도 타입 import다
   assert.deepEqual(check({ 'shop/x.ts': `import { type GameModule, type GameHost } from '../games/contract.ts';` }), []);
   assert.deepEqual(check({ 'shop/x.ts': `import { type GameModule, slotKey } from '../games/contract.ts';` }), ['contract: shop/x.ts → games/contract.ts']);
