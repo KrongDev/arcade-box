@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { platform } from '../platform';
 import { API_BASE, ApiError, api as serverApi, clearSession, initApi, type RunReport, type ServerSnapshot } from './api';
-import { AD_REWARDS_PER_DAY, AD_REWARD_COINS, ATTENDANCE_COINS, GAMES, type GameId } from './registry';
+import { ATTENDANCE_COINS, GAMES, type GameId } from './registry';
 import { setHapticEnabled } from './haptic';
 import { newlyUnlocked } from './progression';
-import { eraseLocalSave, loadSave, persistSave, resolveUserKey, todayKey, type SaveData, type Settings } from './save';
+import { eraseLocalSave, loadSave, persistSave, todayKey, type SaveData, type Settings } from './save';
 import { setSoundEnabled } from './sfx';
 import { getItem, slotKey } from './catalog';
 import { isOwned } from './equipped';
-import { fetchPaidOrders, recoverPendingOrders } from './iap';
 import { SaveContext, type BuyResult, type ClearResult, type SaveApi, type ScoreResult } from './save-context';
 import { SyncEngine, type SyncOp, type SyncStatus } from './sync';
 
 const GAME_ID_SET = new Set<string>(GAMES.map((g) => g.id));
 
-/** 서버 스냅샷을 기기 저장 형식에 덮어쓴다. 유료 아이템 기록·식별키처럼 기기에만 있는 값은 그대로 둔다 */
+/** 서버 스냅샷을 기기 저장 형식에 덮어쓴다 */
 function applySnapshot(cur: SaveData, snap: ServerSnapshot): SaveData {
   const today = todayKey();
   return {
@@ -29,7 +28,6 @@ function applySnapshot(cur: SaveData, snap: ServerSnapshot): SaveData {
     equipped: { ...snap.equipped },
     settings: { ...snap.settings },
     lastAttendance: snap.attendanceClaimedToday ? today : cur.lastAttendance === today ? null : cur.lastAttendance,
-    adRewards: { date: today, count: AD_REWARDS_PER_DAY - snap.adRewardsLeft },
   };
 }
 
@@ -60,8 +58,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    // 게임용 사용자 식별키를 먼저 확인해 저장하고, 그 사용자의 저장 데이터를 연다
-    void resolveUserKey().then(loadSave).then((saved) => {
+    void loadSave().then((saved) => {
       if (!alive) return;
       let loaded = saved;
       // 개발 서버 전용: 주소 뒤에 ?unlock=all 을 붙이면 모든 게임·난이도를 열어 둔다
@@ -74,14 +71,14 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       }
       latest.current = loaded;
       setSave(loaded);
-      // 확인한 사용자 식별키를 바로 저장해 둔다 (게임 출시 체크리스트: 식별자 확인·저장 후 시작)
+      // 읽으며 고친 값(새로 열린 게임 등)을 바로 저장해 둔다
       persistSave(loaded);
 
       // 서버 주소가 있으면 뒤에서 로그인하고 동기화한다. 실패해도 기기 저장만으로 계속한다
       if (!API_BASE) return;
-      const queueKey = `arcade-box.queue.${loaded.userKey ?? 'anon'}`;
+      const queueKey = 'arcade-box.queue.anon';
       queueKeyRef.current = queueKey;
-      void initApi(loaded.userKey).then(() => {
+      void initApi().then(() => {
         if (!alive) return;
         const engine = new SyncEngine({
           api: serverApi,
@@ -210,66 +207,6 @@ export function SaveProvider({ children }: { children: ReactNode }) {
     [commit, enqueue],
   );
 
-  const grantPaidOrder = useCallback(
-    (orderId: string, itemId: string): boolean => {
-      const cur = latest.current;
-      const item = getItem(itemId);
-      if (!cur || !item || item.price.type !== 'paid') return false;
-      if (cur.paidOrders[orderId]) return true; // 이미 지급한 주문
-      commit({
-        ...cur,
-        paidOrders: { ...cur.paidOrders, [orderId]: { itemId, refunded: false } },
-        equipped: { ...cur.equipped, [slotKey(item.game, item.slot)]: item.id },
-      });
-      // 유료 아이템 소유는 토스 구매 내역이 정본이고, 서버에는 장착 상태만 맞춘다
-      enqueue({ kind: 'equip', itemId: item.id });
-      return true;
-    },
-    [commit, enqueue],
-  );
-
-  // 앱을 열 때 한 번: 지급 못 한 주문을 마저 지급하고, 토스 구매 내역으로 유료 아이템을 맞춘다
-  // (기기 변경·데이터 삭제 후 복원, 환불된 주문 회수)
-  const syncedRef = useRef(false);
-  useEffect(() => {
-    if (!save || syncedRef.current) return;
-    syncedRef.current = true;
-    void (async () => {
-      await recoverPendingOrders((orderId, itemId) => grantPaidOrder(orderId, itemId));
-      const orders = await fetchPaidOrders();
-      const cur = latest.current;
-      if (!orders || !cur) return;
-      const paidOrders = { ...cur.paidOrders };
-      let changed = false;
-      for (const o of orders) {
-        const prev = paidOrders[o.orderId];
-        if (!prev || prev.refunded !== o.refunded) {
-          paidOrders[o.orderId] = { itemId: o.itemId, refunded: o.refunded };
-          changed = true;
-        }
-      }
-      if (changed) commit({ ...cur, paidOrders });
-    })();
-  }, [save, commit, grantPaidOrder]);
-
-  const claimAdReward = useCallback(
-    (gameId: GameId): boolean => {
-      const cur = latest.current;
-      if (!cur) return false;
-      const today = todayKey();
-      const used = cur.adRewards.date === today ? cur.adRewards.count : 0;
-      if (used >= AD_REWARDS_PER_DAY) return false;
-      commit({
-        ...cur,
-        adRewards: { date: today, count: used + 1 },
-        coins: { ...cur.coins, [gameId]: (cur.coins[gameId] ?? 0) + AD_REWARD_COINS },
-      });
-      enqueue({ kind: 'adReward', gameId });
-      return true;
-    },
-    [commit, enqueue],
-  );
-
   const updateSettings = useCallback(
     (patch: Partial<Settings>) => {
       const cur = latest.current;
@@ -322,7 +259,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
         return false;
       }
     }
-    await eraseLocalSave(cur.userKey);
+    await eraseLocalSave();
     if (queueKeyRef.current) await platform.storage.removeItem(queueKeyRef.current);
     if (API_BASE) await clearSession();
     return true;
@@ -342,11 +279,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
             recordStageScore,
             buyItem,
             equipItem,
-            grantPaidOrder,
             updateSettings,
-            adRewardsLeft:
-              AD_REWARDS_PER_DAY - (save.adRewards.date === todayKey() ? save.adRewards.count : 0),
-            claimAdReward,
             canClaimAttendance: save.lastAttendance !== todayKey(),
             claimAttendance,
             submitRun,
@@ -362,8 +295,6 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       recordStageScore,
       buyItem,
       equipItem,
-      grantPaidOrder,
-      claimAdReward,
       updateSettings,
       claimAttendance,
       submitRun,

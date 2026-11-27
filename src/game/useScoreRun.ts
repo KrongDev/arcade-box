@@ -1,7 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import type { ScoreGameId } from './api';
 import { useSave } from './save-context';
-import { shareWithLink } from './share';
 import { gameUnlocks, type UnlockNotice } from './unlocks';
 
 /** 점수 게임 한 판의 결과 */
@@ -46,23 +45,4 @@ export function useScoreRun(game: ScoreGameId) {
   }, []);
 
   return { settle, reset };
-}
-
-/** 점수 공유 — 공유 중 여부와 실패 여부를 함께 관리한다 */
-export function useShareScore(message: (score: number) => string) {
-  const [sharing, setSharing] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const share = async (score: number) => {
-    if (sharing) return;
-    setSharing(true);
-    setFailed(false);
-    const r = await shareWithLink(message(score));
-    setSharing(false);
-    setFailed(r === 'failed');
-  };
-
-  const clearError = useCallback(() => setFailed(false), []);
-
-  return { sharing, failed, share, clearError };
 }

@@ -18,9 +18,8 @@ import type { SaveData } from './save';
 
 export function isOwned(save: SaveData, item: ShopItem): boolean {
   if (item.price.type === 'free') return true;
-  if (item.price.type === 'paid') {
-    return Object.values(save.paidOrders).some((o) => o?.itemId === item.id && !o.refunded);
-  }
+  // 유료 아이템은 아직 팔지 않는다 (결제는 3번 작업)
+  if (item.price.type === 'paid') return false;
   return save.owned.includes(item.id);
 }
 

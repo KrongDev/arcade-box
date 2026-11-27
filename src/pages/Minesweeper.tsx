@@ -7,7 +7,6 @@ import { CURRENCY } from '../game/currency';
 import { mapLook, minesweeperGear, tileLook } from '../game/equipped';
 import { haptic } from '../game/haptic';
 import { playSfx } from '../game/sfx';
-import { canShare, shareWithLink } from '../game/share';
 import { useSave } from '../game/save-context';
 import { gameUnlocks, unlockMessage, type UnlockNotice } from '../game/unlocks';
 import { UnlockCelebration } from '../components/game/UnlockCelebration';
@@ -434,17 +433,6 @@ function MinesweeperPlay({
     rerender();
   };
 
-  const [sharing, setSharing] = useState(false);
-  const [shareError, setShareError] = useState(false);
-  const shareRecord = async (score: number) => {
-    if (sharing) return;
-    setSharing(true);
-    setShareError(false);
-    const r = await shareWithLink(`지뢰찾기 ${diff.name}에서 ${score.toLocaleString()}점을 냈어요. 이 점수, 넘을 수 있나요? 💣`);
-    setSharing(false);
-    setShareError(r === 'failed');
-  };
-
   const cellAt = (clientX: number, clientY: number): number => {
     const el = contentRef.current;
     if (!el) return -1;
@@ -745,17 +733,6 @@ function MinesweeperPlay({
               <button type="button" className="btn btn-primary" onClick={onRetry}>
                 다시 하기
               </button>
-              {shareError && <p className="dialog-error">공유하지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>}
-              {canShare && result.score.total > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => void shareRecord(result.score.total)}
-                  disabled={sharing}
-                >
-                  점수 공유하기
-                </button>
-              )}
               <button type="button" className="btn btn-secondary" onClick={() => setShowResult(false)}>
                 판 보기
               </button>

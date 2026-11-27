@@ -9,7 +9,7 @@ import { equippedItem, pinballGear, pinballLooks } from '../game/equipped';
 import { haptic } from '../game/haptic';
 import { playSfx } from '../game/sfx';
 import { useGameControls } from '../game/useGameControls';
-import { useScoreRun, useShareScore, type ScoreRunResult } from '../game/useScoreRun';
+import { useScoreRun, type ScoreRunResult } from '../game/useScoreRun';
 import { useSave } from '../game/save-context';
 import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
 import { cameraTarget, focusBall, snapCamera, stepCamera } from '../pinball/camera';
@@ -46,7 +46,6 @@ const sameHud = (a: Hud, b: Hud) =>
 export default function Pinball({ onExit }: { onExit: () => void }) {
   const { save } = useSave();
   const run = useScoreRun('pinball');
-  const sharer = useShareScore((score) => `핀볼에서 ${score.toLocaleString()}점을 냈어요. 이 점수, 이길 수 있나요? 🕹️`);
   const looks = pinballLooks(save);
   const themeRef = useRef<TableTheme>({ ...looks.table, ...looks.ball });
   // 장착한 판·공의 능력과 이펙트는 판을 시작할 때 정한다
@@ -119,7 +118,6 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
   }, [onExit, settle]);
 
   const { reset: resetRun } = run;
-  const { clearError } = sharer;
   const restart = useCallback(() => {
     engineRef.current = new PinballEngine(Math.random, gearRef.current);
     fxRef.current = new PinballFx(prefersReducedMotion());
@@ -128,10 +126,9 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
     resetRun();
     releaseAll();
     setResult(null);
-    clearError();
     setHud(INITIAL_HUD);
     setPhase('playing');
-  }, [releaseAll, setPhase, resetRun, clearError]);
+  }, [releaseAll, setPhase, resetRun]);
 
   useGameControls(phaseRef, { pause, quit, exit: onExit });
 
@@ -415,10 +412,7 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
         <ScoreResultDialog
           game="pinball"
           result={result}
-          sharing={sharer.sharing}
-          shareFailed={sharer.failed}
           onRetry={restart}
-          onShare={() => void sharer.share(result.score)}
           onHome={onExit}
         />
       )}

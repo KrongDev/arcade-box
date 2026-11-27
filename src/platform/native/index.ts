@@ -1,0 +1,118 @@
+import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
+import { Preferences } from '@capacitor/preferences';
+import { cssSafeArea, STORE_URL } from '../common.ts';
+import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
+
+/**
+ * 폰 앱 플랫폼(Capacitor) — @capacitor/*를 쓰는 유일한 곳.
+ * 화면 방향은 AndroidManifest의 screenOrientation="portrait"로 고정한다.
+ */
+
+/** Capacitor가 알려 주는 지금 플랫폼 ('android', 'ios', 'web') */
+export function capacitorPlatform(): string {
+  try {
+    return Capacitor.getPlatform();
+  } catch {
+    return 'web';
+  }
+}
+
+const storage: KeyValueStore = {
+  async getItem(key) {
+    try {
+      return (await Preferences.get({ key })).value;
+    } catch {
+      return null;
+    }
+  },
+  async setItem(key, value) {
+    try {
+      await Preferences.set({ key, value });
+    } catch {
+      // 저장 실패는 플레이를 막지 않는다
+    }
+  },
+  async removeItem(key) {
+    try {
+      await Preferences.remove({ key });
+    } catch {
+      // 무시
+    }
+  },
+};
+
+/** 진동 종류를 폰의 진동으로 바꾼다 */
+function vibrate(kind: HapticKind): Promise<void> {
+  switch (kind) {
+    case 'success':
+    case 'confetti':
+      return Haptics.notification({ type: NotificationType.Success });
+    case 'error':
+      return Haptics.notification({ type: NotificationType.Error });
+    case 'wiggle':
+      return Haptics.notification({ type: NotificationType.Warning });
+    case 'tickMedium':
+    case 'softMedium':
+    case 'basicMedium':
+      return Haptics.impact({ style: ImpactStyle.Medium });
+    case 'tickWeak':
+    case 'tap':
+    case 'basicWeak':
+      return Haptics.impact({ style: ImpactStyle.Light });
+  }
+}
+
+export function createNativePlatform(kind: 'android' | 'ios'): Platform {
+  return {
+    kind,
+    storage,
+
+    haptic(type) {
+      void vibrate(type).catch(() => undefined);
+    },
+
+    safeArea: cssSafeArea,
+
+    onBack(handler) {
+      const listener = App.addListener('backButton', () => handler());
+      return () => {
+        void listener.then((l) => l.remove()).catch(() => undefined);
+      };
+    },
+
+    onResume(handler) {
+      let hiddenAt: number | null = null;
+      const listener = App.addListener('appStateChange', ({ isActive }) => {
+        if (!isActive) {
+          hiddenAt = Date.now();
+        } else if (hiddenAt !== null) {
+          const away = Date.now() - hiddenAt;
+          hiddenAt = null;
+          handler(away);
+        }
+      });
+      return () => {
+        void listener.then((l) => l.remove()).catch(() => undefined);
+      };
+    },
+
+    exit() {
+      void App.exitApp().catch(() => undefined);
+    },
+
+    async appVersion() {
+      try {
+        return (await App.getInfo()).version;
+      } catch {
+        return '0.0.0';
+      }
+    },
+
+    openStore() {
+      // Capacitor는 앱 밖 주소를 시스템(스토어 앱·브라우저)으로 연다
+      window.open(STORE_URL, '_blank');
+    },
+  };
+}

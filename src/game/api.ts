@@ -4,14 +4,10 @@ import type { LeaderboardData, RunReport, ServerSnapshot } from './server-types.
 export type { LeaderboardData, RunReport, ScoreGameId, ServerSnapshot } from './server-types.ts';
 
 /**
- * 게임 서버 클라이언트. 서버 주소(VITE_API_BASE)가 없으면 서버를 쓰지 않고 기기 저장만으로 동작한다.
- * 로그인: User.createAnonymousKeyAuthCode()로 받은 일회용 코드를 서버에 보내면, 서버가 파트너 API로
- * 교환해 세션 토큰을 준다. 식별키 자체는 서버로 보내지 않는다.
+ * 게임 서버 클라이언트 (옛 v1 서버). 지금은 서버에 로그인할 길이 없어서 쓰지 않는다.
  */
-/** 게임 서버 주소. 서버에 로그인할 수 없는 플랫폼(안드로이드 첫 버전)이면 null — 기기에만 저장한다 */
-export const API_BASE: string | null = platform.serverAuthCode
-  ? ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/+$/, '') || null
-  : null;
+/** 게임 서버 주소. 아직 서버에 연결하지 않으므로 null — 기기에만 저장한다 (서버 연결은 v2 api/에서 붙인다) */
+export const API_BASE: string | null = null;
 
 export class ApiError extends Error {
   status: number;
@@ -30,11 +26,10 @@ export class ApiError extends Error {
 const TIMEOUT_MS = 8000;
 let token: string | null = null;
 let tokenKey: string | null = null;
-let loginPromise: Promise<void> | null = null;
 
-/** 사용자(기기 저장 데이터)가 정해지면 부른다 — 토큰을 사용자별로 따로 둔다 */
-export async function initApi(userKey: string | null): Promise<void> {
-  tokenKey = `arcade-box.session.${userKey ?? 'anon'}`;
+/** 기기 저장 데이터를 연 뒤 부른다 */
+export async function initApi(): Promise<void> {
+  tokenKey = 'arcade-box.session.anon';
   token = await platform.storage.getItem(tokenKey);
 }
 
@@ -84,25 +79,9 @@ export function clearSession(): Promise<void> {
   return saveToken(null);
 }
 
-/** 일회용 인증 코드로 로그인한다. 동시에 여러 번 불러도 한 번만 로그인한다 */
+/** 로그인. 지금은 로그인할 길이 없어서 늘 실패한다 (손님 계정은 v2 account/에서 붙인다) */
 export function login(): Promise<void> {
-  if (!loginPromise) {
-    loginPromise = (async () => {
-      let code: string;
-      try {
-        if (!platform.serverAuthCode) throw new Error('no_server_auth');
-        code = await platform.serverAuthCode();
-      } catch {
-        throw new ApiError(0, 'auth_code_unavailable', '토스 앱에서 로그인 코드를 받지 못했어요');
-      }
-      // 코드는 저장하지 않고 바로 서버로 보낸다 (5분 안에 한 번만 쓸 수 있다)
-      const res = (await rawFetch('POST', '/v1/auth/exchange', { code }, false)) as { token: string };
-      await saveToken(res.token);
-    })().finally(() => {
-      loginPromise = null;
-    });
-  }
-  return loginPromise;
+  return Promise.reject(new ApiError(0, 'no_login', '서버에 로그인할 수 없어요'));
 }
 
 /** 인증이 필요한 요청. 토큰이 없거나 만료됐으면 한 번 다시 로그인한다 */

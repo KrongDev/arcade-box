@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArcadeIcon, GameIcon } from '../components/ArcadeIcon';
 import { ItemPreview } from '../components/ItemPreview';
-import { RewardPopup } from '../components/game/RewardPopup';
 import { ChevronLeft } from '../components/icons';
 import { CATALOG, SLOT_NAMES, TIER_NAMES, abilityLines, effectLine, slotsOf, tierOf, type ShopItem } from '../game/catalog';
 import { isEquipped, isOwned } from '../game/equipped';
 import { haptic } from '../game/haptic';
-import { useRewardedAd } from '../game/ads';
-import { canPurchase, fetchDisplayPrices, paymentsAvailable, purchase, skuOf } from '../game/iap';
-import { playSfx, setSfxSuspended } from '../game/sfx';
-import { AD_REWARD_COINS, GAMES, getGame, type GameId } from '../game/registry';
+import { playSfx } from '../game/sfx';
+import { GAMES, getGame, type GameId } from '../game/registry';
 import { Coin, Lock } from '../components/gameIcons';
 import { currencyVars } from '../game/currency';
 import { useSave } from '../game/save-context';
@@ -18,8 +15,6 @@ import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
 import '../styles/arcade.css';
 import '../styles/game-dialog.css';
 import './Shop.css';
-
-type Tab = 'coin' | 'paid';
 
 export default function Shop({
   game: selectedGame,
@@ -31,8 +26,7 @@ export default function Shop({
   onGameChange: (id: GameId) => void;
   onExit: () => void;
 }) {
-  const { save, buyItem, equipItem, grantPaidOrder, adRewardsLeft, claimAdReward, serverStatus } = useSave();
-  const ad = useRewardedAd();
+  const { save, buyItem, equipItem, serverStatus } = useSave();
   const insets = useSafeArea();
 
   // 위쪽 게임 버튼은 잠긴 게임도 자물쇠와 함께 보여 준다 (누를 수는 없다)
@@ -41,76 +35,26 @@ export default function Shop({
   // 고른 게임이 아직 잠겼거나 준비 중이면 열린 첫 게임 상점을 보여 준다
   const game: GameId = games.some((g) => g.id === selectedGame) ? selectedGame : (games[0]?.id ?? 'pinball');
   const setGame = onGameChange;
-  const [tab, setTab] = useState<Tab>('coin');
   const [confirming, setConfirming] = useState<ShopItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  /** 광고 보상 팝업 — 어느 게임 코인을 받았는지 크게 보여 준다 */
-  const [adReward, setAdReward] = useState<GameId | null>(null);
-  const closeAdReward = useCallback(() => setAdReward(null), []);
   const toastTimer = useRef<number | undefined>(undefined);
-  const [purchasingId, setPurchasingId] = useState<string | null>(null);
-  const [prices, setPrices] = useState<Record<string, string>>({});
-  const purchaseCleanup = useRef<(() => void) | null>(null);
 
   const balance = save.coins[game] ?? 0;
   const gameName = getGame(game).name;
 
   useEffect(() => {
     return platform.onBack(() => {
-      if (adReward) setAdReward(null);
-      else if (confirming) setConfirming(null);
+      if (confirming) setConfirming(null);
       else onExit();
     });
-  }, [adReward, confirming, onExit]);
+  }, [confirming, onExit]);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
-
-  // 콘솔에 등록한 표시 가격을 불러온다
-  useEffect(() => {
-    let alive = true;
-    void fetchDisplayPrices().then((p) => alive && setPrices(p));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // 화면을 떠나면 진행 중인 결제 리소스를 정리한다
-  useEffect(
-    () => () => {
-      purchaseCleanup.current?.();
-      setSfxSuspended(false);
-    },
-    [],
-  );
 
   const showToast = (message: string) => {
     setToast(message);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), message.length > 24 ? 3200 : 1800);
-  };
-
-  const buyPaid = (item: ShopItem) => {
-    if (purchasingId) return;
-    setPurchasingId(item.id);
-    setSfxSuspended(true);
-    purchaseCleanup.current = purchase(
-      item,
-      (orderId) => grantPaidOrder(orderId, item.id),
-      (outcome) => {
-        purchaseCleanup.current = null;
-        setPurchasingId(null);
-        setSfxSuspended(false);
-        if (outcome.kind === 'success') {
-          haptic('success', 0);
-          playSfx('buy');
-          showToast(`${item.name}을 장착했어요`);
-        } else if (outcome.kind === 'pending') {
-          showToast('결제 승인을 기다리고 있어요. 승인되면 앱을 다시 열 때 받을 수 있어요');
-        } else if (outcome.kind === 'error') {
-          showToast(outcome.message);
-        }
-      },
-    );
   };
 
   const confirmBuy = () => {
@@ -133,47 +77,8 @@ export default function Shop({
     showToast(`${item.name}을 장착했어요`);
   };
 
-  const watchAd = () => {
-    if (ad.status === 'failed') {
-      ad.reload();
-      return;
-    }
-    const target = game;
-    let granted = false;
-    ad.show(
-      () => {
-        granted = claimAdReward(target);
-      },
-      (result) => {
-        if (result === 'rewarded' && granted) {
-          setAdReward(target); // 효과음·진동은 팝업이 낸다
-        } else if (result === 'closed-early') {
-          showToast('광고를 끝까지 보면 코인을 받을 수 있어요');
-        } else if (result === 'failed') {
-          showToast('광고를 보여 주지 못했어요. 잠시 뒤 다시 시도해 주세요');
-        }
-      },
-    );
-  };
-
-  const adButtonLabel =
-    adRewardsLeft <= 0
-      ? '내일 다시'
-      : ad.status === 'ready'
-        ? '광고 보기'
-        : ad.status === 'showing'
-          ? '보는 중'
-          : ad.status === 'failed'
-            ? '다시 불러오기'
-            : '준비 중';
-  const adButtonDisabled = adRewardsLeft <= 0 || (ad.status !== 'ready' && ad.status !== 'failed');
-
-  // 콘솔에 인앱 상품을 등록하기 전(상품 코드가 없음)에는 유료 탭을 숨기고 코인 아이템만 보여 준다.
-  // 살 수 없는 "판매 준비 중" 버튼을 늘어놓지 않으려는 것이다. 개발 서버는 mock 상품으로 그대로 보인다.
-  // 유료 아이템은 인앱결제가 있는 플랫폼에서, 콘솔에 상품을 등록한 뒤에만 보인다
-  const paidReady = paymentsAvailable && CATALOG.some((i) => i.game === game && i.price.type === 'paid' && skuOf(i) !== null);
-  const shownTab: Tab = paidReady ? tab : 'coin';
-  const inTab = (item: ShopItem) => (shownTab === 'paid' ? item.price.type === 'paid' : item.price.type !== 'paid');
+  // 유료 아이템은 팔지 않는다 (결제는 3번 작업). 코인 아이템만 보여 준다
+  const forSale = (item: ShopItem) => item.price.type !== 'paid';
 
   return (
     <main className="shop ab-page" style={{ paddingTop: insets.top + NAV_BAR_OFFSET, paddingBottom: insets.bottom + 24, ...currencyVars(game) }}>
@@ -221,56 +126,8 @@ export default function Shop({
         <p className="shop-balance-desc">{gameName} 코인은 {gameName} 아이템에만 쓸 수 있어요</p>
       </section>
 
-      {ad.status !== 'unsupported' && (
-        <section className="shop-ad" aria-label="광고 보고 코인 받기">
-          <span className="shop-ad-icon">
-            <ArcadeIcon name="tv" size={32} />
-          </span>
-          <div className="shop-ad-text">
-            <p className="shop-ad-title">광고 보고 코인 {AD_REWARD_COINS}개 받기</p>
-            <p className="shop-ad-desc">
-              {adRewardsLeft > 0
-                ? `광고를 끝까지 보면 ${gameName} 코인을 받아요. 오늘 ${adRewardsLeft}번 남았어요`
-                : '오늘 받을 수 있는 광고 보상을 다 받았어요'}
-            </p>
-          </div>
-          <button type="button" className="ab-btn ab-btn--sm shop-ad-button" disabled={adButtonDisabled} onClick={watchAd}>
-            {adButtonLabel}
-          </button>
-        </section>
-      )}
-
-      {paidReady && (
-        <div className="shop-tabs" role="tablist" aria-label="아이템 종류">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={shownTab === 'coin'}
-            className={shownTab === 'coin' ? 'shop-tab is-active' : 'shop-tab'}
-            onClick={() => setTab('coin')}
-          >
-            코인 아이템
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={shownTab === 'paid'}
-            className={shownTab === 'paid' ? 'shop-tab is-active' : 'shop-tab'}
-            onClick={() => setTab('paid')}
-          >
-            유료 아이템
-          </button>
-        </div>
-      )}
-
-      {shownTab === 'paid' && (
-        <p className="shop-notice">
-          산 유료 아이템은 토스 구매 내역에 남아서, 기기를 바꾸거나 앱을 다시 설치해도 다시 받을 수 있어요.
-        </p>
-      )}
-
       {slotsOf(game).map((slot) => {
-        const items = CATALOG.filter((i) => i.game === game && i.slot === slot && inTab(i));
+        const items = CATALOG.filter((i) => i.game === game && i.slot === slot && forSale(i));
         if (items.length === 0) return null;
         return (
           <section key={slot} className="shop-section" aria-label={SLOT_NAMES[slot]}>
@@ -287,11 +144,7 @@ export default function Shop({
                   <ItemAction
                     item={item}
                     balance={balance}
-                    displayPrice={prices[skuOf(item) ?? '']}
-                    purchasing={purchasingId === item.id}
-                    busy={purchasingId !== null}
                     onBuy={setConfirming}
-                    onBuyPaid={buyPaid}
                     onEquip={equip}
                   />
                 </li>
@@ -347,15 +200,6 @@ export default function Shop({
           </section>
         </div>
       )}
-      {adReward && (
-        <RewardPopup
-          game={adReward}
-          amount={AD_REWARD_COINS}
-          title="광고 보상"
-          note={adRewardsLeft > 0 ? `오늘 ${adRewardsLeft}번 더 받을 수 있어요` : '오늘 광고 보상을 다 받았어요. 내일 또 받을 수 있어요'}
-          onClose={closeAdReward}
-        />
-      )}
     </main>
   );
 }
@@ -384,20 +228,12 @@ function ItemPerks({ item }: { item: ShopItem }) {
 function ItemAction({
   item,
   balance,
-  displayPrice,
-  purchasing,
-  busy,
   onBuy,
-  onBuyPaid,
   onEquip,
 }: {
   item: ShopItem;
   balance: number;
-  displayPrice: string | undefined;
-  purchasing: boolean;
-  busy: boolean;
   onBuy: (item: ShopItem) => void;
-  onBuyPaid: (item: ShopItem) => void;
   onEquip: (item: ShopItem) => void;
 }) {
   const { save } = useSave();
@@ -409,34 +245,6 @@ function ItemAction({
     return (
       <button type="button" className="shop-item-button is-secondary" onClick={() => onEquip(item)}>
         장착하기
-      </button>
-    );
-  }
-  if (item.price.type === 'paid') {
-    const price = displayPrice ?? `${item.price.krw.toLocaleString()}원`;
-    if (!skuOf(item)) {
-      return (
-        <>
-          <p className="shop-item-price">{price}</p>
-          <button type="button" className="shop-item-button" disabled>
-            판매 준비 중
-          </button>
-        </>
-      );
-    }
-    if (!canPurchase()) {
-      return (
-        <>
-          <p className="shop-item-price">{price}</p>
-          <button type="button" className="shop-item-button" disabled>
-            앱 업데이트 필요
-          </button>
-        </>
-      );
-    }
-    return (
-      <button type="button" className="shop-item-button" disabled={busy} onClick={() => onBuyPaid(item)}>
-        {purchasing ? '결제 중이에요' : price}
       </button>
     );
   }

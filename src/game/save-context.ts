@@ -34,20 +34,13 @@ export interface SaveApi {
   /** 코인 아이템을 산다. 성공하면 바로 장착한다 */
   buyItem: (itemId: string) => BuyResult;
   equipItem: (itemId: string) => void;
-  /** 유료 아이템을 지급(기기 저장)하고 장착한다. 같은 주문은 한 번만 지급한다. 저장했으면 true */
-  grantPaidOrder: (orderId: string, itemId: string) => boolean;
   updateSettings: (patch: Partial<Settings>) => void;
-  /** 오늘 남은 광고 보상 횟수 */
-  adRewardsLeft: number;
-  /** 광고를 끝까지 본 보상을 그 게임 코인으로 지급한다. 오늘 횟수를 다 썼으면 false */
-  claimAdReward: (gameId: GameId) => boolean;
   canClaimAttendance: boolean;
   claimAttendance: (gameId: GameId) => void;
   /** 한 판 결과를 서버에 보낸다 (서버를 안 쓰면 아무것도 하지 않는다) */
   submitRun: (report: RunReport) => void;
   /**
    * 내 기록 지우기 — 서버(있으면)와 기기의 코인·기록·아이템을 모두 지운다. 성공하면 true.
-   * 유료 아이템은 토스 구매 내역으로 다시 받는다.
    */
   eraseRecords: () => Promise<boolean>;
   /** 서버 연결 상태. 서버 주소가 없으면 'off' */

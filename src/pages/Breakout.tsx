@@ -16,7 +16,7 @@ import { useSave } from '../game/save-context';
 import { playSfx } from '../game/sfx';
 import { useGameControls } from '../game/useGameControls';
 import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
-import { useScoreRun, useShareScore, type ScoreRunResult } from '../game/useScoreRun';
+import { useScoreRun, type ScoreRunResult } from '../game/useScoreRun';
 import '../styles/action-game.css';
 import './Breakout.css';
 
@@ -42,7 +42,6 @@ const KEY_SPEED = 420;
 export default function Breakout({ onExit }: { onExit: () => void }) {
   const { save } = useSave();
   const run = useScoreRun('breakout');
-  const sharer = useShareScore((score) => `벽돌깨기에서 ${score.toLocaleString()}점을 냈어요. 이 점수, 이길 수 있나요? 🧱`);
   const looks = breakoutLooks(save);
   const themeRef = useRef<BreakoutTheme>(looks);
   // 장착한 패들·벽돌의 능력은 판을 시작할 때 정한다
@@ -98,17 +97,15 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
     onExit();
   }, [onExit, settle]);
 
-  const { clearError } = sharer;
   const restart = useCallback(() => {
     engineRef.current = new BreakoutEngine({ gear: gearRef.current });
     fxRef.current = new BreakoutFx(prefersReducedMotion(), P);
     resetRun();
     releaseAll();
     setResult(null);
-    clearError();
     setHud(INITIAL_HUD);
     setPhase('playing');
-  }, [releaseAll, setPhase, resetRun, clearError]);
+  }, [releaseAll, setPhase, resetRun]);
 
   useGameControls(phaseRef, { pause, quit, exit: onExit });
 
@@ -314,10 +311,7 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
               <dd>{result.stage}</dd>
             </div>
           }
-          sharing={sharer.sharing}
-          shareFailed={sharer.failed}
           onRetry={restart}
-          onShare={() => void sharer.share(result.score)}
           onHome={onExit}
         />
       )}

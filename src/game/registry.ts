@@ -83,7 +83,3 @@ export function boardLabel(boardId: string): string {
 
 /** 출석 보상 코인 (하루 1회, 0시 기준) */
 export const ATTENDANCE_COINS = 50;
-
-/** 보상형 광고 1회 시청 보상 코인과 하루 최대 횟수(전 게임 합산, 0시 기준) */
-export const AD_REWARD_COINS = 50;
-export const AD_REWARDS_PER_DAY = 3;
