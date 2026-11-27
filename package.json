@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "build:android": "npm run build && cap sync android",
     "lint": "oxlint",
-    "test": "node --test 'test/**/*.test.ts'"
+    "test": "node --test 'test/**/*.test.ts'",
+    "catalog:snapshot": "node tools/catalog-snapshot.ts"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.1",

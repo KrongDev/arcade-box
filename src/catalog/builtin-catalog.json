@@ -1,0 +1,413 @@
+{
+  "serverDate": "",
+  "games": [
+    {
+      "id": "pinball",
+      "name": "핀볼",
+      "description": "플리퍼로 공을 튕겨 점수를 모아요",
+      "iconUrl": null,
+      "sortOrder": 1,
+      "product": {
+        "id": "game.pinball",
+        "access": "everyone",
+        "price": null
+      },
+      "boards": [
+        {
+          "id": "pinball",
+          "label": "핀볼",
+          "ordering": "higher"
+        }
+      ]
+    },
+    {
+      "id": "minesweeper",
+      "name": "지뢰찾기",
+      "description": "숫자를 보고 지뢰를 피해 칸을 열어요",
+      "iconUrl": null,
+      "sortOrder": 2,
+      "product": {
+        "id": "game.minesweeper",
+        "access": "purchase",
+        "price": {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      },
+      "boards": [
+        {
+          "id": "minesweeper.easy",
+          "label": "초급",
+          "ordering": "higher"
+        },
+        {
+          "id": "minesweeper.normal",
+          "label": "중급",
+          "ordering": "higher"
+        },
+        {
+          "id": "minesweeper.hard",
+          "label": "고급",
+          "ordering": "higher"
+        }
+      ]
+    },
+    {
+      "id": "breakout",
+      "name": "벽돌깨기",
+      "description": "공을 튕겨 벽돌을 모두 깨요",
+      "iconUrl": null,
+      "sortOrder": 3,
+      "product": {
+        "id": "game.breakout",
+        "access": "purchase",
+        "price": {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      },
+      "boards": [
+        {
+          "id": "breakout",
+          "label": "벽돌깨기",
+          "ordering": "higher"
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "id": "game.pinball",
+      "kind": "game",
+      "name": "핀볼",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": null,
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "game.minesweeper",
+      "kind": "game",
+      "name": "지뢰찾기",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": null,
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "game.breakout",
+      "kind": "game",
+      "name": "벽돌깨기",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": null,
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "pinball.table.classic",
+      "kind": "item",
+      "name": "기본 판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "table",
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "pinball.table.sunset",
+      "kind": "item",
+      "name": "노을 판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "table",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "pinball.table.forest",
+      "kind": "item",
+      "name": "숲 판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "table",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1500
+        }
+      ]
+    },
+    {
+      "id": "pinball.table.candy",
+      "kind": "item",
+      "name": "사탕 판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "table",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "pinball.ball.silver",
+      "kind": "item",
+      "name": "은색 공",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "ball",
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "pinball.ball.gold",
+      "kind": "item",
+      "name": "금색 공",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "ball",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "pinball.ball.emerald",
+      "kind": "item",
+      "name": "에메랄드 공",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "pinball",
+      "slot": "ball",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 2500
+        }
+      ]
+    },
+    {
+      "id": "minesweeper.tile.basic",
+      "kind": "item",
+      "name": "기본 발판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "tile",
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "minesweeper.tile.mint",
+      "kind": "item",
+      "name": "민트 발판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "tile",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "minesweeper.tile.peach",
+      "kind": "item",
+      "name": "복숭아 발판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "tile",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1500
+        }
+      ]
+    },
+    {
+      "id": "minesweeper.tile.check",
+      "kind": "item",
+      "name": "체크무늬 발판",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "tile",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      ]
+    },
+    {
+      "id": "minesweeper.map.basic",
+      "kind": "item",
+      "name": "기본 맵",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "map",
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "minesweeper.map.forest",
+      "kind": "item",
+      "name": "숲속 맵",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "map",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 2000
+        }
+      ]
+    },
+    {
+      "id": "minesweeper.map.island",
+      "kind": "item",
+      "name": "보물섬 맵",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "minesweeper",
+      "slot": "map",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 4000
+        }
+      ]
+    },
+    {
+      "id": "breakout.paddle.basic",
+      "kind": "item",
+      "name": "기본 패들",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": "paddle",
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "breakout.paddle.mint",
+      "kind": "item",
+      "name": "민트 패들",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": "paddle",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1000
+        }
+      ]
+    },
+    {
+      "id": "breakout.paddle.flame",
+      "kind": "item",
+      "name": "불꽃 패들",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": "paddle",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 2500
+        }
+      ]
+    },
+    {
+      "id": "breakout.bricks.basic",
+      "kind": "item",
+      "name": "기본 벽돌",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": "bricks",
+      "access": "everyone",
+      "prices": []
+    },
+    {
+      "id": "breakout.bricks.pastel",
+      "kind": "item",
+      "name": "파스텔 벽돌",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": "bricks",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 1500
+        }
+      ]
+    },
+    {
+      "id": "breakout.bricks.gem",
+      "kind": "item",
+      "name": "보석 벽돌",
+      "description": "",
+      "iconUrl": null,
+      "gameId": "breakout",
+      "slot": "bricks",
+      "access": "purchase",
+      "prices": [
+        {
+          "currency": "COIN",
+          "amount": 3000
+        }
+      ]
+    }
+  ]
+}
