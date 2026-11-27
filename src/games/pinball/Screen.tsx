@@ -1,27 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { prefersReducedMotion } from '../game-kit/canvas/motion';
-import { useCanvasLoop } from '../game-kit/canvas/useCanvasLoop';
-import { PauseDialog } from '../game-kit/dialogs/PauseDialog';
-import { ScoreResultDialog } from '../game-kit/dialogs/ScoreResultDialog';
-import { Coin, Pause } from '../ui/icons/gameIcons';
-import { abilityLines } from '../game/catalog';
-import { equippedItem, pinballGear, pinballLooks } from '../game/equipped';
-import { haptic } from '../ui/haptic';
-import { playSfx } from '../ui/sound/engine';
-import { playSound } from '../pinball/sounds.ts';
-import { useGameControls } from '../game-kit/useGameControls';
-import { useRunOnce } from '../game-kit/useRunOnce';
-import type { RunOutcome } from '../games/contract.ts';
-import { useGameHost } from '../app/useGameHost';
-import { CURRENCY } from '../game/currency';
-import { useSave } from '../game/save-context';
-import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
-import { cameraTarget, focusBall, snapCamera, stepCamera } from '../pinball/camera';
-import { BALLS_PER_GAME, PinballEngine, type PinballEvent } from '../pinball/engine';
-import { PinballFx } from '../pinball/fx';
-import { drawTable, type TableTheme } from '../pinball/render';
-import { VIEW_H, VIEW_W } from '../pinball/table';
-import '../game-kit/action-game.css';
+import type { GameHost, RunOutcome } from '../contract.ts';
+import { prefersReducedMotion } from '../../game-kit/canvas/motion';
+import { useCanvasLoop } from '../../game-kit/canvas/useCanvasLoop';
+import { PauseDialog } from '../../game-kit/dialogs/PauseDialog';
+import { ScoreResultDialog } from '../../game-kit/dialogs/ScoreResultDialog';
+import { useGameControls } from '../../game-kit/useGameControls';
+import { useRunOnce } from '../../game-kit/useRunOnce';
+import { haptic } from '../../ui/haptic';
+import { Pause } from '../../ui/icons/gameIcons';
+import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
+import { playSfx } from '../../ui/sound/engine';
+import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
+import { cameraTarget, focusBall, snapCamera, stepCamera } from './camera';
+import { PINBALL_COIN } from './coin';
+import { BALLS_PER_GAME, PinballEngine, type PinballEvent } from './engine';
+import { PinballFx } from './fx';
+import { gearNotes, pinballGear, pinballLooks } from './gear';
+import { drawTable, type TableTheme } from './render';
+import { playSound } from './sounds';
+import { VIEW_H, VIEW_W } from './table';
+import '../../game-kit/action-game.css';
 
 type Phase = 'playing' | 'paused' | 'over';
 type Side = 'left' | 'right';
@@ -47,20 +45,20 @@ const sameHud = (a: Hud, b: Hud) =>
   a.multiplier === b.multiplier &&
   a.multiball === b.multiball;
 
-export default function Pinball({ onExit }: { onExit: () => void }) {
-  const { save } = useSave();
-  const run = useRunOnce(useGameHost('pinball', onExit));
-  const looks = pinballLooks(save);
+export default function PinballScreen({ host }: { host: GameHost }) {
+  const onExit = host.exit;
+  const run = useRunOnce(host);
+  const looks = pinballLooks(host);
   const themeRef = useRef<TableTheme>({ ...looks.table, ...looks.ball });
   // 장착한 판·공의 능력과 이펙트는 판을 시작할 때 정한다
   const [initial] = useState(() => {
-    const gear = pinballGear(save);
+    const gear = pinballGear(host);
     const fx = new PinballFx(prefersReducedMotion());
     fx.setSkin(gear.effect);
     return { gear, engine: new PinballEngine(Math.random, gear), fx };
   });
   const gearRef = useRef(initial.gear);
-  const gearLines = [...abilityLines(equippedItem(save, 'pinball', 'table')), ...abilityLines(equippedItem(save, 'pinball', 'ball'))];
+  const gearLines = gearNotes(host);
   const insets = useSafeArea();
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -390,7 +388,7 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
             ))}
           </span>
           <span className="hud-coins">
-            <Coin game="pinball" /> +{hud.coins}
+            <ArcadeIcon name="coin" coin={PINBALL_COIN} size="1em" /> +{hud.coins}
           </span>
         </div>
       </header>
@@ -419,7 +417,7 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
         <ScoreResultDialog
           score={result.score}
           outcome={result}
-          coin={CURRENCY.pinball}
+          coin={PINBALL_COIN}
           onRetry={restart}
           onHome={onExit}
         />

@@ -1,4 +1,4 @@
-import { PinballEngine, makeBall, type Ball, type PinballEvent } from '../../src/pinball/engine.ts';
+import { PinballEngine, makeBall, type Ball, type PinballEvent } from '../../../src/games/pinball/engine/index.ts';
 
 /**
  * 같은 씨앗이면 같은 수열을 주는 난수 (테스트 재현용).

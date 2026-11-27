@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PinballEngine } from '../../src/pinball/engine.ts';
-import { MAX_COINS_PER_RUN, MAX_SCORE } from '../../src/pinball/rules.ts';
-import { TABLE_H } from '../../src/pinball/table.ts';
+import { PinballEngine } from '../../../src/games/pinball/engine/index.ts';
+import { MAX_COINS_PER_RUN, MAX_SCORE } from '../../../src/games/pinball/rules.ts';
+import { TABLE_H } from '../../../src/games/pinball/table.ts';
 import { median, playGame, randomBot, reactiveBot, seeded, type GameStats } from './helpers.ts';
 
 /**

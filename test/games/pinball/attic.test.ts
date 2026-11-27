@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeBall, type PinballEngine } from '../../src/pinball/engine.ts';
-import { ATTIC_MAX_STAY, MAX_RAMP_COMBO, MAX_SCORE, POINTS, RAMP_COMBO_WINDOW } from '../../src/pinball/rules.ts';
-import { ATTIC, FLIPPERS, RAMP, SAUCERS } from '../../src/pinball/table.ts';
+import { makeBall, type PinballEngine } from '../../../src/games/pinball/engine/index.ts';
+import { ATTIC_MAX_STAY, MAX_RAMP_COMBO, MAX_SCORE, POINTS, RAMP_COMBO_WINDOW } from '../../../src/games/pinball/rules.ts';
+import { ATTIC, FLIPPERS, RAMP, SAUCERS } from '../../../src/games/pinball/table.ts';
 import { clearBalls, engineWith, ofType, placeBall, run, runUntil } from './helpers.ts';
 
 /** 램프와 2층 다락 — 램프로 올라가고, 다락 안에서는 공이 알아서 튕긴다 (누르는 플리퍼는 아래 두 개뿐) */

@@ -1,7 +1,7 @@
-import { PixelPainter, lowCanvas as makeLowCanvas } from '../game-kit/canvas/pixel';
+import { PixelPainter, lowCanvas as makeLowCanvas } from '../../game-kit/canvas/pixel';
 import { TABLE_H, VIEW_H, VIEW_W } from './table';
 
-export { mix, PIXEL_FONT, type Pt } from '../game-kit/canvas/pixel';
+export { mix, PIXEL_FONT, type Pt } from '../../game-kit/canvas/pixel';
 
 /**
  * 핀볼 판 픽셀 — 한 칸 = 판 좌표 P. 그리기 도구는 게임 공용(arcade/pixel)을 쓴다.

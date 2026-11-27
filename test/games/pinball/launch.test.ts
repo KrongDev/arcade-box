@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BALLS_PER_GAME } from '../../src/pinball/rules.ts';
-import { FLIPPERS, LANE_X, TABLE_H, TABLE_W, WALLS } from '../../src/pinball/table.ts';
+import { BALLS_PER_GAME } from '../../../src/games/pinball/rules.ts';
+import { FLIPPERS, LANE_X, TABLE_H, TABLE_W, WALLS } from '../../../src/games/pinball/table.ts';
 import { engineWith, ofType, placeBall, run } from './helpers.ts';
 
 /** 긴 판(400×1300)의 발사와 아래쪽 길 — 안쪽 길은 플리퍼로, 바깥 길은 판 밖으로 */

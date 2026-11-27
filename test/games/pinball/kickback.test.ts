@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BALLS_PER_GAME, POINTS } from '../../src/pinball/rules.ts';
-import { KICKBACK, TABLE_H } from '../../src/pinball/table.ts';
+import { BALLS_PER_GAME, POINTS } from '../../../src/games/pinball/rules.ts';
+import { KICKBACK, TABLE_H } from '../../../src/games/pinball/table.ts';
 import { clearBalls, engineWith, ofType, placeBall, run, runUntil } from './helpers.ts';
 
 /** 킥백(왼쪽 바깥 길에서 한 번 살려 주기)과 오른쪽 타깃(다 맞히면 킥백을 다시 켬) */

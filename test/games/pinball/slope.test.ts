@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BALL_R } from '../../src/pinball/rules.ts';
-import { FLIPPERS, INLANE_SLOPE, WALL_R } from '../../src/pinball/table.ts';
+import { BALL_R } from '../../../src/games/pinball/rules.ts';
+import { FLIPPERS, INLANE_SLOPE, WALL_R } from '../../../src/games/pinball/table.ts';
 import { engineWith, ofType, placeBall, run } from './helpers.ts';
 
 /**

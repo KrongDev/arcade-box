@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeBall, type PinballEngine } from '../../src/pinball/engine.ts';
-import { ATTIC_MAX_STAY, BALLS_PER_GAME, BALL_R } from '../../src/pinball/rules.ts';
-import { ATTIC, FLIPPERS, RAIL, TABLE_H } from '../../src/pinball/table.ts';
+import { makeBall, type PinballEngine } from '../../../src/games/pinball/engine/index.ts';
+import { ATTIC_MAX_STAY, BALLS_PER_GAME, BALL_R } from '../../../src/games/pinball/rules.ts';
+import { ATTIC, FLIPPERS, RAIL, TABLE_H } from '../../../src/games/pinball/table.ts';
 import { engineWith, ofType, run, runUntil } from './helpers.ts';
 
 /** 다락 출구에서 왼쪽 안쪽 길로 내려오는 레일 — 레일 위의 공은 정해진 길을 따라가고 아무것과도 부딪히지 않는다 */

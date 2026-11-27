@@ -8,7 +8,6 @@ export type ArcadeIconName =
   | 'bag'
   | 'trophy'
   | 'coin'
-  | 'pinball'
   | 'bomb'
   | 'flag'
   | 'shield'
@@ -127,24 +126,6 @@ const MAPS: Record<Exclude<ArcadeIconName, 'medal1' | 'medal2' | 'medal3'>, stri
     '..AAFFFFFFFFAA..',
     '...AAAFFFFAAA...',
     '.....AAAAAA.....',
-    '................',
-  ],
-  pinball: [
-    '................',
-    '................',
-    '......SSSS......',
-    '....SSSSSSSS....',
-    '...SWWSSSSSSS...',
-    '...SWSSSSSSSs...',
-    '..SSSSSSSSSSss..',
-    '..SSSSSSSSSSss..',
-    '..SSSSSSSSSSss..',
-    '..SSSSSSSSSsss..',
-    '...SSSSSSSsss...',
-    '...ssSSSSssss...',
-    '....ssssssss....',
-    '......ssss......',
-    '................',
     '................',
   ],
   bomb: [

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FLIPPERS } from '../../src/pinball/table.ts';
+import { FLIPPERS } from '../../../src/games/pinball/table.ts';
 import { engineWith, placeBall } from './helpers.ts';
 
 /**

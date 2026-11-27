@@ -1,12 +1,12 @@
-import { ArcadeFx } from '../game-kit/canvas/fx';
-import { withAlpha } from '../game-kit/canvas/pixel';
-import type { Effect } from '../game/catalog';
+import { ArcadeFx } from '../../game-kit/canvas/fx';
+import { withAlpha } from '../../game-kit/canvas/pixel';
+import type { Effect } from './items';
 import type { Ball, PinballEvent } from './engine';
 import { P, type Pix } from './pixel';
 import type { TableTheme } from './render';
 import { LANES, TABLE_H } from './table';
 
-export { withAlpha } from '../game-kit/canvas/pixel';
+export { withAlpha } from '../../game-kit/canvas/pixel';
 
 /**
  * 핀볼 타격 연출 — 엔진 이벤트를 받아 파편·점수 팝업·화면 흔들림·큰 글씨 알림·공 꼬리를 그린다.

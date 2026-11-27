@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PinballEngine } from '../../src/pinball/engine.ts';
-import { TABLE_H } from '../../src/pinball/table.ts';
+import { PinballEngine } from '../../../src/games/pinball/engine/index.ts';
+import { TABLE_H } from '../../../src/games/pinball/table.ts';
 import { playGame, randomBot, reactiveBot, seeded } from './helpers.ts';
 
 /** 봇으로 여러 판을 돌려, 있으면 안 되는 일(숫자가 깨짐, 공이 판 밖으로 샘, 공이 오래 멈춤)이 없는지 본다 */

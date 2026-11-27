@@ -3,11 +3,9 @@ import {
   getItem,
   getLegacyItem,
   slotKey,
-  type BallLook,
   type Effect,
   type LegacyItem,
   type MapLook,
-  type PinballTableLook,
   type Price,
   type ShopItem,
   type TileLook,
@@ -33,34 +31,11 @@ export function isEquipped(save: SaveData, item: ShopItem): boolean {
   return equippedItemId(save, item.game, item.slot) === item.id;
 }
 
-/** 아직 옮기지 않은 게임(핀볼·지뢰찾기)에 장착한 아이템 (모양 포함) */
-export function equippedItem(save: SaveData, game: 'pinball' | 'minesweeper', slot: LegacyItem['slot']): LegacyItem {
+/** 아직 옮기지 않은 게임(지뢰찾기)에 장착한 아이템 (모양 포함) */
+export function equippedItem(save: SaveData, game: 'minesweeper', slot: LegacyItem['slot']): LegacyItem {
   const item = getLegacyItem(equippedItemId(save, game, slot));
   if (!item) throw new Error(`no item for ${game}.${slot}`);
   return item;
-}
-
-export function pinballLooks(save: SaveData): { table: PinballTableLook; ball: BallLook } {
-  const table = equippedItem(save, 'pinball', 'table');
-  const ball = equippedItem(save, 'pinball', 'ball');
-  return { table: table.look as PinballTableLook, ball: ball.look as BallLook };
-}
-
-/** 핀볼에 장착한 판·공의 능력과 이펙트 */
-export interface PinballGear {
-  coinSpawn: number;
-  coinValue: number;
-  effect: Effect;
-}
-
-export function pinballGear(save: SaveData): PinballGear {
-  const table = equippedItem(save, 'pinball', 'table');
-  const ball = equippedItem(save, 'pinball', 'ball');
-  return {
-    coinSpawn: table.ability?.coinSpawn ?? 0,
-    coinValue: ball.ability?.coinValue ?? 0,
-    effect: { ...table.effect, ...ball.effect },
-  };
 }
 
 export function tileLook(save: SaveData): TileLook {

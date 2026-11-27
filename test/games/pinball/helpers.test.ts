@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WALLS } from '../../src/pinball/table.ts';
+import { WALLS } from '../../../src/games/pinball/table.ts';
 import { engineWith, placeBall, playGame, seeded } from './helpers.ts';
 
 /** 테스트용 난수 — 씨앗마다 고르게 다른 수열이 나와야 봇과 엔진이 여러 경우를 겪는다 */

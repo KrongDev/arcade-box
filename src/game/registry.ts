@@ -1,5 +1,6 @@
 import { breakout } from '../games/breakout/module.ts';
 import type { GameModule, PixelPicture } from '../games/contract.ts';
+import { pinball } from '../games/pinball/module.ts';
 import { iconGrid } from '../ui/pixel/arcadeIconData.ts';
 
 /**
@@ -49,12 +50,9 @@ function fromModule(m: GameModule): Pick<GameDef, 'name' | 'description' | 'icon
 export const GAMES: GameDef[] = [
   {
     id: 'pinball',
-    name: '핀볼',
-    description: '플리퍼로 공을 튕겨 점수를 모아요',
-    icon: iconGrid('pinball').map,
+    ...fromModule(pinball),
     unlock: null,
     playable: true,
-    boards: [{ id: 'pinball', label: '핀볼' }],
   },
   {
     id: 'minesweeper',

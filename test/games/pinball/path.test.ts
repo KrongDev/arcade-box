@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { makeTrack, trackAt } from '../../src/pinball/path.ts';
+import { makeTrack, trackAt } from '../../../src/games/pinball/path.ts';
 
 /** 정해진 길(레일·킥백) — 점을 이은 길을 부드럽게 만들고, 지나온 거리로 위치와 방향을 구한다 */
 

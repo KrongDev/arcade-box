@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cameraTarget, focusBall, snapCamera, stepCamera } from '../../src/pinball/camera.ts';
-import { PinballEngine } from '../../src/pinball/engine.ts';
-import { FLIPPER_Y, LANE_X, TABLE_H, VIEW_H } from '../../src/pinball/table.ts';
+import { cameraTarget, focusBall, snapCamera, stepCamera } from '../../../src/games/pinball/camera.ts';
+import { PinballEngine } from '../../../src/games/pinball/engine/index.ts';
+import { FLIPPER_Y, LANE_X, TABLE_H, VIEW_H } from '../../../src/games/pinball/table.ts';
 import { reactiveBot, seeded } from './helpers.ts';
 
 /** 화면이 공을 따라가는 방식 — 판(1300)이 화면(700)보다 길어서 세로로 0~600만큼 움직인다 */

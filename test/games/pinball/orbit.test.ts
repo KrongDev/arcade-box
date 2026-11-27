@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BALL_SAVE_TIME, BONUS_COINS, BONUS_ORDER, MAX_COINS_PER_RUN, POINTS } from '../../src/pinball/rules.ts';
-import { BALL_R } from '../../src/pinball/rules.ts';
-import { FLIPPERS, SAUCERS, SLINGS, SPINNER, TABLE_H } from '../../src/pinball/table.ts';
+import { BALL_SAVE_TIME, BONUS_COINS, BONUS_ORDER, MAX_COINS_PER_RUN, POINTS } from '../../../src/games/pinball/rules.ts';
+import { BALL_R } from '../../../src/games/pinball/rules.ts';
+import { FLIPPERS, SAUCERS, SLINGS, SPINNER, TABLE_H } from '../../../src/games/pinball/table.ts';
 import { clearBalls, engineWith, ofType, placeBall, run } from './helpers.ts';
 
 /** 돌아가는 길의 스피너와 보너스 구멍(정해진 차례대로 보상) */

@@ -4,7 +4,7 @@ import * as breakout from '../src/games/breakout/rules.ts';
 import { CATALOG } from '../src/game/catalog.ts';
 import { GAMES } from '../src/game/registry.ts';
 import { COIN_VALUE, DIFFICULTIES } from '../src/minesweeper/board.ts';
-import * as pinball from '../src/pinball/engine.ts';
+import * as pinball from '../src/games/pinball/engine/index.ts';
 
 /**
  * 앱과 서버가 같은 규칙을 쓰는지 — 서버가 정본이고, 값이 어긋나면 기록·코인이 거절된다.
