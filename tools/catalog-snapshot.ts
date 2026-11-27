@@ -13,16 +13,31 @@ type Handler = (req: unknown, res: unknown) => Promise<void>;
 
 const server = (path: string) => new URL(`../server/${path}`, import.meta.url).href;
 
+/**
+ * 서버 소스 하나를 가져온다. 서버의 의존성이 없으면 무엇을 하면 되는지 알려 준다
+ * (앱 테스트의 왕복 테스트와 목록 테스트도 이것으로 가져온다).
+ */
+export async function importServer<T>(path: string): Promise<T> {
+  try {
+    return (await import(server(path))) as T;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 'ERR_MODULE_NOT_FOUND') {
+      throw new Error(`서버 소스 server/${path}를 가져오지 못했어요. 서버의 의존성을 먼저 설치해 주세요: (cd server && npm ci)`, { cause: err });
+    }
+    throw err;
+  }
+}
+
 export const BUILTIN_FILE = fileURLToPath(new URL('../src/catalog/builtin-catalog.json', import.meta.url));
 
 /** 서버의 처음 자료로 만든 목록 (serverDate는 빈 글) */
 export async function snapshotCatalog(): Promise<unknown> {
-  const { testDb } = (await import(server('test/helpers/db.ts'))) as { testDb(): Promise<{ db: unknown; close(): Promise<void> }> };
-  const { call } = (await import(server('test/helpers/http.ts'))) as { call(h: Handler, method: string, path: string): Promise<{ status: number; body: unknown }> };
-  const { testConfig } = (await import(server('test/account/helpers.ts'))) as { testConfig: Record<string, unknown> };
-  const { seed } = (await import(server('src/seed.ts'))) as { seed(db: unknown): Promise<unknown> };
-  const { buildServer } = (await import(server('src/server.ts'))) as { buildServer(deps: Record<string, unknown>): Handler };
-  const { devVerifier } = (await import(server('src/account/index.ts'))) as { devVerifier(): unknown };
+  const { testDb } = await importServer<{ testDb(): Promise<{ db: unknown; close(): Promise<void> }> }>('test/helpers/db.ts');
+  const { call } = await importServer<{ call(h: Handler, method: string, path: string): Promise<{ status: number; body: unknown }> }>('test/helpers/http.ts');
+  const { testConfig } = await importServer<{ testConfig: Record<string, unknown> }>('test/account/helpers.ts');
+  const { seed } = await importServer<{ seed(db: unknown): Promise<unknown> }>('src/seed.ts');
+  const { buildServer } = await importServer<{ buildServer(deps: Record<string, unknown>): Handler }>('src/server.ts');
+  const { devVerifier } = await importServer<{ devVerifier(): unknown }>('src/account/index.ts');
 
   const { db, close } = await testDb();
   try {

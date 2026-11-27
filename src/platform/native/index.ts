@@ -21,12 +21,9 @@ export function capacitorPlatform(): string {
 }
 
 const storage: KeyValueStore = {
+  // 읽기 실패는 던진다 (없는 것과 가르려고). 쓰기 실패는 플레이를 막지 않는다
   async getItem(key) {
-    try {
-      return (await Preferences.get({ key })).value;
-    } catch {
-      return null;
-    }
+    return (await Preferences.get({ key })).value ?? null;
   },
   async setItem(key, value) {
     try {

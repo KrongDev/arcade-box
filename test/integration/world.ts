@@ -6,6 +6,7 @@ import { createSyncQueue, emitLocalReset, type SyncQueue } from '../../src/sync/
 import { bindWallet } from '../../src/wallet/index.ts';
 import { bindEntitlement } from '../../src/entitlement/index.ts';
 import { memoryStore } from '../helpers/memory-store.ts';
+import { importServer } from '../../tools/catalog-snapshot.ts';
 
 /**
  * 서버를 이 프로세스 안에서 띄우고(PGlite, 처음 자료) 앱의 자료층을 그 서버에 잇는다.
@@ -28,16 +29,15 @@ interface FakeClock {
   advance(ms: number): void;
 }
 
-const server = (path: string) => new URL(`../../server/${path}`, import.meta.url).href;
-const { testDb } = (await import(server('test/helpers/db.ts'))) as { testDb(): Promise<{ db: unknown; close(): Promise<void> }> };
-const { call } = (await import(server('test/helpers/http.ts'))) as {
+const { testDb } = await importServer<{ testDb(): Promise<{ db: unknown; close(): Promise<void> }> }>('test/helpers/db.ts');
+const { call } = await importServer<{
   call(handler: Handler, method: string, path: string, opts?: { token?: string; body?: unknown; headers?: Record<string, string> }): Promise<CallResult>;
-};
-const { fakeClock } = (await import(server('test/helpers/clock.ts'))) as { fakeClock(iso: string): FakeClock };
-const { testConfig } = (await import(server('test/account/helpers.ts'))) as { testConfig: Record<string, unknown> };
-const { seed } = (await import(server('src/seed.ts'))) as { seed(db: unknown): Promise<unknown> };
-const { buildServer } = (await import(server('src/server.ts'))) as { buildServer(deps: Record<string, unknown>): Handler };
-const { devVerifier } = (await import(server('src/account/index.ts'))) as { devVerifier(): unknown };
+}>('test/helpers/http.ts');
+const { fakeClock } = await importServer<{ fakeClock(iso: string): FakeClock }>('test/helpers/clock.ts');
+const { testConfig } = await importServer<{ testConfig: Record<string, unknown> }>('test/account/helpers.ts');
+const { seed } = await importServer<{ seed(db: unknown): Promise<unknown> }>('src/seed.ts');
+const { buildServer } = await importServer<{ buildServer(deps: Record<string, unknown>): Handler }>('src/server.ts');
+const { devVerifier } = await importServer<{ devVerifier(): unknown }>('src/account/index.ts');
 
 export { call };
 export type { Handler };
@@ -55,7 +55,10 @@ export interface World {
   net: { online: boolean; offlinePaths: Set<string>; loseAnswer: Set<string>; requests: string[] };
   /** 대기열이 예약한 다시 보내기 */
   timers: Array<{ fn: () => void; ms: number }>;
-  /** 예약된 다시 보내기를 차례로 돌린다. 기다리는 만큼 서버 시계도 흐른다. 돌린 간격을 돌려준다 */
+  /**
+   * 예약된 다시 보내기를 차례로 돌린다. 기다리는 만큼 서버 시계도 흐른다. 돌린 간격을 돌려준다.
+   * 예약이 부른 보내기만 기다린다 (대기열이 거둔 예약은 아무것도 하지 않는다)
+   */
   runTimers(limit?: number): Promise<number[]>;
   /** 핀볼 한 판을 마친다 (게임이 GameHost.finishRun을 부르는 것과 같다) */
   playPinball(coins: number, score: number): RunOutcome;
@@ -96,7 +99,7 @@ export async function world(): Promise<World> {
   const schedule = (fn: () => void, ms: number) => timers.push({ fn, ms });
 
   let session!: Session;
-  const api = createApiClient({ base: 'http://arcade.test', fetch, token: () => session.token(), renew: () => session.renew() });
+  const api = createApiClient({ base: 'http://arcade.test', fetch, token: () => session.token(), renew: (stale) => session.renew(stale) });
   const unbinds: Array<() => void> = [];
 
   const w: World = {
@@ -116,8 +119,8 @@ export async function world(): Promise<World> {
         delays.push(timer.ms);
         clock.advance(timer.ms);
         timer.fn();
-        await w.queue.flush();
         await settle();
+        await w.queue.whenIdle();
       }
       return delays;
     },
@@ -125,6 +128,8 @@ export async function world(): Promise<World> {
       return finishRun({ report: { boardId: 'pinball', coins, score }, value: score }, { queue: w.queue, ordering: 'higher', newKey, gameVersion: 0 });
     },
     async restart() {
+      // 앞 대기열 객체가 늦게 알리지 않게 멈춘다 (저장은 그대로라 새 대기열이 이어 받는다)
+      if (w.queue) await w.queue.whenIdle();
       for (const off of unbinds.splice(0)) off();
       timers.length = 0;
       session = createSession({ secrets, guest: guestLogin(api), randomSecret: newDeviceSecret });
@@ -138,6 +143,9 @@ export async function world(): Promise<World> {
     },
     ask: (method, path, body) => call(handler, method, path, { token: session.token() ?? undefined, body }),
     async close() {
+      // 보내는 중인 요청과 그 뒤의 다시 받기가 끝난 뒤에 DB를 닫는다 (닫힌 DB에 요청이 가서 다음 테스트로 새지 않게)
+      timers.length = 0;
+      await w.queue.clear();
       for (const off of unbinds.splice(0)) off();
       emitLocalReset();
       playStore.set({ server: {}, local: {} });

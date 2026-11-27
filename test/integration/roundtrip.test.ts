@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { SECRET_KEYS } from '../../src/account/index.ts';
 import type { AttendanceAnswer, Catalog, CatalogGame, CatalogProduct, EquipAnswer, Me, RunAnswer, SessionGrant, SettingsAnswer } from '../../src/api/index.ts';
 import { recordOf, playStore } from '../../src/play/index.ts';
-import { refreshMe, STORAGE_KEYS } from '../../src/sync/index.ts';
+import { refreshMe, STORAGE_KEYS, TOO_FAST_DELAY_MS } from '../../src/sync/index.ts';
 import { walletStore } from '../../src/wallet/index.ts';
 import { world, type World } from './world.ts';
 
@@ -104,7 +104,7 @@ test('왕복: 연결이 끊긴 채 세 판을 넣고 연결되면 세 판이 3�
     await w.queue.flush();
     const delays = await w.runTimers();
     assert.equal(w.queue.state().size, 0, '모두 들어갔다');
-    assert.ok(delays.length >= 2, '판 사이 3초 규칙에 걸려 기다렸다');
+    assert.deepEqual(delays.slice(-2), [TOO_FAST_DELAY_MS, TOO_FAST_DELAY_MS], '판 사이 3초 규칙에 걸려 그때마다 3.5초를 기다렸다');
 
     const me = await serverMe(w);
     assert.equal(me.balance, 60);
@@ -119,7 +119,7 @@ test('왕복: 하루 상한 1,500에 걸리면 서버가 준 코인만큼만 늘
   withWorld(async (w) => {
     await w.session.ensure();
     await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
-    assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-27' });
+    assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-27', known: true });
 
     for (const score of [1000, 2000, 3000]) {
       w.clock.advance(5000);
@@ -138,7 +138,7 @@ test('왕복: 하루 상한 1,500에 걸리면 서버가 준 코인만큼만 늘
     const me = await serverMe(w);
     assert.equal(me.balance, 1500);
     assert.equal(walletStore.get().confirmed, 1500);
-    assert.deepEqual(walletStore.get().today, { earned: 1500, limit: 1500, date: '2026-11-27' });
+    assert.deepEqual(walletStore.get().today, { earned: 1500, limit: 1500, date: '2026-11-27', known: true });
 
     // 더 해도 코인은 0이고 기록은 들어간다
     w.clock.advance(5000);
@@ -150,9 +150,10 @@ test('왕복: 하루 상한 1,500에 걸리면 서버가 준 코인만큼만 늘
     // 서버 날짜가 바뀌면 오늘 번 코인을 서버 값으로 다시 센다
     w.clock.advance(24 * 60 * 60 * 1000);
     await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
-    assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-28' });
+    assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-28', known: true });
     w.clock.advance(5000);
     assert.equal(w.playPinball(400, 100).coins, 400);
+    assert.equal(await w.queue.flush(), true);
   }));
 
 test('왕복: 세션이 끝났거나 깨져 있으면(401) 같은 비밀값으로 다시 받아 같은 사용자로 보낸다', () =>
@@ -262,4 +263,93 @@ test('대기열의 설정과 장착도 서버에 들어간다', () =>
     assert.equal(await w.queue.flush(), true);
     assert.equal(w.queue.state().size, 0);
     assert.deepEqual((await serverMe(w)).equipped, [{ gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.silver' }]);
+  }));
+
+test('왕복: 답을 잃은 판을 다시 보내도(replayed) 지갑은 낡은 잔액으로 돌아가지 않고 서버 잔액과 같다', () =>
+  withWorld(async (w) => {
+    await w.session.ensure();
+    await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
+    w.clock.advance(5000);
+    w.net.loseAnswer.add('POST /v2/me/runs');
+    w.playPinball(65, 900);
+    assert.equal(await w.queue.flush(), false);
+    // 그사이 출석으로 50을 받고 내 상태를 받았다
+    assert.equal((await w.ask('POST', '/v2/me/attendance', { idempotencyKey: 'attend-key-1' })).status, 200);
+    await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
+    assert.equal(walletStore.get().confirmed, 115);
+    // 판을 다시 보낸다: 서버는 처음 답(잔액 65)을 다시 준다. 그 사이에도 화면의 코인은 줄지 않는다
+    const shown: number[] = [];
+    const off = walletStore.subscribe(() => shown.push(walletStore.get().confirmed));
+    assert.equal(await w.queue.flush(), true);
+    off();
+    assert.ok(shown.every((c) => c === 115), `보인 잔액: ${shown.join(', ')}`);
+    assert.equal((await serverMe(w)).balance, 115);
+    assert.equal(walletStore.get().confirmed, 115);
+    assert.equal(walletStore.get().pending, 0);
+  }));
+
+test('왕복: 상한을 채운 날 마지막 판의 답을 잃고 다음 날 다시 보내도 오늘 번 코인은 0이고 다음 판은 깎이지 않는다', () =>
+  withWorld(async (w) => {
+    await w.session.ensure();
+    await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
+    for (const score of [1000, 2000, 3000]) {
+      w.clock.advance(5000);
+      w.playPinball(400, score);
+      await w.queue.flush();
+    }
+    w.clock.advance(5000);
+    w.net.loseAnswer.add('POST /v2/me/runs');
+    w.playPinball(400, 4000);
+    assert.equal(await w.queue.flush(), false);
+    assert.equal((await serverMe(w)).balance, 1500);
+
+    // 다음 날 켠다 (대기열은 그 판을 같은 키로 다시 보낸다)
+    w.clock.advance(24 * 60 * 60 * 1000);
+    await w.restart();
+    await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
+    await w.queue.flush();
+    assert.equal(w.queue.state().size, 0);
+    assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-28', known: true });
+    assert.equal(walletStore.get().confirmed, 1500);
+    w.clock.advance(5000);
+    const next = w.playPinball(400, 100);
+    assert.equal(next.coins, 400);
+    assert.equal(next.capped, false);
+    await w.queue.flush();
+    assert.equal((await serverMe(w)).balance, 1900);
+  }));
+
+test('왕복: 앱을 켜 둔 채 서버의 날이 바뀌면 판의 답을 보고 알아채 내 상태를 다시 받는다', () =>
+  withWorld(async (w) => {
+    await w.session.ensure();
+    await refreshMe({ api: w.api, storage: w.storage, queue: w.queue });
+    for (const score of [1000, 2000, 3000, 4000]) {
+      w.clock.advance(5000);
+      w.playPinball(400, score);
+      await w.queue.flush();
+    }
+    assert.deepEqual(walletStore.get().today, { earned: 1500, limit: 1500, date: '2026-11-27', known: true });
+    w.clock.advance(24 * 60 * 60 * 1000);
+    // 기기는 아직 어제를 알아 이 판을 "다 벌었어요"로 본다 (기기 시계를 보지 않으므로). 서버는 새 날이라 준다
+    w.playPinball(400, 100);
+    assert.equal(await w.queue.flush(), true);
+    assert.deepEqual(walletStore.get().today, { earned: 400, limit: 1500, date: '2026-11-28', known: true }, '판의 답으로 알아채고 내 상태를 다시 받았다');
+    assert.equal(walletStore.get().confirmed, 1900);
+  }));
+
+test('왕복: 서버가 규칙으로 버린 판의 기록은 기기 기록에서 사라지고 다시 받은 서버 기록이 보인다', () =>
+  withWorld(async (w) => {
+    await w.session.ensure();
+    w.clock.advance(5000);
+    w.playPinball(65, 900);
+    await w.queue.flush();
+    w.clock.advance(5000);
+    // 판당 상한을 넘는 코인: 서버가 400 invalid_coins로 거절한다
+    w.playPinball(999999, 777777);
+    assert.equal(recordOf(playStore.get(), 'pinball', 'higher').best, 777777);
+    assert.equal(await w.queue.flush(), true);
+    assert.equal(w.queue.state().size, 0);
+    assert.deepEqual(recordOf(playStore.get(), 'pinball', 'higher'), { best: 900, bestSeconds: null, cleared: false });
+    assert.deepEqual(playStore.get().local, {});
+    assert.equal(JSON.parse(w.storage.data.get(STORAGE_KEYS.records) ?? '{}').pinball, undefined);
   }));

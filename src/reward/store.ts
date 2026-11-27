@@ -18,7 +18,10 @@ export const rewardStore: Store<RewardState> = createStore<RewardState>(INITIAL)
 
 export function bindReward(): () => void {
   const offs = [
-    onMe((me) => rewardStore.set({ attendanceClaimedToday: me.rewards.attendanceClaimedToday, adRewardsLeft: me.rewards.adRewardsLeft, date: me.serverDate })),
+    // 켤 때 저장값으로 편 것은 어느 날의 것인지 모른다 (date null). 출석은 연결돼야 받으니 화면은 받은 뒤의 값을 쓴다
+    onMe((me, meta) =>
+      rewardStore.set({ attendanceClaimedToday: me.rewards.attendanceClaimedToday, adRewardsLeft: me.rewards.adRewardsLeft, date: meta.cached ? null : me.serverDate }),
+    ),
     onLocalReset(() => rewardStore.set(INITIAL)),
   ];
   return () => {

@@ -1,6 +1,7 @@
 import { ApiError, type ApiClient } from '../api/index.ts';
 import type { KeyValueStore } from '../platform/types.ts';
 import { createHub } from './hub.ts';
+import { refreshMe, takeMeStale } from './me.ts';
 import { readQueue, SyncQueue, type QueueOp, type QueueState } from './queue.ts';
 
 /**
@@ -55,7 +56,7 @@ export function sendOp(api: ApiClient, op: QueueOp): Promise<unknown> {
 
 const changeHub = createHub<[QueueState]>();
 const sentHub = createHub<[QueueOp, unknown]>();
-const droppedHub = createHub<[QueueOp, unknown]>();
+const droppedHub = createHub<[QueueOp, unknown, readonly QueueOp[]]>();
 
 /** 대기열의 크기·못 보낸 코인·보내는 중·연결 기다림이 바뀌었을 때 */
 export const onQueueChange = changeHub.on;
@@ -67,12 +68,26 @@ export const emitQueueChange = changeHub.emit;
 export const emitSent = sentHub.emit;
 export const emitDropped = droppedHub.emit;
 
-/** 서버(api)와 기기 저장소에 이은 대기열을 만든다. 켤 때 한 번 만들고 `start()`를 부른다 */
+/** 같은 키를 알아본 서버가 처음 답을 다시 준 것인지 (판·구매·보상의 답에 replayed가 있다) */
+export function isReplayed(answer: unknown): boolean {
+  return typeof answer === 'object' && answer !== null && (answer as { replayed?: unknown }).replayed === true;
+}
+
+/**
+ * 서버(api)와 기기 저장소에 이은 대기열을 만든다. 켤 때 한 번 만들고 `start()`를 부른다.
+ * 대기열을 다 비운 고리에서 서버가 처음 답을 다시 준 판(잔액이 낡음)이나 버린 항목이 있었거나 도메인이 다시 받을 때라고 알렸으면,
+ * 내 상태를 다시 받는다 (flush가 그것까지 기다린다).
+ */
 export function createSyncQueue(deps: { api: ApiClient; storage: KeyValueStore; schedule: (fn: () => void, ms: number) => void }): SyncQueue {
-  return new SyncQueue({
+  const queue: SyncQueue = new SyncQueue({
     send: (op) => sendOp(deps.api, op),
     retryable: keepForRetry,
     tooFast: isTooFast,
+    replayed: isReplayed,
+    needsRefresh: takeMeStale,
+    afterDrain: async () => {
+      await refreshMe({ api: deps.api, storage: deps.storage, queue });
+    },
     load: () => deps.storage.getItem(STORAGE_KEYS.queue),
     save: (ops) => deps.storage.setItem(STORAGE_KEYS.queue, JSON.stringify(ops)),
     schedule: deps.schedule,
@@ -80,6 +95,7 @@ export function createSyncQueue(deps: { api: ApiClient; storage: KeyValueStore; 
     onDropped: emitDropped,
     onChange: emitQueueChange,
   });
+  return queue;
 }
 
 /** 저장소에 있는 대기열 (아직 대기열을 만들기 전, 켤 때 내 상태에 얹으려고) */

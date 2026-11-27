@@ -11,9 +11,14 @@ import { STORAGE_KEYS, storedQueue } from './send.ts';
  * "오늘"은 서버가 준 `serverDate`로만 판단한다. 기기 시계를 보지 않는다 (Review Focus 5).
  */
 
-export type MeListener = (me: Me) => void;
+/** cached: 켤 때 기기에 저장해 둔 것을 편 것이다 (이번 실행에서 서버에게 받은 것이 아니라 "오늘"이 지났을 수 있다) */
+export interface MeMeta {
+  cached: boolean;
+}
 
-const meHub = createHub<[Me]>();
+export type MeListener = (me: Me, meta: MeMeta) => void;
+
+const meHub = createHub<[Me, MeMeta]>();
 
 /** 도메인이 자기 저장소를 등록한다. 끊는 함수를 돌려준다 */
 export function onMe(listener: MeListener): () => void {
@@ -21,8 +26,22 @@ export function onMe(listener: MeListener): () => void {
 }
 
 /** 내 상태를 등록한 곳에 나눠 준다 */
-export function applyMe(me: Me): void {
-  meHub.emit(me);
+export function applyMe(me: Me, meta: MeMeta = { cached: false }): void {
+  meHub.emit(me, meta);
+}
+
+let stale = false;
+
+/** 도메인이 "내 상태를 다시 받을 때"라고 알린다 (예: 판의 답을 보니 서버의 날이 바뀌었다). 대기열이 비면 sync가 다시 받는다 */
+export function markMeStale(): void {
+  stale = true;
+}
+
+/** 다시 받을 때인지 보고 표시를 지운다 */
+export function takeMeStale(): boolean {
+  const was = stale;
+  stale = false;
+  return was;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -118,13 +137,16 @@ export async function refreshMe(deps: { api: ApiClient; storage: KeyValueStore; 
   }
 }
 
-/** 켤 때: 마지막으로 받은 내 상태를 먼저 편다 (못 보낸 설정·장착을 얹어서). 깨져 있으면 아무것도 하지 않는다 */
+/**
+ * 켤 때: 마지막으로 받은 내 상태를 먼저 편다 (못 보낸 설정·장착을 얹어서). 깨져 있으면 아무것도 하지 않는다.
+ * `cached: true`로 나눠 준다: 그 뒤로 서버의 날이 바뀌었을 수 있어 "오늘"의 값은 모르는 것으로 본다.
+ */
 export async function loadCachedMe(storage: KeyValueStore): Promise<void> {
   try {
     const raw = await storage.getItem(STORAGE_KEYS.me);
     if (!raw) return;
     const me = readMe(JSON.parse(raw));
-    if (me) applyMe(overlayPending(me, await storedQueue(storage)));
+    if (me) applyMe(overlayPending(me, await storedQueue(storage)), { cached: true });
   } catch {
     // 깨진 JSON, 읽기 실패: 기본값으로 시작한다
   }

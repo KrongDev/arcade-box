@@ -10,6 +10,7 @@ const run = (key: string, coins = 10, day: string | null = '2026-11-27'): QueueO
   expected: coins,
   day,
   gameVersion: null,
+  value: 1000 + coins,
 });
 
 const offline = () => new ApiError(0, 'network', '연결 없음');
@@ -289,8 +290,10 @@ test('readQueue: 깨진 JSON, 배열이 아닌 값, 모르는 kind, 키가 없�
   ];
   assert.deepEqual(readQueue(JSON.stringify(items)), [good, { kind: 'settings', patch: { sound: false } }, { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' }]);
   // 이미 풀어낸 배열도 받는다. day와 gameVersion이 없던 판은 null로 읽는다
-  const { day: _day, gameVersion: _v, ...noDay } = good as Extract<QueueOp, { kind: 'run' }>;
-  assert.deepEqual(readQueue([noDay]), [{ ...good, day: null, gameVersion: null }]);
+  const { day: _day, gameVersion: _v, value: _value, ...noDay } = good as Extract<QueueOp, { kind: 'run' }>;
+  assert.deepEqual(readQueue([noDay]), [{ ...good, day: null, gameVersion: null, value: null }]);
+  // 기록 값은 숫자나 null만 (기기에서만 쓰는 값이라 서버에 보내지 않는다)
+  assert.deepEqual(readQueue([{ ...good, value: 'x' }]), [{ ...good, value: null }]);
 });
 
 test('깨진 저장값으로 시작해도 죽지 않고 빈 대기열이다', async () => {
@@ -413,4 +416,205 @@ test('저장은 항목이 바뀔 때만 한다 (보내는 중·기다림만 바�
   queue.enqueue(run('key-nnnn1'));
   await queue.flush();
   assert.equal(saves - afterStart, 2, '넣을 때 한 번, 보내서 뺄 때 한 번');
+});
+
+test('여러 곳에서 동시에 flush해도 항목마다 한 번씩만 보낸다 (느린 보내기·느린 저장)', async () => {
+  const sent: string[] = [];
+  const slow = () => new Promise((r) => setTimeout(r, 2));
+  const queue = new SyncQueue({
+    send: async (op) => {
+      await slow();
+      sent.push(op.kind === 'run' ? op.key : op.kind);
+      return {};
+    },
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => null,
+    save: async () => {
+      await slow();
+    },
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  queue.enqueue(run('key-oooo1'));
+  queue.enqueue(run('key-oooo2'));
+  const first = await Promise.all([queue.flush(), queue.flush(), queue.flush()]);
+  assert.deepEqual(first, [true, true, true]);
+  // 앞 고리가 저장을 마무리하는 동안 넣고 다시 flush
+  queue.enqueue(run('key-oooo3'));
+  const again = queue.flush();
+  queue.enqueue(run('key-oooo4'));
+  await Promise.all([again, queue.flush(), queue.flush()]);
+  await queue.flush();
+  assert.deepEqual(sent, ['key-oooo1', 'key-oooo2', 'key-oooo3', 'key-oooo4']);
+});
+
+test('clear는 걸어 둔 다시 보내기 예약도 거둔다 (다음 계정의 첫 실패가 3초부터)', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(offline(), offline(), offline());
+  t.queue.enqueue(run('key-pppp1'));
+  await settle();
+  t.timers.shift()!.fn();
+  await settle();
+  await settle();
+  assert.equal(t.timers.at(-1)?.ms, 10000, '두 번 실패해 10초를 기다리는 중');
+  await t.queue.clear();
+  t.queue.enqueue(run('key-pppp2'));
+  await settle();
+  assert.equal(t.timers.at(-1)?.ms, 3000);
+});
+
+test('버린 항목을 알릴 때 남은 항목을 함께 준다 (기록을 다시 계산하려고)', async () => {
+  const remaining: unknown[] = [];
+  const t = setup();
+  const queue = new SyncQueue({
+    send: async (op) => {
+      if (op.kind === 'run' && op.key === 'key-qqqq1') throw rejected(400, 'invalid_coins');
+      return {};
+    },
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => null,
+    save: async () => undefined,
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: (_op, _error, rest) => remaining.push(rest.map((o) => (o.kind === 'run' ? o.key : o.kind))),
+    onChange: () => undefined,
+  });
+  void t;
+  queue.enqueue(run('key-qqqq1'));
+  queue.enqueue(run('key-qqqq2'));
+  await queue.start();
+  await queue.flush();
+  assert.deepEqual(remaining, [['key-qqqq2']]);
+});
+
+test('afterDrain: 고리 중에 다시 보낸 답(replayed)이나 버림이 있었으면 다 비운 뒤 한 번 부르고, flush가 그것까지 기다린다', async () => {
+  const calls: Array<{ dropped: number; replayed: number }> = [];
+  let answerReplayed = false;
+  let failOnce: unknown = null;
+  const queue = new SyncQueue({
+    send: async () => {
+      if (failOnce) {
+        const e = failOnce;
+        failOnce = null;
+        throw e;
+      }
+      return { replayed: answerReplayed };
+    },
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    replayed: (answer) => (answer as { replayed?: boolean }).replayed === true,
+    afterDrain: async (summary) => {
+      await new Promise((r) => setTimeout(r, 2));
+      calls.push(summary);
+    },
+    load: async () => null,
+    save: async () => undefined,
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  queue.enqueue(run('key-rrrr1'));
+  await queue.flush();
+  assert.deepEqual(calls, [], '보통 답만 왔으면 부르지 않는다');
+
+  answerReplayed = true;
+  queue.enqueue(run('key-rrrr2'));
+  await queue.flush();
+  assert.deepEqual(calls, [{ dropped: 0, replayed: 1 }]);
+
+  // 연결 문제로 남은 동안에는 부르지 않고, 다 비운 고리에서 모아 부른다
+  answerReplayed = false;
+  failOnce = rejected(403, 'game_locked');
+  queue.enqueue(run('key-rrrr3'));
+  await queue.flush();
+  assert.deepEqual(calls.at(-1), { dropped: 1, replayed: 0 });
+  assert.equal(calls.length, 2);
+});
+
+test('whenIdle: 돌고 있는 고리(와 그 뒤의 다시 받기)가 끝날 때까지 기다린다. 돌고 있지 않으면 바로', async () => {
+  let release: (() => void) | null = null;
+  const t = setup({ send: () => new Promise((r) => (release = () => r({}))) });
+  await t.queue.start();
+  await t.queue.whenIdle();
+  t.queue.enqueue(run('key-ssss1'));
+  let idle = false;
+  const waiting = t.queue.whenIdle().then(() => (idle = true));
+  await settle();
+  assert.equal(idle, false);
+  release!();
+  await waiting;
+  assert.equal(t.queue.state().size, 0);
+});
+
+test('저장된 대기열을 읽지 못하면 덮어쓰지 않는다. 그사이 넣은 판은 다음에 읽힐 때 저장된 것과 합친다', async () => {
+  const storedOp = run('key-tttt1', 40);
+  let saved: string | null = JSON.stringify([storedOp]);
+  let readBroken = true;
+  let online = false;
+  const sent: string[] = [];
+  const queue = new SyncQueue({
+    send: async (op) => {
+      if (!online) throw offline();
+      sent.push(op.kind === 'run' ? op.key : op.kind);
+      return {};
+    },
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => {
+      if (readBroken) throw new Error('읽기 실패');
+      return saved;
+    },
+    save: async (ops) => {
+      saved = JSON.stringify(ops);
+    },
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  queue.enqueue(run('key-tttt2', 25));
+  await queue.flush();
+  // 읽지 못한 동안에는 저장하지 않는다: 저장된 판이 그대로다
+  assert.deepEqual(readQueue(saved).map((o) => o.kind === 'run' && o.key), ['key-tttt1']);
+
+  // 다음 flush에서 읽기가 되면 저장된 판을 앞에 합치고 저장한다
+  readBroken = false;
+  await queue.flush();
+  assert.deepEqual(readQueue(saved).map((o) => o.kind === 'run' && o.key), ['key-tttt1', 'key-tttt2']);
+  assert.equal(queue.state().pendingCoins, 65);
+  online = true;
+  assert.equal(await queue.flush(), true);
+  assert.deepEqual(sent, ['key-tttt1', 'key-tttt2']);
+  assert.deepEqual(readQueue(saved), []);
+});
+
+test('읽지 못한 채 clear하면 지우는 것이 뜻이라 빈 대기열을 저장한다', async () => {
+  let saved: string | null = JSON.stringify([run('key-uuuu1')]);
+  const queue = new SyncQueue({
+    send: async () => ({}),
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => {
+      throw new Error('읽기 실패');
+    },
+    save: async (ops) => {
+      saved = JSON.stringify(ops);
+    },
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  await queue.clear();
+  assert.equal(saved, '[]');
 });

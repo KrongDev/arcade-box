@@ -13,7 +13,10 @@ export interface Insets {
   right: number;
 }
 
-/** 키-값 저장소 (기기에 남는다) */
+/**
+ * 키-값 저장소 (기기에 남는다). getItem의 null은 "저장된 것이 없음"뿐이고, 읽기에 실패하면 던진다:
+ * 읽지 못한 것을 없는 것으로 보고 덮어쓰면 못 보낸 판이나 손님 계정을 잃는다.
+ */
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;

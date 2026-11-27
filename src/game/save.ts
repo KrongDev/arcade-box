@@ -59,7 +59,8 @@ export function createDefaultSave(): SaveData {
 }
 
 /** 기기 저장소 (플랫폼 저장소가 실패를 삼킨다 — 저장 실패는 플레이를 막지 않는다) */
-const readRaw = (key: string): Promise<string | null> => platform.storage.getItem(key);
+// 옛 저장은 읽기 실패를 없는 것으로 본다 (지금 동작 그대로. Task 13에서 지운다)
+const readRaw = (key: string): Promise<string | null> => platform.storage.getItem(key).catch(() => null);
 const writeRaw = (key: string, value: string): Promise<void> => platform.storage.setItem(key, value);
 const removeRaw = (key: string): Promise<void> => platform.storage.removeItem(key);
 

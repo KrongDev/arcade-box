@@ -25,20 +25,22 @@ function client(answers: Parameters<typeof fakeFetch>[0], opts: { token?: string
   const f = fakeFetch(answers);
   let token = opts.token === undefined ? 'tok-1' : opts.token;
   let renews = 0;
+  const staleTokens: Array<string | null> = [];
   const api = createApiClient({
     base: 'https://api.example.test',
     fetch: f.fetch,
     token: () => token,
     renew:
       opts.renew ??
-      (async () => {
+      (async (stale: string | null) => {
         renews++;
+        staleTokens.push(stale);
         token = 'tok-2';
         return true;
       }),
     timeoutMs: opts.timeoutMs,
   });
-  return { api, calls: f.calls, renews: () => renews };
+  return { api, calls: f.calls, renews: () => renews, staleTokens };
 }
 
 async function caught(p: Promise<unknown>): Promise<ApiError> {
@@ -117,6 +119,7 @@ test('401을 받으면 renew를 한 번 부르고 같은 요청을 다시 보낸
   assert.equal(ok.renews(), 1);
   assert.equal(ok.calls.length, 2);
   assert.equal(ok.calls[1].headers.authorization, 'Bearer tok-2', '다시 받은 토큰으로 보낸다');
+  assert.deepEqual(ok.staleTokens, ['tok-1'], '실패한 요청이 쓴 토큰을 알려 준다 (그사이 바뀌었으면 다시 받지 않게)');
   assert.equal(ok.calls[1].method, 'PUT');
   assert.equal(ok.calls[1].body, JSON.stringify({ sound: false }));
 

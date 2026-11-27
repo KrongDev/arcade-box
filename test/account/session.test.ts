@@ -205,3 +205,20 @@ test('비밀값과 토큰은 secrets에만 쓰이고 storage에는 쓰이지 않
   assert.ok(!JSON.stringify(s).includes('token-'));
   assert.ok(!String(s).includes('token-'));
 });
+
+test('늦게 온 401: 실패한 요청이 쓴 토큰이 이미 바뀌었으면 다시 받지 않고 참', async () => {
+  const secrets = memoryStore();
+  const g = fakeGuest();
+  const s = createSession({ secrets, guest: g.guest, randomSecret });
+  await s.load();
+  await s.ensure();
+  assert.equal(await s.renew('token-1'), true);
+  assert.equal(s.token(), 'token-2');
+  // 같은 옛 토큰으로 실패한 다른 요청이 뒤늦게 renew를 부른다
+  assert.equal(await s.renew('token-1'), true);
+  assert.equal(s.token(), 'token-2');
+  assert.equal(g.seen.length, 2, '손님 로그인을 더 하지 않는다');
+  // 토큰 없이 보낸 요청의 401인데 그사이 세션이 생겼으면 그것을 쓴다
+  assert.equal(await s.renew(null), true);
+  assert.equal(g.seen.length, 2);
+});

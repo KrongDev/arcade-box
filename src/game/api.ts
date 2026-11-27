@@ -30,7 +30,7 @@ let tokenKey: string | null = null;
 /** 기기 저장 데이터를 연 뒤 부른다 */
 export async function initApi(): Promise<void> {
   tokenKey = 'arcade-box.session.anon';
-  token = await platform.storage.getItem(tokenKey);
+  token = await platform.storage.getItem(tokenKey).catch(() => null);
 }
 
 async function saveToken(value: string | null) {

@@ -25,20 +25,20 @@ test('applyMe: 서버 날짜가 바뀌면 오늘 번 코인을 서버 값으로 
   const off = bindWallet();
   t.after(off);
   applyMe(sampleMe({ serverDate: '2026-11-26', runCoins: { earnedToday: 1400, limit: 1500 } }));
-  assert.deepEqual(walletStore.get().today, { earned: 1400, limit: 1500, date: '2026-11-26' });
+  assert.deepEqual(walletStore.get().today, { earned: 1400, limit: 1500, date: '2026-11-26', known: true });
 
   // 기기 시계를 하루 뒤로 돌려도, 서버가 같은 날짜를 주는 한 오늘은 바뀌지 않는다
   const realNow = Date.now;
   Date.now = () => realNow() + 86_400_000;
   try {
     applyMe(sampleMe({ serverDate: '2026-11-26', runCoins: { earnedToday: 1450, limit: 1500 } }));
-    assert.deepEqual(walletStore.get().today, { earned: 1450, limit: 1500, date: '2026-11-26' });
+    assert.deepEqual(walletStore.get().today, { earned: 1450, limit: 1500, date: '2026-11-26', known: true });
   } finally {
     Date.now = realNow;
   }
 
   applyMe(sampleMe({ serverDate: '2026-11-27', runCoins: { earnedToday: 0, limit: 1500 }, balance: 2000 }));
-  assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-27' });
+  assert.deepEqual(walletStore.get().today, { earned: 0, limit: 1500, date: '2026-11-27', known: true });
   assert.equal(walletStore.get().confirmed, 2000);
 });
 
@@ -114,7 +114,7 @@ test('overlayPending: 같은 게임·자리의 장착은 바꾸고 다른 자리
   });
   const out = overlayPending(me, [
     { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' },
-    { kind: 'run', key: 'key-12345', report: { boardId: 'pinball', coins: 50, score: 10 }, expected: 50, day: null, gameVersion: null },
+    { kind: 'run', key: 'key-12345', report: { boardId: 'pinball', coins: 50, score: 10 }, expected: 50, day: null, gameVersion: null, value: 10 },
   ]);
   assert.deepEqual(out.equipped, [
     { gameId: 'pinball', slot: 'table', productId: 'pinball.table.sunset' },

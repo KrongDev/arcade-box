@@ -24,8 +24,11 @@ export interface ApiClientDeps {
   fetch: typeof fetch;
   /** 지금 세션 토큰. 없으면 null */
   token: () => string | null;
-  /** 세션을 다시 받는다 (같은 기기 비밀값으로). 받았으면 참 */
-  renew: () => Promise<boolean>;
+  /**
+   * 세션을 다시 받는다 (같은 기기 비밀값으로). 받았으면 참.
+   * staleToken은 401을 받은 요청이 쓴 토큰이다: 그사이 다른 요청이 이미 새로 받았으면 다시 받지 않아도 된다
+   */
+  renew: (staleToken: string | null) => Promise<boolean>;
   /** 요청 하나의 시간 제한. 기본 8초 */
   timeoutMs?: number;
 }
@@ -45,10 +48,9 @@ function errorOf(status: number, body: unknown): ApiError {
 export function createApiClient(deps: ApiClientDeps): ApiClient {
   const base = deps.base.replace(/\/+$/, '');
 
-  async function once(method: string, path: string, body: unknown, opts: RequestOpts): Promise<unknown> {
+  async function once(method: string, path: string, body: unknown, opts: RequestOpts, token: string | null): Promise<unknown> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
-    const token = opts.auth ? deps.token() : null;
     if (token !== null) headers.authorization = `Bearer ${token}`;
 
     const controller = new AbortController();
@@ -76,13 +78,14 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   }
 
   async function request<T>(method: string, path: string, body: unknown, opts: RequestOpts = {}): Promise<T> {
+    const token = opts.auth ? deps.token() : null;
     try {
-      return (await once(method, path, body, opts)) as T;
+      return (await once(method, path, body, opts, token)) as T;
     } catch (err) {
       if (!opts.auth || !(err instanceof ApiError) || err.status !== 401 || err.code !== SESSION_EXPIRED) throw err;
       // 세션이 끝났다: 같은 기기 비밀값으로 한 번 다시 받고, 받았으면 같은 요청을 한 번만 다시 보낸다
-      if (!(await deps.renew())) throw err;
-      return (await once(method, path, body, opts)) as T;
+      if (!(await deps.renew(token))) throw err;
+      return (await once(method, path, body, opts, deps.token())) as T;
     }
   }
 

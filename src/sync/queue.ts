@@ -25,6 +25,11 @@ export type QueueOp =
       day: string | null;
       /** 판을 낸 묶음의 버전. 넣을 때 정해 두어야 묶음이 바뀐 뒤 다시 보내도 같은 내용이다 (서버는 다르면 거절한다) */
       gameVersion: number | null;
+      /**
+       * 이 판의 기록 값 (GameHost.finishRun의 value). 서버에 보내지 않고 기기에서만 쓴다:
+       * 서버가 판을 버리면 남은 판들로 기기 기록을 다시 계산한다 (지뢰찾기는 점수를 report에 싣지 않는다)
+       */
+      value: number | null;
     }
   | { kind: 'settings'; patch: { sound?: boolean; haptic?: boolean } }
   | { kind: 'equip'; gameId: string; slot: string; productId: string };
@@ -51,12 +56,22 @@ export interface QueueDeps {
   retryable(error: unknown): boolean;
   /** 판 사이 3초 규칙에 걸린 실패인지 */
   tooFast(error: unknown): boolean;
+  /** 서버가 같은 키를 알아보고 처음 답을 다시 준 것인지 (그 답의 잔액·남은 코인은 지금 값이 아니다) */
+  replayed?(answer: unknown): boolean;
+  /**
+   * 대기열을 다 비운 고리 끝에, 그사이 다시 준 답이나 버린 항목이 있었으면 한 번 부른다 (내 상태를 다시 받으려고).
+   * flush는 이것까지 기다린다
+   */
+  afterDrain?(summary: { dropped: number; replayed: number }): Promise<void>;
+  /** 다 비운 고리 끝에 따로 다시 받을 때인지 (도메인이 알린 것. 보고 나면 지운다) */
+  needsRefresh?(): boolean;
   /** 기기에 저장된 대기열 (깨져 있을 수 있다) */
   load(): Promise<unknown>;
   save(ops: QueueOp[]): Promise<void>;
   schedule(fn: () => void, ms: number): void;
   onSent(op: QueueOp, answer: unknown): void;
-  onDropped(op: QueueOp, error: unknown): void;
+  /** 서버가 규칙으로 거절해 버렸다. remaining은 버린 뒤 남은 항목이다 */
+  onDropped(op: QueueOp, error: unknown, remaining: readonly QueueOp[]): void;
   onChange(state: QueueState): void;
 }
 
@@ -90,7 +105,8 @@ function readOp(v: unknown): QueueOp | null {
       if (typeof v.key !== 'string' || !KEY.test(v.key) || !report || !isCount(v.expected)) return null;
       const day = typeof v.day === 'string' ? v.day : null;
       const gameVersion = typeof v.gameVersion === 'number' && Number.isSafeInteger(v.gameVersion) && v.gameVersion > 0 ? v.gameVersion : null;
-      return { kind: 'run', key: v.key, report, expected: v.expected, day, gameVersion };
+      const value = typeof v.value === 'number' && Number.isFinite(v.value) ? v.value : null;
+      return { kind: 'run', key: v.key, report, expected: v.expected, day, gameVersion, value };
     }
     case 'settings': {
       if (!isObj(v.patch)) return null;
@@ -150,25 +166,43 @@ export class SyncQueue {
   /** clear할 때마다 는다. 그 전에 시작한 보내기의 답은 반영하지 않는다 */
   private generation = 0;
   private started = false;
+  /** 저장된 대기열을 읽었다. 읽기 전에는 저장하지 않는다 */
+  private loaded = false;
   private sent = 0;
   private saving: Promise<void> = Promise.resolve();
+  /** afterDrain에 알릴 것: 지난번 알린 뒤로 버린 항목과 다시 준 답의 수 */
+  private dropped = 0;
+  private replayedCount = 0;
 
   constructor(deps: QueueDeps) {
     this.deps = deps;
   }
 
-  /** 저장된 대기열을 읽고 보내기 시작한다. 그 전에 넣은 것은 뒤에 붙는다 */
+  /**
+   * 저장된 대기열을 읽고 보내기 시작한다. 그 전에 넣은 것은 뒤에 붙는다.
+   * 읽기에 실패하면(저장된 것이 없는 것과 다르다) 저장하지 않는다: 못 보낸 판을 빈 대기열로 덮지 않게 (Review Focus 3).
+   * 그동안 넣은 항목은 메모리에서 보내고, flush 때마다 다시 읽어 보고, 읽히면 저장된 항목과 합친 뒤에 저장한다.
+   */
   async start(): Promise<void> {
-    let stored: QueueOp[] = [];
+    this.started = true;
+    if (!(await this.load())) this.changed(false);
+    void this.flush();
+  }
+
+  /** 저장된 대기열을 읽어 앞에 합친다. 읽었으면 참 */
+  private async load(): Promise<boolean> {
+    let stored: QueueOp[];
     try {
       stored = readQueue(await this.deps.load());
     } catch {
-      stored = [];
+      return false;
     }
-    this.items = [...stored, ...this.items];
-    this.started = true;
+    // 이번 실행에서 넣은 판과 키가 같은 것은 겹친 것이다
+    const keys = new Set(this.items.flatMap((o) => (o.kind === 'run' ? [o.key] : [])));
+    this.items = [...stored.filter((o) => o.kind !== 'run' || !keys.has(o.key)), ...this.items];
+    this.loaded = true;
     this.changed();
-    void this.flush();
+    return true;
   }
 
   enqueue(op: QueueOp): void {
@@ -202,10 +236,19 @@ export class SyncQueue {
     // 앞 고리가 저장을 마무리하는 동안 새 고리를 줄 세운다. 줄 선 고리도 "돌고 있음"이라 다음 flush는 여기에 합류한다
     this.looping = true;
     const next = (this.draining ?? Promise.resolve(true))
-      .then(() => this.drain())
+      .then(async () => {
+        if (this.started && !this.loaded) await this.load();
+        return this.drain();
+      })
       .then(async (done) => {
         // 끝났다고 알리기 전에 저장까지 마친다 (보낸 것이 저장된 대기열에서도 빠진 뒤)
         await this.saving;
+        if (done && this.deps.afterDrain && (this.dropped > 0 || this.replayedCount > 0 || this.deps.needsRefresh?.() === true)) {
+          const summary = { dropped: this.dropped, replayed: this.replayedCount };
+          this.dropped = 0;
+          this.replayedCount = 0;
+          await this.deps.afterDrain(summary).catch(() => undefined);
+        }
         return done;
       });
     this.draining = next;
@@ -215,14 +258,27 @@ export class SyncQueue {
     return next;
   }
 
-  /** 모두 지운다 (계정이 바뀔 때). 보내는 중인 요청이 끝날 때까지 기다리고, 그 답은 반영하지 않는다 */
+  /** 돌고 있는 고리(와 그 뒤의 afterDrain)가 끝날 때까지 기다린다. 보내기를 새로 시작하지 않는다 */
+  async whenIdle(): Promise<void> {
+    while (this.draining) await this.draining;
+  }
+
+  /** 모두 지운다 (계정이 바뀔 때). 보내는 중인 요청이 끝날 때까지 기다리고, 그 답은 반영하지 않는다. 걸어 둔 예약도 거둔다 */
   async clear(): Promise<void> {
     this.generation++;
     this.items = [];
-    if (this.draining) await this.draining;
+    // 지우는 것이 뜻이라 저장된 대기열을 읽지 못했어도 빈 대기열을 저장한다
+    this.loaded = true;
+    this.cancelRetry();
+    // 보내던 고리가 끝나며 옛 계정의 내 상태를 다시 받지 않게 먼저 비운다
+    this.dropped = 0;
+    this.replayedCount = 0;
+    await this.whenIdle();
     this.items = [];
     this.waiting = false;
     this.failures = 0;
+    this.dropped = 0;
+    this.replayedCount = 0;
     this.changed();
     await this.saving;
   }
@@ -245,7 +301,7 @@ export class SyncQueue {
 
   /** 바뀐 것을 알린다. 항목이 바뀌었으면(persist) 저장도 한다 (보내는 중·기다림만 바뀐 것은 저장하지 않는다) */
   private changed(persist = true): void {
-    if (persist) {
+    if (persist && this.loaded) {
       const snapshot = [...this.items];
       this.saving = this.saving.then(() => this.deps.save(snapshot)).catch(() => undefined);
     }
@@ -317,13 +373,15 @@ export class SyncQueue {
         // 서버가 규칙으로 거절했다: 다시 보내도 소용없으니 버린다
         this.cancelRetry();
         this.remove(op);
+        this.dropped++;
         this.changed();
-        this.deps.onDropped(op, error);
+        this.deps.onDropped(op, error, this.ops());
         continue;
       }
       this.inflight = null;
       if (generation !== this.generation) return exit(true);
       this.sent++;
+      if (this.deps.replayed?.(answer)) this.replayedCount++;
       this.cancelRetry();
       this.failures = 0;
       this.waiting = false;

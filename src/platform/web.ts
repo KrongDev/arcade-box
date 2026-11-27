@@ -7,12 +7,9 @@ import type { KeyValueStore, Platform } from './types.ts';
  */
 
 const storage: KeyValueStore = {
+  // 읽기 실패는 던진다 (없는 것과 가르려고). 쓰기 실패는 플레이를 막지 않는다
   async getItem(key) {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
+    return window.localStorage.getItem(key);
   },
   async setItem(key, value) {
     try {

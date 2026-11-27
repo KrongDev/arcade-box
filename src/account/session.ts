@@ -14,8 +14,11 @@ export interface Session {
   userId(): string | null;
   /** 세션이 없으면 손님으로 받는다. 연결이 없거나 비밀값 저장소를 쓰지 못하면 false (던지지 않는다) */
   ensure(): Promise<boolean>;
-  /** 401을 받았을 때 같은 비밀값으로 다시 받는다. 동시에 불러도 서버에는 한 번만 간다 */
-  renew(): Promise<boolean>;
+  /**
+   * 401을 받았을 때 같은 비밀값으로 다시 받는다. 동시에 불러도 서버에는 한 번만 간다.
+   * staleToken(실패한 요청이 쓴 토큰)을 주면, 그사이 세션이 이미 바뀌었을 때 다시 받지 않고 참을 준다
+   */
+  renew(staleToken?: string | null): Promise<boolean>;
   /** 새 세션으로 바꾼다 (구글 연결 충돌을 정리한 뒤) */
   adopt(next: SessionGrant): Promise<void>;
   /** 새 비밀값으로 새 손님이 될 준비: 세션과 비밀값을 지운다 */
@@ -115,8 +118,9 @@ export function createSession(deps: SessionDeps): Session {
       if (current) return true;
       return login();
     },
-    async renew() {
+    async renew(staleToken) {
       if (inflight) return inflight;
+      if (staleToken !== undefined && current !== null && current.token !== staleToken) return true;
       current = null;
       return login();
     },
