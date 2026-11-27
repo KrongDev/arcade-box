@@ -5,6 +5,7 @@ import {
   backOnStart,
   BUILTIN_KEY,
   CHECK_TIMEOUT_MS,
+  READY_DEADLINE_MS,
   DOWNLOAD_WAIT_MS,
   nativeKey,
   RECORD_KEY,
@@ -79,6 +80,56 @@ test('받은 묶음의 갱신하는 길이 예상하지 못한 예외로 끝나�
   assert.deepEqual(next.record().failed, [150]);
   // 실패한 버전으로는 다시 가지 않는다
   assert.ok(!next.log.some((l) => l.startsWith('setNext 150')));
+});
+
+test('받은 묶음으로 켤 때는 페이지가 뜬 뒤 READY_DEADLINE_MS 전에 반드시 ready()에 이른다: 느린 폰에서 답이 늦어도 멀쩡한 묶음이 되돌려지지 않는다', async () => {
+  assert.equal(READY_DEADLINE_MS, 6000);
+  // 페이지가 뜬 뒤 이미 5초가 지났다: 답이 없어도 1초 뒤 ready. 묻기는 그대로 3초까지 기다린다
+  const slow = harness({ ...DOWNLOADED_150, releaseAt: 'never', elapsedAtStart: 5000 });
+  const done = slow.start();
+  await slow.clock.advance(999);
+  assert.ok(!slow.log.includes('ready'));
+  await slow.clock.advance(1);
+  assert.ok(slow.log.includes('ready'));
+  assert.equal(slow.record().trying, null);
+  await slow.clock.advance(2000);
+  assert.equal(await done, 'enter');
+  assert.equal(slow.last().phase, 'offline');
+  assert.deepEqual(slow.record().failed, []);
+  // 이미 6초를 넘었다: 묻기 전에 ready
+  const late = harness({ ...DOWNLOADED_150, release: answer(150), elapsedAtStart: 7000 });
+  assert.equal(await late.run(), 'enter');
+  assert.ok(late.log.indexOf('ready') < late.log.indexOf('fetch null'));
+  // 시간이 넉넉하면 지금처럼 확인이 끝난 뒤 ready
+  const fast = harness({ ...DOWNLOADED_150, release: answer(150), elapsedAtStart: 500 });
+  await fast.run();
+  assert.ok(fast.log.indexOf('fetch null') < fast.log.indexOf('ready'));
+});
+
+test('마감 뒤에 온 답도 정하기에 쓴다: 마감에 ready를 부르고, 받기는 그 뒤에 시작한다', async () => {
+  const h = harness({ ...DOWNLOADED_150, release: answer(200), releaseAt: 2000, elapsedAtStart: 5000, downloads: [{ ms: 300, outcome: 'ok' }] });
+  assert.equal(await h.run(), 'reloading');
+  const ready = h.log.indexOf('ready');
+  const download = h.log.indexOf('download 200 https://api.test/v2/app/bundles/200.zip');
+  assert.ok(ready >= 0 && ready < download);
+  assert.deepEqual(h.log.slice(-3), ['setNext 200', 'record 200', 'reload']);
+});
+
+test('마감 안에 예외가 나면 ready()를 부르지 않는다 (갱신하는 길이 깨진 묶음은 그대로 되돌려진다)', async () => {
+  const h = harness({ ...DOWNLOADED_150, releaseThrows: true, elapsedAtStart: 5000 });
+  assert.equal(await h.run(), 'enter');
+  await h.clock.advance(5000);
+  assert.ok(!h.log.includes('ready'));
+  assert.equal(h.record().trying, 150);
+});
+
+test('방금 받은 묶음의 뒤의 확인도 같은 마감을 따른다', async () => {
+  const h = harness({ current: 200, downloaded: [200], record: { trying: 200 }, builtinStored: { native: NATIVE, version: 100 }, releaseAt: 'never', elapsedAtStart: 5500 });
+  assert.equal(await h.run(), 'enter');
+  assert.ok(!h.log.includes('ready'));
+  await h.clock.advance(500);
+  assert.ok(h.log.includes('ready'));
+  assert.equal(h.record().lastGood, 200);
 });
 
 test('받기·갈아 끼우기보다 ready()가 먼저다 (받는 동안 부품의 10초 시계가 돌지 않게)', async () => {
@@ -297,10 +348,30 @@ test('새 묶음이 켜지지 못해 들어 있던 묶음으로 돌아왔으면:
   assert.equal(h.queries.length, 0);
 });
 
-test('직전 묶음으로 되돌릴 때 그 묶음의 채널·크기 기록을 지우지 않는다 (테스터 묶음이면 TEST가 남는다)', async () => {
-  const h = harness({ current: null, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, appliedStored: { version: 150, channel: 'test', sizeBytes: 900 } });
+test('직전 묶음으로 되돌릴 때 그 묶음의 채널·크기 기록을 지우지 않는다', async () => {
+  const applied = { '150': { channel: 'test', sizeBytes: 900 }, '200': { channel: 'live', sizeBytes: 1200 } };
+  const h = harness({ current: null, downloaded: [150, 200], record: { lastGood: 150, trying: 200 }, appliedStored: applied });
   assert.equal(await h.run(), 'reloading');
-  assert.deepEqual(JSON.parse(h.storage.data.get(APPLIED_KEY)!), { version: 150, channel: 'test', sizeBytes: 900 });
+  assert.deepEqual(JSON.parse(h.storage.data.get(APPLIED_KEY)!), applied);
+});
+
+test('테스터 묶음 A → 새 묶음 B를 갈아 끼움 → B가 켜지지 못해 A로 되돌아옴: A의 TEST가 남는다 (채널·크기는 버전마다 적는다)', async () => {
+  const storage = memoryStore({
+    [RECORD_KEY]: JSON.stringify({ ...EMPTY_RECORD, native: NATIVE, lastGood: 150 }),
+    [BUILTIN_KEY]: JSON.stringify({ native: NATIVE, version: 100 }),
+    [APPLIED_KEY]: JSON.stringify({ '150': { channel: 'test', sizeBytes: 900 } }),
+  });
+  // 1. A(150, 테스터 묶음)에서 B(200)를 받아 갈아 끼운다
+  const a = harness({ current: 150, downloaded: [150], release: answer(200), downloads: [{ ms: 300, outcome: 'ok' }] }, { storage, clock: fakeClock() });
+  assert.equal(await a.run(), 'reloading');
+  // 2. B가 켜지지 못해 부품이 들어 있던 묶음으로 되돌렸다: A로 한 번 더
+  const back = harness({ current: null, downloaded: [150, 200] }, { storage, clock: fakeClock() });
+  assert.equal(await back.run(), 'reloading');
+  assert.ok(back.log.includes('setNext 150'));
+  // 3. A로 다시 떴다: TEST와 크기가 그대로다
+  const again = harness({ current: 150, downloaded: [150, 200], release: answer(150) }, { storage, clock: fakeClock() });
+  assert.equal(await again.run(), 'enter');
+  assert.equal(again.states[0].channel, 'test');
 });
 
 test('직전 묶음으로 되돌리다 reload가 실패하면 바로 연다: 다음에 켤 때 그 묶음이 뜨고, 시도 중 표시가 남아 실패를 알아본다', async () => {
@@ -418,10 +489,15 @@ test('shouldRestartOnResume: 29분 → 거짓, 31분이고 home → 참, 31분�
 });
 
 test('backOnStart: 시작 화면이 떠 있는 동안 뒤로 버튼은 뒤의 메인 화면에 닿지 않는다', () => {
-  // 떠 있음: 앱을 닫는다 (켤 때 처리기가 없을 때의 안드로이드 기본과 같다. 스토어 업데이트 화면도 막다른 곳이 되지 않는다)
-  assert.equal(backOnStart({ visible: true, leaving: false }), 'exit');
+  const s = { visible: true, leaving: false, resumed: false, blocked: false };
+  // 켤 때 떠 있음: 앱을 닫는다 (켤 때 처리기가 없을 때의 안드로이드 기본과 같다)
+  assert.equal(backOnStart(s), 'exit');
   // 메인 화면으로 넘어가는 중: 아무것도 하지 않는다 (보이지 않는 종료 확인 창이 열리지 않게)
-  assert.equal(backOnStart({ visible: true, leaving: true }), 'ignore');
+  assert.equal(backOnStart({ ...s, leaving: true }), 'ignore');
+  // 30분 뒤 다시 밟는 짧은 확인 중: 아무것도 하지 않는다 (메인 화면에서는 종료 확인을 거치니 확인 없이 닫지 않는다)
+  assert.equal(backOnStart({ ...s, resumed: true }), 'ignore');
+  // 스토어 업데이트 화면은 막다른 곳이 되지 않게 다시 밟을 때도 앱을 닫는다
+  assert.equal(backOnStart({ ...s, resumed: true, blocked: true }), 'exit');
   // 시작 화면이 없으면 메인 화면이 받는다
-  assert.equal(backOnStart({ visible: false, leaving: false }), 'pass');
+  assert.equal(backOnStart({ ...s, visible: false }), 'pass');
 });

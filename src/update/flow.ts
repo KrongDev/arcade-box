@@ -1,6 +1,6 @@
 import type { KeyValueStore, Updater } from '../platform/types.ts';
 import { decide, type Decision } from './decide.ts';
-import { isCorrupt, parse, readText, startDownload, versionOfId, write } from './flow-io.ts';
+import { isCorrupt, parse, readApplied, readText, startDownload, versionOfId, withApplied, write } from './flow-io.ts';
 import { keepBundles, onBoot, onCorruptDownload, onReady, onReported, onTry, readRecord, shellApiOf, toReport, type UpdateRecord } from './record.ts';
 import { readRelease, verifyOffer, type Offer } from './verify.ts';
 
@@ -27,6 +27,13 @@ import { readRelease, verifyOffer, type Offer } from './verify.ts';
  */
 
 export const CHECK_TIMEOUT_MS = 3000;
+/**
+ * 받은 묶음이 켜졌다고 알려야 하는 때 (페이지가 뜬 뒤 ms). 부품의 10초 시계는 페이지보다 먼저(웹뷰를 만들 때) 시작하므로 여유를 둔다:
+ * 받은 묶음으로 켤 때 확인이 이때까지 끝나지 않았으면 기다리지 않고 알린다 (이미 지났으면 묻기 전에 알린다). 묻기는 그대로 3초까지
+ * 기다리고, 늦게 온 답도 정하기에 쓴다. 느린 폰과 늦은 답 때문에 멀쩡한 묶음이 되돌려져 실패로 적히지 않게 한다 (검토 2차, 지휘자 결정).
+ * 마감 전에 예외가 나면 그대로 알리지 않는다
+ */
+export const READY_DEADLINE_MS = 6000;
 export const DOWNLOAD_WAIT_MS = 10000;
 export const RESUME_AFTER_MS = 30 * 60 * 1000;
 
@@ -38,8 +45,8 @@ export const RECORD_KEY = 'arcade-box.update';
  */
 export const BUILTIN_KEY = 'arcade-box.update.builtin';
 /**
- * 갈아 끼운 묶음의 채널과 크기. 그 묶음으로 다시 떴을 때는 화면을 서버 답 없이 보여 줘서 적어 둔다:
- * 테스터에게 먼저 준 묶음이면 시작 화면에 TEST, 준비 완료에 100%와 크기
+ * 갈아 끼운 묶음의 채널과 크기 (버전마다, 최근 셋). 그 묶음으로 다시 떴을 때는 화면을 서버 답 없이 보여 줘서 적어 둔다:
+ * 테스터에게 먼저 준 묶음이면 시작 화면에 TEST, 준비 완료에 100%와 크기. 직전 묶음으로 되돌아가도 그 묶음의 값이 남는다
  */
 export const APPLIED_KEY = 'arcade-box.update.applied';
 
@@ -79,6 +86,8 @@ export interface FlowDeps {
   verify?: (offer: Offer, publicKey: string) => Promise<boolean>;
   /** 앞으로 돌아와 다시 밟는 것 (켤 때가 아님): 켤 때의 규칙(onBoot, ready, 지우기)을 건너뛴다 */
   resumed?: boolean;
+  /** 페이지가 뜬 뒤 지난 ms (앱에서는 performance.now()). 받은 묶음이 READY_DEADLINE_MS 안에 켜졌다고 알리도록 묻기를 줄인다 */
+  elapsed(): number;
 }
 
 export type StartupResult = 'enter' | 'reloading' | 'blocked';
@@ -97,13 +106,17 @@ export function shouldRestartOnResume(awayMs: number, screen: string): boolean {
 }
 
 /**
- * 시작 화면이 떠 있는 동안의 뒤로 버튼. 뒤에 그려진 메인 화면에는 닿지 않는다:
- * 떠 있으면 앱을 닫고(켤 때 처리기가 없을 때의 안드로이드 기본과 같다. 스토어 업데이트 화면도 막다른 곳이 되지 않는다),
- * 메인 화면으로 넘어가는 중이면 아무것도 하지 않는다. 시작 화면이 없으면 메인 화면이 받는다(pass)
+ * 시작 화면이 떠 있는 동안의 뒤로 버튼. 뒤에 그려진 메인 화면에는 닿지 않는다 (시작 화면이 없으면 메인 화면이 받는다, pass):
+ * - 메인 화면으로 넘어가는 중: 아무것도 하지 않는다 (보이지 않는 종료 확인 창이 열리지 않게)
+ * - 스토어 업데이트 화면(blocked): 앱을 닫는다 (막다른 곳이 되지 않게)
+ * - 30분 뒤 다시 밟는 짧은 확인(resumed): 아무것도 하지 않는다 (메인 화면에서는 종료 확인을 거치니 확인 없이 닫지 않는다)
+ * - 켤 때: 앱을 닫는다 (켤 때 처리기가 없을 때의 안드로이드 기본과 같다)
  */
-export function backOnStart(state: { visible: boolean; leaving: boolean }): 'exit' | 'ignore' | 'pass' {
+export function backOnStart(state: { visible: boolean; leaving: boolean; resumed: boolean; blocked: boolean }): 'exit' | 'ignore' | 'pass' {
   if (!state.visible) return 'pass';
-  return state.leaving ? 'ignore' : 'exit';
+  if (state.leaving) return 'ignore';
+  if (state.blocked) return 'exit';
+  return state.resumed ? 'ignore' : 'exit';
 }
 
 export async function runStartup(deps: FlowDeps, onState: (state: FlowState) => void): Promise<StartupResult> {
@@ -148,11 +161,15 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
   }
   const current = versionOfId(currentId) ?? builtin;
 
-  const hint = parse(await readText(storage, APPLIED_KEY)) as { version?: unknown; channel?: unknown; sizeBytes?: unknown } | null;
-  const applied = hint?.version === current ? hint : null;
-  let channel: FlowState['channel'] = applied?.channel === 'live' || applied?.channel === 'test' ? applied.channel : null;
-  const appliedSize = typeof applied?.sizeBytes === 'number' && Number.isSafeInteger(applied.sizeBytes) && applied.sizeBytes > 0 ? applied.sizeBytes : 0;
-  const saveApplied = (version: number, ch: 'live' | 'test', sizeBytes: number) => write(storage, APPLIED_KEY, { version, channel: ch, sizeBytes });
+  // 갈아 끼운 묶음의 채널·크기는 버전마다 적는다: 직전 묶음으로 되돌아가도 그 묶음의 TEST와 크기가 남는다
+  let appliedAll = readApplied(parse(await readText(storage, APPLIED_KEY)));
+  const applied = appliedAll[String(current)] ?? null;
+  let channel: FlowState['channel'] = applied?.channel ?? null;
+  const appliedSize = applied?.sizeBytes ?? 0;
+  const saveApplied = (version: number, ch: 'live' | 'test', sizeBytes: number) => {
+    appliedAll = withApplied(appliedAll, version, { channel: ch, sizeBytes });
+    return write(storage, APPLIED_KEY, appliedAll);
+  };
 
   let record = readRecord(await readText(storage, RECORD_KEY));
   // 남길 받은 묶음 (지금 것과 직전에 잘 켜진 것). 켜졌다고 적기 전의 기록으로 정한다: 그래야 직전 것이 남는다
@@ -216,6 +233,33 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
     return { release, offer, decision };
   };
 
+  /**
+   * 받은 묶음: 확인을 돌리고, 예상한 대로 끝나거나 READY_DEADLINE_MS가 되면(먼저 오는 쪽) 켜졌다고 알린다. 이미 마감을 지났으면 묻기 전에 알린다.
+   * 마감 전에 확인이 던지면 알리지 않고 그대로 던진다 (갱신하는 길이 깨진 묶음은 부품이 되돌린다)
+   */
+  const checkThenReady = async () => {
+    const leftMs = Math.max(0, READY_DEADLINE_MS - deps.elapsed());
+    let told = false;
+    const tell = async () => {
+      if (told) return;
+      told = true;
+      await markReady();
+    };
+    if (leftMs <= 0) await tell();
+    const running = check();
+    const first = await Promise.race([
+      running.then(
+        () => 'checked' as const,
+        () => 'threw' as const,
+      ),
+      deps.sleep(leftMs).then(() => 'deadline' as const),
+    ]);
+    if (first === 'deadline') await tell();
+    const result = await running;
+    await tell();
+    return result;
+  };
+
   if (!deps.resumed) {
     const booted = onBoot(record, { native, current, builtin, downloaded });
     record = booted.record;
@@ -246,18 +290,14 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
     if (fresh) {
       // 방금 받은 묶음으로 처음 떴다: 준비 완료부터 이어서 보여 주고, 뒤에서 같은 확인을 돌려(받기는 하지 않는다) 끝나면 알린다
       emit({ phase: 'ready', fresh: true, channel, received: appliedSize, total: appliedSize });
-      void (async () => {
-        await check();
-        await markReady();
-      })().catch(() => undefined);
+      void checkThenReady().catch(() => undefined);
       return 'enter';
     }
   }
 
   emit({ phase: 'check', channel });
   // 여기서 던지면 예상하지 못한 예외다: runStartup이 받아 켜졌다고 알리지 않고 연다
-  const { release, offer, decision } = await check();
-  if (!deps.resumed && !onBuiltin) await markReady();
+  const { release, offer, decision } = deps.resumed || onBuiltin ? await check() : await checkThenReady();
   if (offer !== null && offer.version === current) channel = offer.channel;
 
   // 다시 밟을 때: 뒤에서 받아 정해 둔 버전(trying)을 서버가 더는 주지 않으면(거둠) 풀고 지금 묶음을 다음 묶음으로 둔다

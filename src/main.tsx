@@ -70,6 +70,8 @@ function updateStartup(services: AppServices): Startup {
         now: () => Date.now(),
         sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
         resumed,
+        // 페이지가 뜬 뒤 지난 시간: 받은 묶음이 부품의 10초 안에 켜졌다고 알리도록 묻기를 줄인다
+        elapsed: () => performance.now(),
       },
       onState,
     )

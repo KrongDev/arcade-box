@@ -60,3 +60,30 @@ export function startDownload(updater: Updater, input: { bundleId: string; url: 
 
 /** 받기 실패가 "받은 파일이 깨짐"인지 (플랫폼의 DownloadError.kind). 모르는 것은 아니다 */
 export const isCorrupt = (error: unknown) => typeof error === 'object' && error !== null && (error as { kind?: unknown }).kind === 'corrupt';
+
+/** 갈아 끼운 묶음의 채널·크기 (버전마다). 되돌아간 묶음도 TEST와 크기를 보여 주게 최근 몇 버전을 둔다 */
+export type AppliedMap = Record<string, { channel: 'live' | 'test'; sizeBytes: number }>;
+const APPLIED_KEEP = 3;
+
+/** 저장된 값을 읽는다. 모양이 틀린 항목은 버리고, 옛 모양({version, channel, sizeBytes})도 읽는다 */
+export function readApplied(raw: unknown): AppliedMap {
+  const out: AppliedMap = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const r = raw as Record<string, unknown>;
+  const entries: Array<[unknown, unknown]> = 'version' in r ? [[r.version, r]] : Object.entries(r);
+  for (const [key, value] of entries) {
+    const version = versionOfId(typeof key === 'number' ? String(key) : typeof key === 'string' ? key : null);
+    const v = value as { channel?: unknown; sizeBytes?: unknown } | null;
+    if (version === null || typeof v !== 'object' || v === null) continue;
+    if (v.channel !== 'live' && v.channel !== 'test') continue;
+    const sizeBytes = typeof v.sizeBytes === 'number' && Number.isSafeInteger(v.sizeBytes) && v.sizeBytes > 0 ? v.sizeBytes : 0;
+    out[String(version)] = { channel: v.channel, sizeBytes };
+  }
+  return out;
+}
+
+/** 한 버전을 적은 새 값. 가장 최근 APPLIED_KEEP개만 남긴다 (적은 차례대로) */
+export function withApplied(map: AppliedMap, version: number, entry: AppliedMap[string]): AppliedMap {
+  const rest = Object.entries(map).filter(([k]) => k !== String(version));
+  return Object.fromEntries([...rest, [String(version), entry]].slice(-APPLIED_KEEP));
+}

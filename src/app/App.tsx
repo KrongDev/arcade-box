@@ -67,6 +67,11 @@ function useStartScreen(startup: Startup, screenKind: () => string) {
   const [pullback, setPullback] = useState(false);
   /** 메인 화면으로 넘어가는 중 (시작 화면 층이 아직 있다) */
   const leavingRef = useRef(false);
+  /** 지금 실행의 결과 (뒤로 버튼이 스토어 업데이트 화면을 알아보게) */
+  const resultRef = useRef<StartupResult | null>(null);
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
   const runRef = useRef(0);
   const startRef = useRef(start);
   useEffect(() => {
@@ -111,8 +116,9 @@ function useStartScreen(startup: Startup, screenKind: () => string) {
   useEffect(() => {
     if (!start) return;
     leavingRef.current = false;
+    const resumed = start.resumed;
     return platform.onBack(() => {
-      if (backOnStart({ visible: true, leaving: leavingRef.current }) === 'exit') platform.exit();
+      if (backOnStart({ visible: true, leaving: leavingRef.current, resumed, blocked: resultRef.current === 'blocked' }) === 'exit') platform.exit();
     });
   }, [start]);
 

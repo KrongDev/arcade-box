@@ -115,11 +115,13 @@ export interface Setup {
   resumed?: boolean;
   /** 네이티브 빌드 번호 (기본 '1') */
   nativeBuild?: string;
+  /** 흐름을 시작할 때 페이지가 뜬 뒤 이미 지난 ms (기본 0). 느린 폰 흉내 */
+  elapsedAtStart?: number;
   /** 지금 버전 묻기 코드가 예상하지 못한 예외를 던진다 (깨진 묶음 흉내) */
   releaseThrows?: boolean;
   reloadFails?: boolean;
   /** 저장된 갈아 끼운 묶음의 채널·크기 */
-  appliedStored?: { version: number; channel: string; sizeBytes: number };
+  appliedStored?: Record<string, { channel: string; sizeBytes: number }>;
 }
 
 export function harness(setup: Setup = {}, shared?: { clock: ReturnType<typeof fakeClock>; storage: ReturnType<typeof memoryStore> }) {
@@ -207,6 +209,7 @@ export function harness(setup: Setup = {}, shared?: { clock: ReturnType<typeof f
     sleep: clock.sleep,
     verify: (offer, key) => clock.track(verifyOffer(offer, key)),
     resumed: setup.resumed,
+    elapsed: () => (setup.elapsedAtStart ?? 0) + clock.now(),
   };
   const states: FlowState[] = [];
   return {
