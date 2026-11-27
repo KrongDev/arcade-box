@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SaveProvider } from '../game/SaveProvider';
-import type { GameId } from '../game/registry';
+import { catalogStore, everyoneSet } from '../catalog/index.ts';
+import { entitlementStore, owns } from '../entitlement/index.ts';
 import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
-import Leaderboard from '../pages/Leaderboard';
-import Settings from '../pages/Settings';
+import { fetchLeaderboard } from '../play/index.ts';
+import { LeaderboardScreen, type BoardTab } from '../play/LeaderboardScreen.tsx';
 import { claimAttendance } from '../reward/index.ts';
-import { settingsStore } from '../settings/index.ts';
-import type { QueueOp } from '../sync/index.ts';
+import { eraseMyRecords, settingsStore } from '../settings/index.ts';
+import { SettingsScreen, type SyncStatus } from '../settings/SettingsScreen.tsx';
 import { ShopScreen } from '../shop/ShopScreen.tsx';
+import { resetLocal, type QueueOp } from '../sync/index.ts';
 import { setHapticEnabled } from '../ui/haptic';
 import { setSoundEnabled } from '../ui/sound/engine';
-import { walletStore } from '../wallet/index.ts';
+import { useStore } from '../ui/useStore';
+import { walletStore, type WalletState } from '../wallet/index.ts';
 import type { AppServices } from './boot.ts';
 import { GameScreen } from './GameScreen';
 
@@ -22,7 +24,7 @@ type Screen = { kind: 'home' | 'shop' | 'settings' | 'leaderboard' } | { kind: '
 const LOAD_FAILED = '게임을 열지 못했어요. 다시 눌러 주세요';
 const NOTICE_MS = 3000;
 
-/** 효과음·진동 설정을 소리 엔진과 진동에 바로 반영한다 (표 K3) */
+/** 효과음·진동 설정을 소리 엔진과 진동에 바로 반영한다 (표 K3: 끄면 그 자리에서 꺼진다) */
 function useSettingsEffect(): void {
   useEffect(() => {
     const apply = () => {
@@ -35,12 +37,21 @@ function useSettingsEffect(): void {
   }, []);
 }
 
+const syncStatusOf = (w: WalletState): SyncStatus => (!w.online ? 'offline' : w.pending > 0 || w.sending ? 'sending' : 'synced');
+
+/**
+ * 화면 전환 (스펙 5.5의 app). 화면은 도메인의 화면을 쓰고, 서버·대기열·세션은 켤 때 만든 것(boot.ts)을 넘겨준다.
+ * 뒤로 버튼은 화면마다 받는다 (표 K2): 게임 중이면 일시정지, 창이 떠 있으면 창만 닫고, 그 밖의 화면이면 메인으로, 메인이면 종료 확인.
+ */
 function App({ services }: { services: AppServices }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   // 지금 고른 게임 — 오락기 화면·상점·순위표가 함께 쓴다
   const [game, setGame] = useState<string>('pinball');
   const [notice, setNotice] = useState<string | null>(null);
   useSettingsEffect();
+  const syncStatus = useStore(walletStore, syncStatusOf);
+  const { catalog } = useStore(catalogStore);
+  const { owned } = useStore(entitlementStore);
 
   // 게임 화면이 host를 다시 만들지 않게 같은 함수를 넘긴다
   const goHome = useCallback(() => setScreen({ kind: 'home' }), []);
@@ -67,9 +78,36 @@ function App({ services }: { services: AppServices }) {
     () => ({ api: services.api, queue: services.queue, refreshMe: () => services.refreshMe(), balance: () => walletStore.get().confirmed }),
     [services],
   );
+  const loadBoard = useCallback((boardId: string) => fetchLeaderboard(services.api, boardId), [services]);
+  const erase = useCallback(
+    () =>
+      eraseMyRecords({
+        api: services.api,
+        session: services.session,
+        resetLocal: () => resetLocal({ storage: services.storage, queue: services.queue }),
+        refreshMe: () => services.refreshMe(),
+      }),
+    [services],
+  );
+  // 지운 뒤에는 처음 화면 (맨 위, 첫 게임)
+  const onErased = useCallback(() => {
+    window.scrollTo(0, 0);
+    setGame('pinball');
+    setScreen({ kind: 'home' });
+  }, []);
+
+  // 순위표 탭: 할 수 있는 게임(누구나 가진 게임과 산 게임)의 순위표. 이름은 게임 모듈의 것
+  const boards = useMemo<BoardTab[]>(() => {
+    const everyone = everyoneSet(catalog);
+    return GAME_MODULES.filter((m) => {
+      const product = catalog.games.find((g) => g.id === m.id)?.product;
+      return !!product && (product.access === 'everyone' || owns(product.id, owned, everyone));
+    }).flatMap((m) => m.boards.map((b) => ({ id: b.id, label: b.label, scoreNote: m.scoreNote })));
+  }, [catalog, owned]);
+  const firstBoardOfGame = findGame(game)?.boards[0]?.id ?? '';
 
   return (
-    <SaveProvider>
+    <>
       {screen.kind === 'game' && <GameScreen game={findGame(screen.id)} services={services} onExit={goHome} onLoadError={onLoadError} />}
       {screen.kind === 'shop' && (
         <ShopScreen
@@ -83,8 +121,8 @@ function App({ services }: { services: AppServices }) {
           enqueue={enqueue}
         />
       )}
-      {screen.kind === 'settings' && <Settings onExit={goHome} />}
-      {screen.kind === 'leaderboard' && <Leaderboard game={game as GameId} onExit={goHome} />}
+      {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} erase={erase} onErased={onErased} />}
+      {screen.kind === 'leaderboard' && <LeaderboardScreen boards={boards} initialBoard={firstBoardOfGame} load={loadBoard} onExit={goHome} />}
       {screen.kind === 'home' && (
         <HomeScreen
           modules={GAME_MODULES}
@@ -101,7 +139,7 @@ function App({ services }: { services: AppServices }) {
           notice={notice}
         />
       )}
-    </SaveProvider>
+    </>
   );
 }
 

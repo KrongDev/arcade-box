@@ -29,6 +29,13 @@ test('src의 폴더는 LAYERS나 LEGACY에 있는 것뿐이다', () => {
   assert.deepEqual(show('unknown'), []);
 });
 
+test('구조: LEGACY가 비어 있고 src/game, src/pages, src/components가 없다', () => {
+  assert.deepEqual(LEGACY, []);
+  for (const dir of ['game', 'pages', 'components', 'styles', 'assets', 'arcade']) {
+    assert.ok(!Object.keys(real).some((p) => p.startsWith(`${dir}/`)), `src/${dir}/가 남아 있다`);
+  }
+});
+
 test('LEGACY의 폴더는 src에 실제로 남아 있다 (옮겨서 비면 LEGACY에서 뺀다)', () => {
   for (const dir of LEGACY) assert.ok(Object.keys(real).some((p) => p.startsWith(`${dir}/`)), `src/${dir}/가 없는데 LEGACY에 있다`);
 });
@@ -55,8 +62,7 @@ test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면
       'shop/rules.ts': `import { balance } from '../wallet/index.ts';\nimport type { GameModule } from '../games/contract.ts';\nimport { createStore } from '../ui/store.ts';\nimport { platform } from '../platform';`,
       'home/HomeScreen.tsx': `import { attendance } from '../reward';\nimport { PixelPicture } from '../ui/pixel/PixelPicture.tsx';`,
       'sync/queue.ts': `import { call } from '../api/index.ts';`,
-      'ui/haptic.ts': `import { platform } from '../platform';\nimport { GAMES } from '../game/registry';`,
-      'game/registry.ts': `import { anything } from '../shop/rules.ts';`,
+      'ui/haptic.ts': `import { platform } from '../platform';`,
       'game-kit/useRunOnce.ts': `import type { GameHost } from '../games/contract.ts';\nimport { useRef } from 'react';`,
       'game-kit/dialogs/ScoreResultDialog.tsx': `import { type RunOutcome } from '../../games/contract.ts';`,
     }),
@@ -134,12 +140,14 @@ test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면
   // 11. 약속은 타입으로만: 이름마다 type을 붙인 꼴도 타입 import다
   assert.deepEqual(check({ 'shop/x.ts': `import { type GameModule, type GameHost } from '../games/contract.ts';` }), []);
   assert.deepEqual(check({ 'shop/x.ts': `import { type GameModule, slotKey } from '../games/contract.ts';` }), ['contract: shop/x.ts → games/contract.ts']);
-  // 12. 게임은 아직 옮기지 않은 폴더(LEGACY)도 가져오지 않는다. 필요한 것은 host로 받는다 (타입도 마찬가지)
-  assert.deepEqual(check({ 'games/a/x.ts': `import { useSave } from '../../game/save-context';` }), ['direction: games/a/x.ts → game/save-context']);
-  assert.deepEqual(check({ 'games/a/x.ts': `import type { GameId } from '../../game/registry.ts';` }), ['direction: games/a/x.ts → game/registry.ts']);
-  assert.deepEqual(check({ 'games/contract.ts': `import type { SaveData } from '../game/save.ts';` }), ['direction: games/contract.ts → game/save.ts']);
-  // LEGACY 폴더끼리, LEGACY가 게임을 가져오는 것은 옮기는 동안 본다 (방향 검사에서 뺀다)
-  assert.deepEqual(check({ 'game/catalog.ts': `import { BREAKOUT_ITEMS } from '../games/breakout/items.ts';` }), []);
+  // 12. 옮기는 동안의 옛 폴더(LEGACY) 규칙: 게임은 옛 폴더도 가져오지 않고(필요한 것은 host로 받는다), 옛 폴더끼리는 방향을 보지 않는다
+  const checkLegacy = (sources: Record<string, string>) => findViolations(sources, LAYERS, ['game']).map((v) => `${v.rule}: ${v.from} → ${v.to}`);
+  assert.deepEqual(checkLegacy({ 'games/a/x.ts': `import { useSave } from '../../game/save-context';` }), ['direction: games/a/x.ts → game/save-context']);
+  assert.deepEqual(checkLegacy({ 'games/a/x.ts': `import type { GameId } from '../../game/registry.ts';` }), ['direction: games/a/x.ts → game/registry.ts']);
+  assert.deepEqual(checkLegacy({ 'games/contract.ts': `import type { SaveData } from '../game/save.ts';` }), ['direction: games/contract.ts → game/save.ts']);
+  assert.deepEqual(checkLegacy({ 'game/catalog.ts': `import { BREAKOUT_ITEMS } from '../games/breakout/items.ts';` }), []);
+  // 옛 폴더가 없으면 그 폴더는 모르는 폴더다
+  assert.deepEqual(check({ 'game/registry.ts': `export const x = 1;` }), ['unknown: game/registry.ts → game']);
   // 13. 모르는 폴더 (잡동사니 폴더를 만들지 않는다)
   assert.deepEqual(check({ 'utils/strings.ts': `export const x = 1;` }), ['unknown: utils/strings.ts → utils']);
 });
