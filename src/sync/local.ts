@@ -1,5 +1,6 @@
 import type { KeyValueStore } from '../platform/types.ts';
 import { createHub } from './hub.ts';
+import { forgetServerAnswers } from './me.ts';
 import type { SyncQueue } from './queue.ts';
 import { STORAGE_KEYS } from './send.ts';
 
@@ -15,6 +16,8 @@ export const onLocalReset = resetHub.on;
 export const emitLocalReset = resetHub.emit;
 
 export async function resetLocal(deps: { storage: KeyValueStore; queue: SyncQueue }): Promise<void> {
+  // 앞 계정에게 받는 중이던 답이 비운 뒤에 와서 앞 계정의 코인을 펴지 않게 먼저 표시한다 (그 답은 새로 받는다)
+  forgetServerAnswers();
   await deps.queue.clear();
   for (const key of [STORAGE_KEYS.me, STORAGE_KEYS.records, STORAGE_KEYS.queue]) {
     await deps.storage.removeItem(key).catch(() => undefined);

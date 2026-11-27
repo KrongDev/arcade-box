@@ -49,6 +49,14 @@ export function noteServerWrite(startedAt: number): boolean {
   return fresh;
 }
 
+/**
+ * 계정이 바뀌었다 (resetLocal). 그 전에 출발한 답(내 상태, 판, 출석, 구매)은 앞 계정의 것이라 잔액에 쓰지 않는다:
+ * 쓰기 번호를 올려 두면 받는 중이던 내 상태는 펴지 않고 다시 받고(새 세션으로), 쓰기의 답은 낡은 것으로 본다.
+ */
+export function forgetServerAnswers(): void {
+  epoch++;
+}
+
 let stale = false;
 
 /** 도메인이 "내 상태를 다시 받을 때"라고 알린다 (예: 판의 답을 보니 서버의 날이 바뀌었다). 대기열이 비면 sync가 다시 받는다 */
@@ -149,9 +157,11 @@ export async function refreshMe(deps: { api: ApiClient; storage: KeyValueStore; 
       const epochBefore = epoch;
       const me = readMe(await api.get<unknown>('/v2/me', { auth: true }));
       if (!me) return false;
+      const pending = queue ? queue.ops() : await storedQueue(storage);
+      // 낡았는지 본 바로 그때(사이에 기다림 없이) 편다: 기다리는 사이 계정이 바뀌면(resetLocal) 앞 계정의 것을 펴게 된다
       if ((queue?.sentCount() ?? 0) !== sentBefore || epoch !== epochBefore) continue;
+      applyMe(overlayPending(me, pending));
       await storage.setItem(STORAGE_KEYS.me, JSON.stringify(me)).catch(() => undefined);
-      applyMe(overlayPending(me, queue ? queue.ops() : await storedQueue(storage)));
       return true;
     }
     markMeStale();

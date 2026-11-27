@@ -44,6 +44,8 @@ export async function claimAttendance(deps: { api: ApiClient; newKey: () => stri
     return { kind: 'done', coins };
   } catch (error) {
     if (error instanceof ApiError && error.status === 409 && error.code === 'already_claimed') {
+      // 이미 받음도 서버의 지금 상태를 알려 준 답이다: 쓰기 번호를 올려서, 먼저 출발해 늦게 오는 내 상태(아직 안 받음)를 펴지 않게 한다
+      noteServerWrite(startedAt);
       if (pendingKey === key) pendingKey = null;
       rewardStore.set((s) => ({ ...s, attendanceClaimedToday: true }));
       return { kind: 'already' };

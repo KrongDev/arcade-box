@@ -215,3 +215,23 @@ test('켜기: nudge(게임에서 메인으로 돌아올 때)는 남은 것이 �
   await app.whenSettled();
   assert.equal(server.requests.length, after);
 });
+
+test('켜기: 잠시 뒤 다시 받는 내 상태도 whenSettled가 기다린다 (screens 검토)', async () => {
+  const server = fakeServer();
+  const timers: Array<() => void> = [];
+  const app = await boot({ ...base, storage: memoryStore(), secrets: memoryStore(), fetch: server.fetch, schedule: (fn) => void timers.push(fn) });
+  await app.online;
+  let busy = true;
+  const originalGet = app.api.get.bind(app.api);
+  app.api.get = (async <T,>(path: string, opts?: { auth?: boolean }) => {
+    const answer = await originalGet<T>(path, opts);
+    if (busy && path === '/v2/me') noteServerWrite(writeEpoch());
+    return answer;
+  }) as typeof app.api.get;
+  server.state.balance = 6000;
+  assert.equal(await app.refreshMe(), false);
+  busy = false;
+  timers.splice(0).forEach((fn) => fn());
+  await app.whenSettled();
+  assert.equal(walletStore.get().confirmed, 6000, '다시 받기가 끝난 뒤에 whenSettled가 끝난다');
+});

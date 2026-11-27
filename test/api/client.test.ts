@@ -173,3 +173,15 @@ test('newKey는 ^[A-Za-z0-9_-]{8,64}$에 맞고 두 번 부르면 다르다', ()
   assert.equal(newKey((n) => new Uint8Array(n).fill(255)), '_____________________w');
   assert.equal(newKey((n) => new Uint8Array(n)), 'AAAAAAAAAAAAAAAAAAAAAA');
 });
+
+test('오류 답의 code·message 밖의 값은 detail로 실린다 (link_conflict의 양쪽 요약). 없으면 detail도 없다', async () => {
+  const { api } = client([
+    json(409, { error: { code: 'link_conflict', message: '이미 다른 기록이 있는 계정이에요', account: { coins: 5400, games: 3 }, device: { coins: 120, games: 1 } } }),
+    fail(409, 'linked_elsewhere'),
+  ]);
+  const conflict = await caught(api.post('/v2/auth/link', { provider: 'google', idToken: 'x' }, { auth: true }));
+  assert.equal(conflict.code, 'link_conflict');
+  assert.deepEqual(conflict.detail, { account: { coins: 5400, games: 3 }, device: { coins: 120, games: 1 } });
+  const elsewhere = await caught(api.post('/v2/auth/link', { provider: 'google', idToken: 'x' }, { auth: true }));
+  assert.equal(elsewhere.detail, undefined);
+});

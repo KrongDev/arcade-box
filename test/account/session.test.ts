@@ -222,3 +222,54 @@ test('늦게 온 401: 실패한 요청이 쓴 토큰이 이미 바뀌었으면 �
   assert.equal(await s.renew(null), true);
   assert.equal(g.seen.length, 2);
 });
+
+test('reset·adopt 전에 시작한 손님 로그인의 답은 쓰지 않는다. reset 뒤 ensure는 새 비밀값으로 새로 받는다 (계정이 바뀌는 사이)', async () => {
+  const secrets = memoryStore();
+  const seen: string[] = [];
+  let release: (() => void) | null = null;
+  let n = 0;
+  const s = createSession({
+    secrets,
+    guest: async (deviceSecret) => {
+      seen.push(deviceSecret);
+      n++;
+      const mine = login(n);
+      if (n === 1) await new Promise<void>((r) => (release = r));
+      return mine;
+    },
+    randomSecret,
+  });
+  await s.load();
+  const stale = s.ensure();
+  await new Promise((r) => setTimeout(r, 0));
+  const oldSecret = await secrets.getItem(SECRET_KEYS.deviceSecret);
+  await s.reset();
+  // 새 손님은 앞 로그인을 기다리지 않고 새 비밀값으로 받는다
+  assert.equal(await s.ensure(), true);
+  assert.equal(s.userId(), 'user-2');
+  const newSecret = await secrets.getItem(SECRET_KEYS.deviceSecret);
+  assert.notEqual(newSecret, oldSecret);
+  assert.deepEqual(seen, [oldSecret, newSecret]);
+  release!();
+  assert.equal(await stale, false, '앞 로그인의 답은 버린다');
+  assert.equal(s.userId(), 'user-2', '앞 계정의 세션으로 덮지 않는다');
+  assert.equal(JSON.parse((await secrets.getItem(SECRET_KEYS.session)) ?? 'null').userId, 'user-2');
+
+  // adopt도 같다: 그 전에 시작한 다시 받기(renew)의 답이 새 세션을 덮지 않는다
+  let releaseRenew: (() => void) | null = null;
+  const s2 = createSession({
+    secrets: memoryStore(),
+    guest: async () => {
+      await new Promise<void>((r) => (releaseRenew = r));
+      return login(9);
+    },
+    randomSecret,
+  });
+  await s2.load();
+  const renewing = s2.renew(null);
+  await new Promise((r) => setTimeout(r, 0));
+  await s2.adopt({ userId: 'user-account', token: 'tok-account', expiresAt: '2026-12-27T00:00:00.000Z' });
+  releaseRenew!();
+  await renewing;
+  assert.equal(s2.userId(), 'user-account');
+});

@@ -1,8 +1,8 @@
-import { createSession, guestLogin, newDeviceSecret, type Session } from '../../src/account/index.ts';
+import { bindAccount, createSession, guestLogin, newDeviceSecret, type LinkDeps, type Session } from '../../src/account/index.ts';
 import { createApiClient, newKey, type ApiClient } from '../../src/api/index.ts';
 import type { RunOutcome } from '../../src/games/contract.ts';
 import { finishRun, playStore, startPlay } from '../../src/play/index.ts';
-import { createSyncQueue, emitLocalReset, type SyncQueue } from '../../src/sync/index.ts';
+import { createSyncQueue, emitLocalReset, refreshMe, resetLocal, type SyncQueue } from '../../src/sync/index.ts';
 import { bindWallet } from '../../src/wallet/index.ts';
 import { bindEntitlement } from '../../src/entitlement/index.ts';
 import { memoryStore } from '../helpers/memory-store.ts';
@@ -45,17 +45,14 @@ const { fakeIo } = await importServer<{ fakeIo(): { text(): string } }>('test/he
 export { call };
 export type { Handler };
 
-export interface World {
-  handler: Handler;
-  clock: FakeClock;
+/** 기기 하나: 저장소 둘(일반·비밀값)과 그 위의 세션·대기열. 서버는 같은 것을 함께 쓴다 */
+export interface Device {
   /** 기기의 일반 저장소와 비밀값 저장소 (가짜 둘) */
   storage: ReturnType<typeof memoryStore>;
   secrets: ReturnType<typeof memoryStore>;
   api: ApiClient;
   session: Session;
   queue: SyncQueue;
-  /** 연결: false면 모든 요청이 서버에 닿지 않는다 */
-  net: { online: boolean; offlinePaths: Set<string>; loseAnswer: Set<string>; requests: string[] };
   /** 대기열이 예약한 다시 보내기 */
   timers: Array<{ fn: () => void; ms: number }>;
   /**
@@ -65,12 +62,26 @@ export interface World {
   runTimers(limit?: number): Promise<number[]>;
   /** 핀볼 한 판을 마친다 (게임이 GameHost.finishRun을 부르는 것과 같다) */
   playPinball(coins: number, score: number): RunOutcome;
-  /** 앱을 껐다 켠다: 같은 저장소로 세션과 대기열을 새로 만든다 */
+  /**
+   * 앱을 껐다 켠다: 같은 저장소로 세션과 대기열을 새로 만든다.
+   * 화면의 저장소(지갑·보유·기록)는 모듈 하나라 기기 둘이 함께 쓴다: 켠 기기가 화면에 보이는 기기다
+   */
   restart(): Promise<void>;
-  /** 운영 명령을 이 서버에 낸다 (예: ['product', 'update', 'game.minesweeper', '--status', 'hidden', '--reason', '시험', '--yes']) */
-  admin(argv: string[]): Promise<{ code: number; text: string }>;
+  /** 계정 흐름(연결·로그아웃·삭제)에 넘길 것. googleSignIn은 개발용 확인기와 짝인 `dev:<이름>:<nonce>`를 준다 */
+  linkDeps(googleName: string): LinkDeps;
   /** 서버에 바로 묻는다 (앱을 거치지 않고, 이 기기의 세션 토큰으로) */
   ask(method: string, path: string, body?: unknown): Promise<CallResult>;
+}
+
+export interface World extends Device {
+  handler: Handler;
+  clock: FakeClock;
+  /** 연결: false면 모든 요청이 서버에 닿지 않는다. gate에 둔 경로는 그 약속이 풀릴 때까지 서버에 가지 않는다 */
+  net: { online: boolean; offlinePaths: Set<string>; loseAnswer: Set<string>; requests: string[]; gate: Map<string, Promise<void>> };
+  /** 같은 서버를 쓰는 새 기기 (새 폰, 다시 깐 앱). 화면은 그 기기로 바뀐다 */
+  newDevice(): Promise<Device>;
+  /** 운영 명령을 이 서버에 낸다 (예: ['product', 'update', 'game.minesweeper', '--status', 'hidden', '--reason', '시험', '--yes']) */
+  admin(argv: string[]): Promise<{ code: number; text: string }>;
   close(): Promise<void>;
 }
 
@@ -82,12 +93,14 @@ export async function world(): Promise<World> {
   // 2026-11-27 10:00 KST
   const clock = fakeClock('2026-11-27T01:00:00Z');
   const handler = buildServer({ db, config: testConfig, now: clock, verify: devVerifier() });
-  const net = { online: true, offlinePaths: new Set<string>(), loseAnswer: new Set<string>(), requests: [] as string[] };
+  const net: World['net'] = { online: true, offlinePaths: new Set<string>(), loseAnswer: new Set<string>(), requests: [], gate: new Map() };
 
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
     if (!net.online || net.offlinePaths.has(url.pathname)) throw new TypeError('fetch failed');
+    const gate = net.gate.get(`${method} ${url.pathname}`);
+    if (gate) await gate;
     const headers: Record<string, string> = {};
     new Headers(init?.headers).forEach((v, k) => (headers[k] = v));
     net.requests.push(`${method} ${url.pathname}`);
@@ -98,70 +111,96 @@ export async function world(): Promise<World> {
     return new Response(res.status === 204 ? null : (res.raw as Uint8Array<ArrayBuffer>), { status: res.status, headers: res.headers });
   }) as typeof globalThis.fetch;
 
-  const storage = memoryStore();
-  const secrets = memoryStore();
-  const timers: World['timers'] = [];
-  const schedule = (fn: () => void, ms: number) => timers.push({ fn, ms });
-
-  let session!: Session;
-  const api = createApiClient({ base: 'http://arcade.test', fetch, token: () => session.token(), renew: (stale) => session.renew(stale) });
+  // 화면의 저장소를 잇는 것 (모듈 하나라 지금 화면에 보이는 기기 하나만 잇는다)
   const unbinds: Array<() => void> = [];
+  const devices: Device[] = [];
 
-  const w: World = {
+  function makeDevice(): Device {
+    const storage = memoryStore();
+    const secrets = memoryStore();
+    const timers: Device['timers'] = [];
+    const schedule = (fn: () => void, ms: number) => timers.push({ fn, ms });
+    let session!: Session;
+    const api = createApiClient({ base: 'http://arcade.test', fetch, token: () => session.token(), renew: (stale) => session.renew(stale) });
+    const d: Device = {
+      storage,
+      secrets,
+      api,
+      session: null as unknown as Session,
+      queue: null as unknown as SyncQueue,
+      timers,
+      async runTimers(limit = 50) {
+        const delays: number[] = [];
+        for (let i = 0; i < limit && timers.length > 0; i++) {
+          const timer = timers.shift()!;
+          delays.push(timer.ms);
+          clock.advance(timer.ms);
+          timer.fn();
+          await settle();
+          await d.queue.whenIdle();
+        }
+        return delays;
+      },
+      playPinball(coins, score) {
+        return finishRun({ report: { boardId: 'pinball', coins, score }, value: score }, { queue: d.queue, ordering: 'higher', newKey, gameVersion: 0 });
+      },
+      async restart() {
+        // 앞 대기열 객체가 늦게 알리지 않게 멈춘다 (저장은 그대로라 새 대기열이 이어 받는다)
+        if (d.queue) await d.queue.whenIdle();
+        for (const off of unbinds.splice(0)) off();
+        timers.length = 0;
+        session = createSession({ secrets, guest: guestLogin(api), randomSecret: newDeviceSecret });
+        await session.load();
+        const queue = createSyncQueue({ api, storage, schedule });
+        d.session = session;
+        d.queue = queue;
+        unbinds.push(bindWallet(), bindEntitlement(), bindAccount(), await startPlay(storage));
+        await queue.start();
+        await settle();
+      },
+      linkDeps(googleName) {
+        return {
+          api,
+          session: d.session,
+          queue: d.queue,
+          googleSignIn: async (nonce) => ({ idToken: `dev:${googleName}:${nonce}` }),
+          resetLocal: () => resetLocal({ storage, queue: d.queue }),
+          refreshMe: () => refreshMe({ api, storage, queue: d.queue }),
+        };
+      },
+      ask: (method, path, body) => call(handler, method, path, { token: session.token() ?? undefined, body }),
+    };
+    devices.push(d);
+    return d;
+  }
+
+  const first = makeDevice();
+  const w: World = Object.assign(first, {
     handler,
     clock,
-    storage,
-    secrets,
-    api,
-    session: null as unknown as Session,
-    queue: null as unknown as SyncQueue,
     net,
-    timers,
-    async runTimers(limit = 50) {
-      const delays: number[] = [];
-      for (let i = 0; i < limit && timers.length > 0; i++) {
-        const timer = timers.shift()!;
-        delays.push(timer.ms);
-        clock.advance(timer.ms);
-        timer.fn();
-        await settle();
-        await w.queue.whenIdle();
-      }
-      return delays;
+    async newDevice() {
+      const d = makeDevice();
+      await d.restart();
+      return d;
     },
-    playPinball(coins, score) {
-      return finishRun({ report: { boardId: 'pinball', coins, score }, value: score }, { queue: w.queue, ordering: 'higher', newKey, gameVersion: 0 });
-    },
-    async restart() {
-      // 앞 대기열 객체가 늦게 알리지 않게 멈춘다 (저장은 그대로라 새 대기열이 이어 받는다)
-      if (w.queue) await w.queue.whenIdle();
-      for (const off of unbinds.splice(0)) off();
-      timers.length = 0;
-      session = createSession({ secrets, guest: guestLogin(api), randomSecret: newDeviceSecret });
-      await session.load();
-      const queue = createSyncQueue({ api, storage, schedule });
-      w.session = session;
-      w.queue = queue;
-      unbinds.push(bindWallet(), bindEntitlement(), await startPlay(storage));
-      await queue.start();
-      await settle();
-    },
-    async admin(argv) {
+    async admin(argv: string[]) {
       const io = fakeIo();
       const code = await runCli(argv, allCommands(db, 'test-ops', { dataDir: String(testConfig.dataDir ?? '/tmp/arcade-test'), bundlePublicKey: String(testConfig.bundlePublicKey ?? '') }), io);
       return { code, text: io.text() };
     },
-    ask: (method, path, body) => call(handler, method, path, { token: session.token() ?? undefined, body }),
     async close() {
       // 보내는 중인 요청과 그 뒤의 다시 받기가 끝난 뒤에 DB를 닫는다 (닫힌 DB에 요청이 가서 다음 테스트로 새지 않게)
-      timers.length = 0;
-      await w.queue.clear();
+      for (const d of devices) {
+        d.timers.length = 0;
+        await d.queue.clear();
+      }
       for (const off of unbinds.splice(0)) off();
       emitLocalReset();
       playStore.set({ server: {}, local: {} });
       await close();
     },
-  };
+  });
   // 저장소는 모듈 하나라 처음 상태에서 시작한다
   emitLocalReset();
   playStore.set({ server: {}, local: {} });

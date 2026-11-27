@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ApiError, type ApiClient } from '../../src/api/index.ts';
 import { bindReward, canClaimAttendance, claimAttendance, rewardStore } from '../../src/reward/index.ts';
-import { applyMe, emitLocalReset } from '../../src/sync/index.ts';
+import { applyMe, emitLocalReset, writeEpoch } from '../../src/sync/index.ts';
 import { bindWallet, walletStore } from '../../src/wallet/index.ts';
 import { sampleMe } from '../helpers/sample-me.ts';
 
@@ -88,4 +88,13 @@ test('출석 버튼은 기기 날짜가 아니라 서버가 준 attendanceClaime
   // 서버가 날이 바뀌었다고 알려 줘야 다시 받을 수 있다
   applyMe(sampleMe({ serverDate: '2026-11-28', rewards: { attendanceClaimedToday: false, adRewardsLeft: 0 } }));
   assert.equal(canClaimAttendance(rewardStore.get()), true);
+});
+
+test('claimAttendance: already_claimed도 서버 쓰기로 센다 (먼저 출발한 내 상태가 늦게 와 출석 카드가 "받기"로 돌아가지 않게)', async (t) => {
+  const offs = [bindReward(), bindWallet()];
+  t.after(() => offs.forEach((off) => off()));
+  const before = writeEpoch();
+  const already = fakeApi(() => Promise.reject(new ApiError(409, 'already_claimed', '오늘 출석 보상을 이미 받았어요')));
+  assert.deepEqual(await claimAttendance({ api: already.api, newKey }), { kind: 'already' });
+  assert.notEqual(writeEpoch(), before, '이미 받음도 서버의 상태를 알려 준 쓰기의 답이다');
 });

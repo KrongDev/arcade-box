@@ -7,12 +7,15 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** 오류 답에 code·message 말고 함께 온 값 (예: `link_conflict`의 양쪽 요약). 없으면 undefined */
+  readonly detail?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    if (detail !== undefined) this.detail = detail;
   }
 
   /** 나중에 다시 보내면 될 수도 있는 실패: 서버에 닿지 못함(0), 서버 오류(5xx), 너무 잦음(429) */

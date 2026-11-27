@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { deleteAccount, linkGoogle, logout, type LinkDeps } from '../account/index.ts';
 import { canPlayGame, catalogStore, everyoneSet } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import { GAME_MODULES, findGame } from '../games/index.ts';
@@ -6,8 +7,9 @@ import { HomeScreen } from '../home/HomeScreen.tsx';
 import { fetchLeaderboard } from '../play/index.ts';
 import { LeaderboardScreen, type BoardTab } from '../play/LeaderboardScreen.tsx';
 import { claimAttendance } from '../reward/index.ts';
-import { eraseMyRecords, settingsStore } from '../settings/index.ts';
-import { SettingsScreen, type SyncStatus } from '../settings/SettingsScreen.tsx';
+import { platform } from '../platform';
+import { settingsStore } from '../settings/index.ts';
+import { SettingsScreen, type AccountActions, type SyncStatus } from '../settings/SettingsScreen.tsx';
 import { ShopScreen } from '../shop/ShopScreen.tsx';
 import { resetLocal, type QueueOp } from '../sync/index.ts';
 import { setHapticEnabled } from '../ui/haptic';
@@ -84,16 +86,23 @@ function App({ services }: { services: AppServices }) {
     [services],
   );
   const loadBoard = useCallback((boardId: string) => fetchLeaderboard(services.api, boardId), [services]);
-  const erase = useCallback(
-    () =>
-      eraseMyRecords({
-        api: services.api,
-        session: services.session,
-        resetLocal: () => resetLocal({ storage: services.storage, queue: services.queue }),
-        refreshMe: () => services.refreshMe(),
-      }),
+  // 계정 흐름 (스펙 5.6): 연결·이어 하기·로그아웃·삭제. 구글 로그인 창은 플랫폼의 것 (없으면 버튼을 숨긴다)
+  const linkDeps = useMemo<LinkDeps>(
+    () => ({
+      api: services.api,
+      session: services.session,
+      queue: services.queue,
+      googleSignIn: platform.googleSignIn,
+      resetLocal: () => resetLocal({ storage: services.storage, queue: services.queue }),
+      refreshMe: () => services.refreshMe(),
+    }),
     [services],
   );
+  const account = useMemo<AccountActions>(
+    () => ({ canSignIn: linkDeps.googleSignIn !== null, link: () => linkGoogle(linkDeps), logout: () => logout(linkDeps) }),
+    [linkDeps],
+  );
+  const erase = useCallback(() => deleteAccount(linkDeps), [linkDeps]);
   // 지운 뒤에는 처음 화면 (맨 위, 첫 게임)
   const onErased = useCallback(() => {
     window.scrollTo(0, 0);
@@ -126,7 +135,7 @@ function App({ services }: { services: AppServices }) {
           enqueue={enqueue}
         />
       )}
-      {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} erase={erase} onErased={onErased} />}
+      {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} />}
       {screen.kind === 'leaderboard' && <LeaderboardScreen boards={boards} initialBoard={firstBoardOfGame} load={loadBoard} onExit={goHome} />}
       {screen.kind === 'home' && (
         <HomeScreen

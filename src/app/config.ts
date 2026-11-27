@@ -14,6 +14,8 @@ declare const __APP_CONFIG__: {
   bundleVersion: number;
   devLogin: boolean;
 };
+/** __APP_CONFIG__.devLogin과 같은 값을 홀로 넣은 상수 (vite.config.ts) */
+declare const __DEV_LOGIN__: boolean;
 
 export const config: {
   /** 서버 주소 (끝의 / 없이) */
@@ -27,3 +29,9 @@ export const config: {
   readonly bundleVersion: number;
   readonly devLogin: boolean;
 } = Object.freeze({ ...__APP_CONFIG__ });
+
+/**
+ * 개발용 로그인을 켠 빌드인지 (`config.devLogin`과 같은 값). 빌드할 때 넣은 값을 바로 읽어서 상수로 접힌다:
+ * 꺼진 빌드(운영 `npm run build`)에서는 `if (DEV_LOGIN)` 아래의 코드와 개발용 로그인 파일이 결과물에 들어가지 않는다.
+ */
+export const DEV_LOGIN: boolean = __DEV_LOGIN__;

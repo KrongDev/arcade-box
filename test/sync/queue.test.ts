@@ -618,3 +618,59 @@ test('읽지 못한 채 clear하면 지우는 것이 뜻이라 빈 대기열을 
   await queue.clear();
   assert.equal(saved, '[]');
 });
+
+test('pause: 보내는 중인 것이 끝날 때까지 기다리고, 그 뒤로는 넣어도·예약이 와도·flush해도 보내지 않는다 (계정을 바꾸는 동안)', async () => {
+  let release: (() => void) | null = null;
+  const sent: string[] = [];
+  const t = setup({
+    send: (op) =>
+      new Promise((resolve) => {
+        sent.push((op as { key: string }).key);
+        release = () => resolve({});
+      }),
+  });
+  await t.queue.start();
+  t.queue.enqueue(run('key-pppp1'));
+  t.queue.enqueue(run('key-pppp2'));
+  await settle();
+  assert.deepEqual(sent, ['key-pppp1']);
+  let paused = false;
+  const pausing = t.queue.pause().then((resume) => {
+    paused = true;
+    return resume;
+  });
+  await settle();
+  assert.equal(paused, false, '보내는 중인 판이 끝나기 전에는 멈췄다고 하지 않는다');
+  release!();
+  const resume = await pausing;
+  await settle();
+  assert.deepEqual(sent, ['key-pppp1'], '멈춘 뒤에는 다음 판을 보내지 않는다');
+  t.queue.enqueue(run('key-pppp3'));
+  assert.equal(await t.queue.flush(), false, '멈춘 동안 flush는 보내지 않고 남은 것이 있다고 답한다');
+  await settle();
+  assert.deepEqual(sent, ['key-pppp1']);
+  assert.equal(t.queue.state().size, 2);
+
+  // 다시 열면 남은 것을 보낸다. 두 번 불러도 한 번 연 것이다
+  resume();
+  resume();
+  await settle();
+  assert.deepEqual(sent, ['key-pppp1', 'key-pppp2']);
+  release!();
+  await settle();
+  release!();
+  await t.queue.whenIdle();
+  assert.deepEqual(sent, ['key-pppp1', 'key-pppp2', 'key-pppp3']);
+});
+
+test('pause: 멈춘 동안에도 clear는 된다. 빈 대기열을 다시 열면 아무것도 보내지 않는다', async () => {
+  const t = setup();
+  await t.queue.start();
+  const resume = await t.queue.pause();
+  t.queue.enqueue(run('key-cccc1'));
+  await t.queue.clear();
+  resume();
+  await t.queue.whenIdle();
+  assert.equal(t.sent.length, 0);
+  assert.deepEqual(t.saved(), []);
+});

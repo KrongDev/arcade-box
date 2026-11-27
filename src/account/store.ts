@@ -17,3 +17,8 @@ export function bindAccount(): () => void {
     for (const off of offs) off();
   };
 }
+
+/** 계정 수단(구글, 애플)이 붙어 있는지. 손님뿐이면 거짓 (로그아웃은 계정이 연결된 사람만 보인다) */
+export function isLinked(state: AccountState): boolean {
+  return state.providers.some((p) => p === 'google' || p === 'apple');
+}

@@ -90,4 +90,7 @@ export const webPlatform: Platform = {
   openStore() {
     window.open(STORE_URL, '_blank', 'noopener');
   },
+
+  // 브라우저에는 구글 로그인 창이 없다. 개발용 로그인을 켠 빌드에서만 켤 때 채운다 (platform/index.ts)
+  googleSignIn: null,
 };

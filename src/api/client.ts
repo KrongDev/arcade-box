@@ -39,10 +39,12 @@ export const DEFAULT_TIMEOUT_MS = 8000;
 const SESSION_EXPIRED = 'unauthorized';
 
 function errorOf(status: number, body: unknown): ApiError {
-  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
-  if (!error || typeof error.code !== 'string') return badResponse(status);
-  const message = typeof error.message === 'string' ? error.message.slice(0, 300) : error.code;
-  return new ApiError(status, error.code, message);
+  const error = (body as { error?: Record<string, unknown> } | null)?.error;
+  if (!error || typeof error !== 'object' || typeof error.code !== 'string') return badResponse(status);
+  const { code, message, ...rest } = error;
+  const text = typeof message === 'string' ? message.slice(0, 300) : code;
+  // 서버가 함께 준 값(충돌의 양쪽 요약 등)은 그대로 싣는다. 모양은 쓰는 쪽이 확인한다
+  return new ApiError(status, code, text, Object.keys(rest).length > 0 ? rest : undefined);
 }
 
 export function createApiClient(deps: ApiClientDeps): ApiClient {

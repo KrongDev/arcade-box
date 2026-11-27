@@ -68,6 +68,11 @@ export function createSession(deps: SessionDeps): Session {
   const { secrets } = deps;
   let current: SessionGrant | null = null;
   let inflight: Promise<boolean> | null = null;
+  /**
+   * 세션을 바꾼 횟수 (adopt, reset). 계정이 바뀌기 전에 출발한 손님 로그인의 답은 쓰지 않는다:
+   * 쓰면 로그아웃·삭제한 계정이나 이어 하기 전의 손님 세션으로 되돌아간다 (스펙 5.6)
+   */
+  let generation = 0;
 
   /**
    * 기기 비밀값. 없거나 모양이 틀리면 새로 만들어 저장한다.
@@ -83,25 +88,40 @@ export function createSession(deps: SessionDeps): Session {
     return fresh;
   }
 
-  async function adopt(next: SessionGrant): Promise<void> {
+  async function store(next: SessionGrant): Promise<void> {
     current = next;
     await secrets.setItem(SECRET_KEYS.session, JSON.stringify(next));
   }
 
+  /** 세션이 바뀐다: 진행 중인 손님 로그인은 잊는다 (그 답은 login이 버린다) */
+  function switched(): void {
+    generation++;
+    inflight = null;
+  }
+
   /** 손님으로 세션을 받는다. 겹쳐 부르면 진행 중인 것을 함께 기다린다 */
   function login(): Promise<boolean> {
-    inflight ??= (async () => {
+    if (inflight) return inflight;
+    const started = generation;
+    let attempt: Promise<boolean> | null = null;
+    attempt = (async () => {
       try {
-        await adopt(await deps.guest(await deviceSecret()));
+        const secret = await deviceSecret();
+        if (started !== generation) return false;
+        const next = await deps.guest(secret);
+        // 그사이 세션이 바뀌었다 (이어 하기, 로그아웃, 삭제): 앞 계정의 세션으로 덮지 않는다
+        if (started !== generation) return false;
+        await store(next);
         return true;
       } catch {
         // 연결 없음, 서버 오류, 비밀값 저장소 문제. 무엇이든 세션 없이 계속하고 다음에 다시 받는다
         return false;
       } finally {
-        inflight = null;
+        if (inflight === attempt) inflight = null;
       }
     })();
-    return inflight;
+    inflight = attempt;
+    return attempt;
   }
 
   return {
@@ -124,8 +144,12 @@ export function createSession(deps: SessionDeps): Session {
       current = null;
       return login();
     },
-    adopt,
+    async adopt(next) {
+      switched();
+      await store(next);
+    },
     async reset() {
+      switched();
       current = null;
       await secrets.removeItem(SECRET_KEYS.session);
       await secrets.removeItem(SECRET_KEYS.deviceSecret);

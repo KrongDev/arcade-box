@@ -173,6 +173,8 @@ export class SyncQueue {
   /** afterDrain에 알릴 것: 지난번 알린 뒤로 버린 항목과 다시 준 답의 수 */
   private dropped = 0;
   private replayedCount = 0;
+  /** 멈춤을 건 수 (계정을 바꾸는 동안). 0보다 크면 새 항목을 보내지 않는다 */
+  private paused = 0;
 
   constructor(deps: QueueDeps) {
     this.deps = deps;
@@ -231,6 +233,8 @@ export class SyncQueue {
    * 다 비웠으면 true, 연결 문제(또는 too_fast)로 남았으면 false. 던지지 않는다.
    */
   flush(): Promise<boolean> {
+    // 멈춘 동안에는 보내지 않는다: 돌던 고리가 끝나기를 기다려 남은 것이 있는지만 알린다
+    if (this.paused > 0) return this.whenIdle().then(() => this.items.length === 0);
     // 보내는 고리가 돌고 있으면 함께 기다린다 (그사이 넣은 것도 그 고리가 보낸다). 고리가 이미 끝났으면 그 뒤에 새로 돈다
     if (this.draining && this.looping) return this.draining;
     // 앞 고리가 저장을 마무리하는 동안 새 고리를 줄 세운다. 줄 선 고리도 "돌고 있음"이라 다음 flush는 여기에 합류한다
@@ -256,6 +260,24 @@ export class SyncQueue {
       if (this.draining === next) this.draining = null;
     });
     return next;
+  }
+
+  /**
+   * 보내기를 멈춘다 (계정을 바꾸는 동안: 연결 정리, 로그아웃, 삭제). 보내는 중인 요청(과 그 뒤의 다시 받기)이 끝날 때까지 기다리고,
+   * 그 뒤로는 넣어도·예약이 와도·flush해도 보내지 않는다. 옛 세션으로 출발한 판이 401을 받고 다시 받은 세션(새 계정)으로
+   * 다시 가는 일이 없게, 세션을 바꾸기 전에 부른다. 돌려준 함수로 다시 연다 (여러 번 불러도 한 번). 다시 열 때 남은 것이 있으면 보낸다.
+   */
+  async pause(): Promise<() => void> {
+    this.paused++;
+    await this.whenIdle();
+    let resumed = false;
+    return () => {
+      if (resumed) return;
+      resumed = true;
+      this.paused--;
+      // 멈춘 동안 걸어 둔 다시 보내기는 아무것도 하지 않고 지나갔을 수 있다: 남은 것이 있으면 지금 한 번 보내 본다
+      if (this.paused === 0 && this.started && this.items.length > 0) void this.flush();
+    };
   }
 
   /** 돌고 있는 고리(와 그 뒤의 afterDrain)가 끝날 때까지 기다린다. 보내기를 새로 시작하지 않는다 */
@@ -344,7 +366,8 @@ export class SyncQueue {
       this.looping = false;
       return done;
     };
-    while (this.items.length > 0) {
+    // 멈추면 보내던 것까지만 보내고 고리를 끝낸다 (남은 것은 다시 열 때 보낸다)
+    while (this.items.length > 0 && this.paused === 0) {
       const op = this.items[0];
       this.inflight = op;
       this.changed(false);
@@ -389,6 +412,7 @@ export class SyncQueue {
       this.changed();
       this.deps.onSent(op, answer);
     }
+    if (this.items.length > 0) return exit(false);
     this.looping = false;
     this.failures = 0;
     if (this.waiting) {

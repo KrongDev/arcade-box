@@ -22,7 +22,8 @@ export default defineConfig(({ command, mode }) => {
   const appConfig = resolveAppConfig(file, loadEnv(mode, process.cwd(), 'VITE_'), { dev })
   return {
     plugins: [react()],
-    define: { __APP_CONFIG__: JSON.stringify(appConfig) },
+    // 개발용 로그인은 따로 상수로도 넣는다: 꺼진 빌드에서 조건이 접혀 개발용 로그인 코드가 결과물에 들어가지 않게 (src/app/config.ts의 DEV_LOGIN)
+    define: { __APP_CONFIG__: JSON.stringify(appConfig), __DEV_LOGIN__: JSON.stringify(appConfig.devLogin) },
     build: {
       rolldownOptions: {
         output: { chunkFileNames: gameChunkName },

@@ -108,7 +108,8 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
 
   // 세 번 받아도 그사이 쓰기가 끼어 펴지 못했으면, 잠시 뒤 한 번 더 받는다 (대기열이 비어 있으면 다른 누구도 다시 받지 않는다)
   const RETRY_ME_MS = 1000;
-  const doRefreshMe = (): Promise<boolean> => refreshMe({ api, storage, queue, retryLater: (again) => deps.schedule(() => void track(Promise.resolve(again())), RETRY_ME_MS) });
+  // 다시 받기의 약속도 track한다 (whenSettled가 그것까지 기다리게)
+  const doRefreshMe = (): Promise<boolean> => refreshMe({ api, storage, queue, retryLater: () => deps.schedule(() => void track(doRefreshMe()), RETRY_ME_MS) });
   // 켤 때와 메인 화면을 열 때가 겹쳐도 목록은 한 번만 받는다
   // 켤 때는 저장된 목록이 10분 안의 것이어도 한 번 받는다 (이번 실행에서 받았으면 다시 받지 않는다)
   let catalogInflight: Promise<boolean> | null = null;

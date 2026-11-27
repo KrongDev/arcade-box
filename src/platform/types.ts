@@ -36,6 +36,13 @@ export type HapticKind =
   | 'wiggle'
   | 'confetti';
 
+/**
+ * 구글 로그인 창을 띄워 ID 토큰을 받는다. nonce는 서버가 준 일회용 값이고 토큰에 들어간다.
+ * 사용자가 닫으면 'canceled'. 설정값이 비어 쓸 수 없으면 code가 'not_configured'인 오류를 던진다.
+ * 받은 토큰은 서버에 보내고 나면 놓는다 (저장하지 않는다, 스펙 5.11)
+ */
+export type GoogleSignInFn = (nonce: string) => Promise<{ idToken: string } | 'canceled'>;
+
 export interface Platform {
   kind: PlatformKind;
   /** 보관 자료 (내 상태, 대기열, 목록). 비밀값과 토큰은 넣지 않는다 */
@@ -62,4 +69,10 @@ export interface Platform {
   /** 네이티브 앱 버전 (예: '2.0.0'). 브라우저는 '0.0.0' */
   appVersion(): Promise<string>;
   openStore(): void;
+  /**
+   * 구글 로그인 창. 못 쓰는 곳이면 null이고 화면은 그 버튼을 숨긴다 (스펙 5.4).
+   * 켤 때 설정값을 받아 정해진다 (`configureGoogleSignIn`): 안드로이드는 부품, 브라우저는 개발용 로그인을 켠 빌드에서만,
+   * 아이폰은 부품이 nonce를 넣지 못해(서버가 받지 않는다) null이다
+   */
+  googleSignIn: GoogleSignInFn | null;
 }
