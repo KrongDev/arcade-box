@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { prefersReducedMotion } from '../game-kit/canvas/motion';
-import { useCanvasLoop } from '../game-kit/canvas/useCanvasLoop';
-import { BreakoutEngine, type BreakoutEvent } from '../breakout/engine';
-import { BreakoutFx } from '../breakout/fx';
-import { drawBreakout, P, type BreakoutTheme } from '../breakout/render';
-import { BALLS_PER_GAME, FIELD_H, FIELD_W } from '../breakout/rules';
-import { PauseDialog } from '../game-kit/dialogs/PauseDialog';
-import { ScoreResultDialog } from '../game-kit/dialogs/ScoreResultDialog';
-import { Coin, Pause } from '../ui/icons/gameIcons';
-import { abilityLines } from '../game/catalog';
-import { CURRENCY } from '../game/currency';
-import { breakoutGear, breakoutLooks, equippedItem } from '../game/equipped';
-import { haptic } from '../ui/haptic';
-import { useSave } from '../game/save-context';
-import { playSfx } from '../ui/sound/engine';
-import { useGameControls } from '../game-kit/useGameControls';
-import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
-import { useScoreRun, type ScoreRunResult } from '../game/useScoreRun';
-import '../game-kit/action-game.css';
-import './Breakout.css';
+import type { GameHost, RunOutcome } from '../contract.ts';
+import { prefersReducedMotion } from '../../game-kit/canvas/motion';
+import { useCanvasLoop } from '../../game-kit/canvas/useCanvasLoop';
+import { PauseDialog } from '../../game-kit/dialogs/PauseDialog';
+import { ScoreResultDialog } from '../../game-kit/dialogs/ScoreResultDialog';
+import { useGameControls } from '../../game-kit/useGameControls';
+import { useRunOnce } from '../../game-kit/useRunOnce';
+import { haptic } from '../../ui/haptic';
+import { Pause } from '../../ui/icons/gameIcons';
+import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
+import { playSfx } from '../../ui/sound/engine';
+import { NAV_BAR_OFFSET, useSafeArea } from '../../ui/useSafeArea';
+import { BREAKOUT_COIN } from './coin';
+import { BreakoutEngine, type BreakoutEvent } from './engine';
+import { BreakoutFx } from './fx';
+import { breakoutGear, breakoutLooks, gearNotes } from './gear';
+import { drawBreakout, P, type BreakoutTheme } from './render';
+import { BALLS_PER_GAME, FIELD_H, FIELD_W } from './rules';
+import { playSound } from './sounds';
+import '../../game-kit/action-game.css';
+import './Screen.css';
 
 type Phase = 'playing' | 'paused' | 'over';
 
@@ -39,18 +40,18 @@ const sameHud = (a: Hud, b: Hud) =>
 /** 키보드로 패들을 옮기는 속력 (개발용) */
 const KEY_SPEED = 420;
 
-export default function Breakout({ onExit }: { onExit: () => void }) {
-  const { save } = useSave();
-  const run = useScoreRun('breakout');
-  const looks = breakoutLooks(save);
+export default function BreakoutScreen({ host }: { host: GameHost }) {
+  const onExit = host.exit;
+  const run = useRunOnce(host);
+  const looks = breakoutLooks(host);
   const themeRef = useRef<BreakoutTheme>(looks);
   // 장착한 패들·벽돌의 능력은 판을 시작할 때 정한다
   const [initial] = useState(() => {
-    const gear = breakoutGear(save);
+    const gear = breakoutGear(host);
     return { gear, engine: new BreakoutEngine({ gear }), fx: new BreakoutFx(prefersReducedMotion(), P) };
   });
   const gearRef = useRef(initial.gear);
-  const gearLines = [...abilityLines(equippedItem(save, 'breakout', 'paddle')), ...abilityLines(equippedItem(save, 'breakout', 'bricks'))];
+  const gearLines = gearNotes(host);
   const insets = useSafeArea();
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -65,7 +66,7 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
 
   const [phase, setPhaseState] = useState<Phase>('playing');
   const [hud, setHud] = useState<Hud>(INITIAL_HUD);
-  const [result, setResult] = useState<(ScoreRunResult & { stage: number }) | null>(null);
+  const [result, setResult] = useState<(RunOutcome & { score: number; stage: number }) | null>(null);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -74,7 +75,10 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
 
   /** 이번 판의 점수·코인을 한 번만 저장한다 */
   const { settle: settleRun, reset: resetRun } = run;
-  const settle = useCallback(() => settleRun(engineRef.current.score, engineRef.current.coinsEarned), [settleRun]);
+  const settle = useCallback(() => {
+    const { score, coinsEarned: coins } = engineRef.current;
+    return { score, ...settleRun({ report: { boardId: 'breakout', coins, score }, value: score }) };
+  }, [settleRun]);
 
   const releaseAll = useCallback(() => {
     pointerRef.current = null;
@@ -112,7 +116,7 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
   const launch = useCallback(() => {
     if (phaseRef.current === 'playing' && engineRef.current.launch()) {
       haptic('tickMedium', 0);
-      playSfx('launch');
+      playSound('launch');
     }
   }, []);
 
@@ -121,18 +125,18 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
     switch (ev.type) {
       case 'paddle':
         haptic('tickWeak');
-        playSfx('paddle');
+        playSound('paddle');
         break;
       case 'brickHit':
         haptic('tickMedium');
-        playSfx('brickTough');
+        playSound('brickTough');
         break;
       case 'brickBreak':
         haptic('tickWeak');
-        playSfx('brick');
+        playSound('brick');
         break;
       case 'chain':
-        playSfx('combo');
+        playSound('combo');
         break;
       case 'coin':
         haptic('tap');
@@ -140,18 +144,18 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
         break;
       case 'power':
         haptic('success', 0);
-        playSfx('powerUp');
+        playSound('powerUp');
         break;
       case 'ballLost':
-        playSfx('drain');
+        playSound('drain');
         break;
       case 'lifeLost':
         haptic('error', 0);
-        playSfx('drain');
+        playSound('drain');
         break;
       case 'stageClear':
         haptic('confetti', 0);
-        playSfx('stageClear');
+        playSound('stageClear');
         break;
       case 'gameOver': {
         haptic('error', 0);
@@ -250,7 +254,7 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
     if (pointerRef.current === ev.pointerId) pointerRef.current = null;
   };
 
-  const coinColor = { '--ag-coin': CURRENCY.breakout.lcd } as CSSProperties;
+  const coinColor = { '--ag-coin': BREAKOUT_COIN.lcd } as CSSProperties;
 
   return (
     <div
@@ -275,7 +279,7 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
             ))}
           </span>
           <span className="hud-coins">
-            <Coin game="breakout" /> +{hud.coins}
+            <ArcadeIcon name="coin" coin={BREAKOUT_COIN} size="1em" /> +{hud.coins}
           </span>
         </div>
       </header>
@@ -303,8 +307,9 @@ export default function Breakout({ onExit }: { onExit: () => void }) {
 
       {phase === 'over' && result && (
         <ScoreResultDialog
-          game="breakout"
-          result={result}
+          score={result.score}
+          outcome={result}
+          coin={BREAKOUT_COIN}
           extraRows={
             <div className="result-row">
               <dt>도달한 스테이지</dt>

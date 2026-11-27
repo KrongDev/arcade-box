@@ -30,7 +30,7 @@ export function RewardPopup({
   onClose: () => void;
 }) {
   useEffect(() => {
-    playSfx('powerUp');
+    playSfx('reward');
     haptic('success', 0);
     const t = window.setTimeout(onClose, AUTO_CLOSE_MS);
     return () => window.clearTimeout(t);

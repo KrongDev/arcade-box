@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BRICK_COLS, FIELD_W } from '../../src/breakout/rules.ts';
-import { LAYOUTS, buildStage } from '../../src/breakout/stages.ts';
+import { BRICK_COLS, FIELD_W } from '../../../src/games/breakout/rules.ts';
+import { LAYOUTS, buildStage } from '../../../src/games/breakout/stages.ts';
 import { seeded } from './helpers.ts';
 
 test('모든 스테이지 배치는 한 줄에 10칸이고 쓰는 글자는 . n t 뿐이다', () => {

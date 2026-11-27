@@ -1,8 +1,13 @@
+import { breakout } from '../games/breakout/module.ts';
+import { BREAKOUT_ITEMS } from '../games/breakout/items.ts';
+import type { GameModule, PixelPicture } from '../games/contract.ts';
+import { legacyPreview } from '../components/itemPreview.ts';
 import type { GameId } from './registry.ts';
 
 /**
- * 아이템 카탈로그 — 모든 아이템은 고유 ID를 가진다. v1은 앱 번들에 들어 있고,
- * v2에서는 같은 형식을 서버에서 읽어 온다.
+ * 아이템 카탈로그 — 모든 아이템은 고유 ID를 가진다. 옮긴 게임(games/<id>/)의 아이템은 그 모듈의 정의에
+ * 아래 가격 표를 붙이고, 아직 옮기지 않은 게임의 아이템은 이 파일에 모양까지 그대로 둔다.
+ * Task 12에서 가격과 판매 여부는 서버 목록(catalog/)이 맡고 이 파일은 없어진다.
  *
  * 등급: 무료는 기본, 코인 아이템은 값에 따라 고급·희귀, 유료는 전설.
  * 능력은 코인 얻는 양에만 영향을 준다(점수·순위에는 영향 없음). 지뢰 보호는 판을 이어 가게 해 주지만
@@ -48,29 +53,10 @@ export interface MapLook {
   motif: 'pine' | 'palm' | 'temple' | null;
 }
 
-/** 벽돌깨기 패들 — 몸통·윗면 빛·아래 그림자, 그리고 공 색 */
-export interface PaddleLook {
-  body: string;
-  light: string;
-  shade: string;
-  ballLight: string;
-  ballDark: string;
-}
-
-/** 벽돌깨기 벽돌 — 판 바탕·점 무늬·테두리, 줄마다 바뀌는 벽돌 색(위에서부터 6가지), 단단한 벽돌 색 */
-export interface BrickSetLook {
-  page: string;
-  field: string;
-  dot: string;
-  frame: string;
-  rows: readonly [string, string, string, string, string, string];
-  tough: string;
-}
-
 export interface Ability {
-  /** 핀볼 판: 판 위에 동전이 나오는 빈도 +비율 · 벽돌깨기 벽돌: 동전 벽돌 수 +비율 */
+  /** 핀볼 판: 판 위에 동전이 나오는 빈도 +비율 (벽돌깨기 벽돌의 같은 능력은 games/breakout/items.ts) */
   coinSpawn?: number;
-  /** 핀볼 공·지뢰찾기 발판·벽돌깨기 패들: 동전 하나에서 받는 코인 +비율 */
+  /** 핀볼 공·지뢰찾기 발판: 동전 하나에서 받는 코인 +비율 */
   coinValue?: number;
   /** 지뢰찾기 발판: 지뢰를 밟아도 한 번 막아 준다 */
   shield?: number;
@@ -102,24 +88,34 @@ interface ItemBase {
   effect?: Effect;
 }
 
-export type ShopItem =
+/** 아직 옮기지 않은 게임(핀볼·지뢰찾기)의 아이템 — 모양까지 여기 있다 */
+export type LegacyItem =
   | (ItemBase & { slot: 'table'; look: PinballTableLook })
   | (ItemBase & { slot: 'ball'; look: BallLook })
   | (ItemBase & { slot: 'tile'; look: TileLook })
-  | (ItemBase & { slot: 'map'; look: MapLook })
-  | (ItemBase & { slot: 'paddle'; look: PaddleLook })
-  | (ItemBase & { slot: 'bricks'; look: BrickSetLook });
+  | (ItemBase & { slot: 'map'; look: MapLook });
 
-export type Slot = ShopItem['slot'];
+/** 상점이 보는 아이템 하나 — 게임 모듈의 아이템 정의(ItemDef)에 게임·가격·능력을 붙인 것 */
+export interface ShopItem {
+  id: string;
+  game: GameId;
+  slot: string;
+  name: string;
+  price: Price;
+  ability?: Ability;
+  /** 능력·이펙트 설명 한 줄씩 */
+  notes: string[];
+  preview: () => PixelPicture;
+}
 
-export const SLOT_NAMES: Record<Slot, string> = { table: '판', ball: '공', tile: '발판', map: '맵', paddle: '패들', bricks: '벽돌' };
+export const SLOT_NAMES: Record<LegacyItem['slot'], string> = { table: '판', ball: '공', tile: '발판', map: '맵' };
 
 const FREE: Price = { type: 'free' };
 const coin = (amount: number): Price => ({ type: 'coin', amount });
 /** krw는 사용자가 내는 판매가(부가세 포함)다. 유료 아이템은 아직 팔지 않는다 (결제는 3번 작업) */
 const paid = (krw: number): Price => ({ type: 'paid', krw });
 
-export const CATALOG: ShopItem[] = [
+const LEGACY_ITEMS: LegacyItem[] = [
   // ── 핀볼 — 판: 판 위 동전이 더 자주 나와요 ──
   {
     id: 'pinball.table.classic',
@@ -394,130 +390,34 @@ export const CATALOG: ShopItem[] = [
     effect: { coinGlow: true },
     look: { bg: 'linear-gradient(180deg, #fff4d1 0%, #ffe08a 100%)', ink: '#3d2a00', inkSub: '#7a5a14', motif: 'temple' },
   },
-
-  // ── 벽돌깨기 — 패들: 동전 하나에서 받는 코인이 늘어요 ──
-  {
-    id: 'breakout.paddle.basic',
-    game: 'breakout',
-    slot: 'paddle',
-    name: '기본 패들',
-    price: FREE,
-    look: { body: '#e9ecf2', light: '#ffffff', shade: '#8f97ab', ballLight: '#ffffff', ballDark: '#9aa3b8' },
-  },
-  {
-    id: 'breakout.paddle.mint',
-    game: 'breakout',
-    slot: 'paddle',
-    name: '민트 패들',
-    price: coin(1000),
-    ability: { coinValue: 0.05 },
-    look: { body: '#3ccfa4', light: '#a8f0dc', shade: '#14896a', ballLight: '#ffffff', ballDark: '#7fd8c0' },
-  },
-  {
-    id: 'breakout.paddle.flame',
-    game: 'breakout',
-    slot: 'paddle',
-    name: '불꽃 패들',
-    price: coin(2500),
-    ability: { coinValue: 0.1 },
-    look: { body: '#ff7a3d', light: '#ffc29a', shade: '#b8461a', ballLight: '#fff4d6', ballDark: '#ffb36b' },
-  },
-
-  // ── 벽돌깨기 — 벽돌: 동전 벽돌이 더 많이 나와요 ──
-  {
-    id: 'breakout.bricks.basic',
-    game: 'breakout',
-    slot: 'bricks',
-    name: '기본 벽돌',
-    price: FREE,
-    look: {
-      page: '#14122a',
-      field: '#1d1b3a',
-      dot: '#2b2850',
-      frame: '#a594ff',
-      rows: ['#ff5c86', '#ff9f43', '#ffd93d', '#3ccf7a', '#22b8f0', '#a594ff'],
-      tough: '#8f97ab',
-    },
-  },
-  {
-    id: 'breakout.bricks.pastel',
-    game: 'breakout',
-    slot: 'bricks',
-    name: '파스텔 벽돌',
-    price: coin(1500),
-    ability: { coinSpawn: 0.1 },
-    look: {
-      page: '#1f1630',
-      field: '#2c2042',
-      dot: '#3a2c56',
-      frame: '#ffc6ff',
-      rows: ['#ffb3c7', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#bdb2ff'],
-      tough: '#d6dbe6',
-    },
-  },
-  {
-    id: 'breakout.bricks.gem',
-    game: 'breakout',
-    slot: 'bricks',
-    name: '보석 벽돌',
-    price: coin(3000),
-    ability: { coinSpawn: 0.2 },
-    look: {
-      page: '#0b1220',
-      field: '#111b30',
-      dot: '#1c2a46',
-      frame: '#c8f1ff',
-      rows: ['#e0245e', '#ffb000', '#16c47f', '#2f6bff', '#9b5de5', '#c8f1ff'],
-      tough: '#5b6b8c',
-    },
-  },
 ];
 
-export function getItem(id: string): ShopItem | undefined {
-  return CATALOG.find((i) => i.id === id);
-}
-
-export function slotKey(game: GameId, slot: Slot): string {
-  return `${game}.${slot}`;
-}
-
-export function defaultItem(game: GameId, slot: Slot): ShopItem {
-  const item = CATALOG.find((i) => i.game === game && i.slot === slot && i.price.type === 'free');
-  if (!item) throw new Error(`no default item for ${game}.${slot}`);
-  return item;
-}
-
-export function slotsOf(game: GameId): Slot[] {
-  return Array.from(new Set(CATALOG.filter((i) => i.game === game).map((i) => i.slot)));
-}
-
-export type Tier = 'basic' | 'rare' | 'epic' | 'legend';
-
-export const TIER_NAMES: Record<Tier, string> = { basic: '기본', rare: '고급', epic: '희귀', legend: '전설' };
-
-/** 등급: 무료 기본, 코인 2,000 미만 고급, 그 이상 희귀, 유료 전설 */
-export function tierOf(item: ShopItem): Tier {
-  if (item.price.type === 'free') return 'basic';
-  if (item.price.type === 'paid') return 'legend';
-  return item.price.amount < 2000 ? 'rare' : 'epic';
-}
+/** 옮긴 게임의 가격 (Task 12에서 서버 목록으로 바뀐다) */
+const MODULE_PRICES: Record<string, Price> = {
+  'breakout.paddle.basic': FREE,
+  'breakout.paddle.mint': coin(1000),
+  'breakout.paddle.flame': coin(2500),
+  'breakout.bricks.basic': FREE,
+  'breakout.bricks.pastel': coin(1500),
+  'breakout.bricks.gem': coin(3000),
+};
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** 능력 설명 한 줄씩 — 상점 카드와 장착 안내에 쓴다 */
-export function abilityLines(item: ShopItem): string[] {
+export function abilityLines(item: LegacyItem): string[] {
   const a = item.ability;
   if (!a) return [];
   const out: string[] = [];
-  if (a.coinSpawn) out.push(item.game === 'breakout' ? `동전 벽돌 ${pct(a.coinSpawn)} 더 많이` : `판 위 동전 ${pct(a.coinSpawn)} 더 자주`);
+  if (a.coinSpawn) out.push(`판 위 동전 ${pct(a.coinSpawn)} 더 자주`);
   if (a.coinValue) out.push(`동전 코인 +${pct(a.coinValue)}`);
   if (a.shield) out.push(`지뢰 보호 ${a.shield}번`);
   if (a.extraCoins) out.push(`숨은 동전 +${a.extraCoins.join('·')}개`);
   return out;
 }
 
-/** 이펙트 설명 — 유료 아이템 카드에 쓴다 */
-export function effectLine(item: ShopItem): string | null {
+/** 이펙트 설명 — 유료 아이템 카드에 쓴다 (notes의 마지막 줄) */
+function effectLine(item: LegacyItem): string | null {
   const e = item.effect;
   if (!e) return null;
   if (e.trail === 'fire') return '불꽃 꼬리 · 부딪히면 불꽃';
@@ -529,4 +429,67 @@ export function effectLine(item: ShopItem): string | null {
   if (e.open === 'gold') return '열 때 금가루';
   if (e.coinGlow) return '동전이 금빛으로 빛나요';
   return null;
+}
+
+function fromLegacy(item: LegacyItem): ShopItem {
+  const effect = effectLine(item);
+  return {
+    id: item.id,
+    game: item.game,
+    slot: item.slot,
+    name: item.name,
+    price: item.price,
+    ability: item.ability,
+    notes: effect ? [...abilityLines(item), effect] : abilityLines(item),
+    preview: () => legacyPreview(item),
+  };
+}
+
+function fromModule(game: GameId, module: GameModule, abilities: { id: string; ability?: Ability }[]): ShopItem[] {
+  return module.items.map((item) => {
+    const price = MODULE_PRICES[item.id];
+    if (!price) throw new Error(`no price for ${item.id}`);
+    return { ...item, game, price, ability: abilities.find((a) => a.id === item.id)?.ability };
+  });
+}
+
+/** 지금과 같은 순서(핀볼, 지뢰찾기, 벽돌깨기)의 아이템 목록 */
+export const CATALOG: ShopItem[] = [...LEGACY_ITEMS.map(fromLegacy), ...fromModule('breakout', breakout, BREAKOUT_ITEMS)];
+
+export function getItem(id: string): ShopItem | undefined {
+  return CATALOG.find((i) => i.id === id);
+}
+
+/** 아직 옮기지 않은 게임의 아이템 (모양 포함) */
+export function getLegacyItem(id: string): LegacyItem | undefined {
+  return LEGACY_ITEMS.find((i) => i.id === id);
+}
+
+export function slotKey(game: GameId, slot: string): string {
+  return `${game}.${slot}`;
+}
+
+/** 그 자리의 기본 아이템 (무료 아이템 중 첫 번째) */
+export function defaultItem(game: GameId, slot: string): ShopItem {
+  const item = CATALOG.find((i) => i.game === game && i.slot === slot && i.price.type === 'free');
+  if (!item) throw new Error(`no default item for ${game}.${slot}`);
+  return item;
+}
+
+/** 그 게임의 꾸미기 자리 (상점의 칸 순서) */
+export function slotsOf(game: GameId): { id: string; name: string }[] {
+  if (game === 'breakout') return breakout.slots;
+  const ids = Array.from(new Set(LEGACY_ITEMS.filter((i) => i.game === game).map((i) => i.slot)));
+  return ids.map((id) => ({ id, name: SLOT_NAMES[id] }));
+}
+
+export type Tier = 'basic' | 'rare' | 'epic' | 'legend';
+
+export const TIER_NAMES: Record<Tier, string> = { basic: '기본', rare: '고급', epic: '희귀', legend: '전설' };
+
+/** 등급: 무료 기본, 코인 2,000 미만 고급, 그 이상 희귀, 유료 전설 */
+export function tierOf(item: { price: Price }): Tier {
+  if (item.price.type === 'free') return 'basic';
+  if (item.price.type === 'paid') return 'legend';
+  return item.price.amount < 2000 ? 'rare' : 'epic';
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
-import { ItemPreview } from '../components/ItemPreview';
+import { GameIcon } from '../ui/pixel/ArcadeIcon';
+import { PixelPicture } from '../ui/pixel/PixelPicture';
 import { ChevronLeft } from '../ui/icons/icons';
-import { CATALOG, SLOT_NAMES, TIER_NAMES, abilityLines, effectLine, slotsOf, tierOf, type ShopItem } from '../game/catalog';
+import { CATALOG, TIER_NAMES, slotsOf, tierOf, type ShopItem } from '../game/catalog';
 import { isEquipped, isOwned } from '../game/equipped';
 import { haptic } from '../ui/haptic';
 import { playSfx } from '../ui/sound/engine';
@@ -109,7 +109,7 @@ export default function Shop({
                 className={locked ? 'ab-tab is-locked' : g.id === game ? 'ab-tab is-active' : 'ab-tab'}
                 onClick={() => setGame(g.id)}
               >
-                {locked ? <Lock size={16} /> : <GameIcon id={g.id} size={16} />} {g.name}
+                {locked ? <Lock size={16} /> : <GameIcon icon={g.icon} size={16} />} {g.name}
               </button>
             );
           })}
@@ -118,7 +118,7 @@ export default function Shop({
 
       <section className="shop-balance ab-card" aria-label={`${gameName} 코인`}>
         <p className="shop-balance-label">
-          <GameIcon id={game} size={16} /> {gameName} 코인
+          <GameIcon icon={getGame(game).icon} size={16} /> {gameName} 코인
         </p>
         <p className="shop-balance-amount ab-lcd">
           <Coin game={game} size={32} /> {balance.toLocaleString()}
@@ -127,17 +127,17 @@ export default function Shop({
       </section>
 
       {slotsOf(game).map((slot) => {
-        const items = CATALOG.filter((i) => i.game === game && i.slot === slot && forSale(i));
+        const items = CATALOG.filter((i) => i.game === game && i.slot === slot.id && forSale(i));
         if (items.length === 0) return null;
         return (
-          <section key={slot} className="shop-section" aria-label={SLOT_NAMES[slot]}>
-            <h2 className="shop-section-title">{SLOT_NAMES[slot]}</h2>
+          <section key={slot.id} className="shop-section" aria-label={slot.name}>
+            <h2 className="shop-section-title">{slot.name}</h2>
             <ul className="shop-grid">
               {items.map((item) => (
                 <li key={item.id} className={`shop-item is-${item.price.type}`}>
                   <span className={`shop-item-tier tier-${tierOf(item)}`}>{TIER_NAMES[tierOf(item)]}</span>
                   <span className="shop-item-frame">
-                    <ItemPreview item={item} />
+                    <PixelPicture picture={item.preview()} className="item-preview" />
                   </span>
                   <p className="shop-item-name">{item.name}</p>
                   <ItemPerks item={item} />
@@ -180,7 +180,7 @@ export default function Shop({
             onClick={(ev) => ev.stopPropagation()}
           >
             <div className="shop-confirm-preview">
-              <ItemPreview item={confirming} />
+              <PixelPicture picture={confirming.preview()} className="item-preview" />
             </div>
             <h2 id="shop-confirm-title" className="dialog-title">
               {confirming.name}을 살까요?
@@ -188,7 +188,7 @@ export default function Shop({
             <p className="dialog-body">
               {gameName} 코인 {confirming.price.amount.toLocaleString()}개를 써요. 사면 바로 장착돼요.
             </p>
-            {abilityLines(confirming).length > 0 && <p className="shop-confirm-perks">{abilityLines(confirming).join(' · ')}</p>}
+            {confirming.notes.length > 0 && <p className="shop-confirm-perks">{confirming.notes.join(' · ')}</p>}
             <div className="dialog-actions">
               <button type="button" className="btn btn-primary" onClick={confirmBuy}>
                 사기
@@ -206,21 +206,14 @@ export default function Shop({
 
 /** 아이템 능력·이펙트 한 줄씩 */
 function ItemPerks({ item }: { item: ShopItem }) {
-  const lines = abilityLines(item);
-  const effect = effectLine(item);
-  if (lines.length === 0 && !effect) return <p className="shop-item-perk is-none">꾸미기만 해요</p>;
+  if (item.notes.length === 0) return <p className="shop-item-perk is-none">꾸미기만 해요</p>;
   return (
     <>
-      {lines.map((line) => (
+      {item.notes.map((line) => (
         <p key={line} className="shop-item-perk">
           {line}
         </p>
       ))}
-      {effect && (
-        <p className="shop-item-perk is-effect">
-          <ArcadeIcon name="sparkle" size={16} /> {effect}
-        </p>
-      )}
     </>
   );
 }

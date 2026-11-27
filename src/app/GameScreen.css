@@ -1,0 +1,9 @@
+/* 게임 화면을 읽는 동안의 바탕 — 게임 화면과 같은 자리에 남색만 깐다 */
+.game-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--crt);
+}

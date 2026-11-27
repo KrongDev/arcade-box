@@ -3,6 +3,7 @@ import { haptic } from './haptic';
 import { playSfx } from './sound/engine';
 import { unlockHeadline, unlockName, type UnlockNotice } from '../game/unlocks';
 import { GameIcon } from './pixel/ArcadeIcon';
+import { getGame } from '../game/registry';
 import './styles/game-dialog.css';
 import './styles/unlock.css';
 
@@ -189,7 +190,7 @@ export function UnlockCelebration({ notices, onDone }: { notices: UnlockNotice[]
             </h2>
             <p className="unlock-name">
               <span className="unlock-icon">
-                <GameIcon id={notice.gameId} size={32} />
+                <GameIcon icon={getGame(notice.gameId).icon} size={32} />
               </span>
               {unlockName(notice)}
             </p>

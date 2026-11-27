@@ -103,8 +103,8 @@ export interface Violation {
  * platform은 폰 구현(native/)을 바로 가져오면 브라우저에서도 폰 구현이 돌게 되므로 index로만 쓴다.
  */
 const INDEX_ONLY = new Set([...DOMAINS, 'sync', 'api', 'platform']);
-/** games/contract.ts를 가져오면 안 되는 아래 단 */
-const BELOW_GAMES = new Set(['platform', 'ui', 'game-kit']);
+/** games/contract.ts를 가져오면 안 되는 아래 단. game-kit은 타입으로 가져온다 (useRunOnce(host)와 결과 창) */
+const BELOW_GAMES = new Set(['platform', 'ui']);
 
 /** 경로와 내용의 목록을 받아 기대는 방향을 어긴 import를 모두 돌려준다 */
 export function findViolations(sources: Record<string, string>, layers: Record<string, string[]>, legacy: string[]): Violation[] {
@@ -131,7 +131,12 @@ export function findViolations(sources: Record<string, string>, layers: Record<s
         out.push({ rule: 'direction', from, to });
         continue;
       }
-      if (legacy.includes(b) || !(b in layers)) continue; // 옮기지 않은 폴더, 모르는 폴더(그 파일에서 잡는다)
+      if (legacy.includes(b)) {
+        // 옮기지 않은 폴더는 방향 검사에서 빼지만, 게임은 가져오지 않는다 (필요한 것은 host로 받는다)
+        if (a === 'games') out.push({ rule: 'direction', from, to });
+        continue;
+      }
+      if (!(b in layers)) continue; // 모르는 폴더 (그 파일에서 잡는다)
       const target = stem(to);
 
       if (b === 'games') {

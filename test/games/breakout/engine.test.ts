@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BREAKOUT_NO_GEAR, BreakoutEngine } from '../../src/breakout/engine.ts';
-import { BALLS_PER_GAME, FIELD_H, MAX_COINS_PER_RUN, PADDLE_W, PADDLE_WIDE_W, stageBonus } from '../../src/breakout/rules.ts';
+import { BREAKOUT_NO_GEAR, BreakoutEngine } from '../../../src/games/breakout/engine.ts';
+import { BALLS_PER_GAME, FIELD_H, MAX_COINS_PER_RUN, PADDLE_W, PADDLE_WIDE_W, stageBonus } from '../../../src/games/breakout/rules.ts';
 import { BALL_R, brick, engineWith, placeBall, runUntil, seeded } from './helpers.ts';
 
 /** 화면 왼쪽 위 구석에 두는 벽돌 — 스테이지가 저절로 끝나지 않게 한다 */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SPEED_MAX, SPEED_START, ballSpeed, chainMultiplier, coinPayout, stageBonus } from '../../src/breakout/rules.ts';
+import { SPEED_MAX, SPEED_START, ballSpeed, chainMultiplier, coinPayout, stageBonus } from '../../../src/games/breakout/rules.ts';
 
 test('연속 배수: 패들에 닿지 않고 5개를 깰 때마다 한 단계씩, 최대 5배', () => {
   assert.equal(chainMultiplier(1), 1);

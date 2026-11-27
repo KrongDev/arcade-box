@@ -1,6 +1,6 @@
-import { BREAKOUT_NO_GEAR, BreakoutEngine, type BreakoutGear } from '../../src/breakout/engine.ts';
-import { BALL_R, BRICK_H, BRICK_W } from '../../src/breakout/rules.ts';
-import type { Brick, BrickKind, Special } from '../../src/breakout/stages.ts';
+import { BREAKOUT_NO_GEAR, BreakoutEngine, type BreakoutGear } from '../../../src/games/breakout/engine.ts';
+import { BALL_R, BRICK_H, BRICK_W } from '../../../src/games/breakout/rules.ts';
+import type { Brick, BrickKind, Special } from '../../../src/games/breakout/stages.ts';
 
 /** 같은 씨앗이면 같은 수열을 주는 난수 (테스트 재현용) */
 export function seeded(seed: number): () => number {

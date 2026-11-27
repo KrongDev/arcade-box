@@ -1,7 +1,11 @@
+import { breakout } from '../games/breakout/module.ts';
+import type { GameModule, PixelPicture } from '../games/contract.ts';
+import { iconGrid } from '../ui/pixel/arcadeIconData.ts';
+
 /**
- * 게임 목록 — 새 게임은 여기에 한 줄 추가하고 화면을 끼워 넣는다.
- * 잠금 조건·순위표·홈 카드 표시는 전부 이 목록을 기준으로 한다.
- * 서버(server/src/domain.ts)의 게임 ID·잠금 조건·순위표 ID와 같은 값을 쓴다.
+ * 옛 게임 목록 — 잠금 조건과 "준비 중" 표시를 가진다 (Task 13에서 없어진다).
+ * 옮긴 게임(games/<id>/)의 이름·설명·아이콘·그림·순위표는 그 모듈의 것을 쓰고, 여기에는 잠금 조건만 더한다.
+ * 새 게임은 games/index.ts에 등록한다.
  */
 
 export type GameId = 'pinball' | 'minesweeper' | 'breakout';
@@ -23,6 +27,10 @@ export interface GameDef {
   id: GameId;
   name: string;
   description: string;
+  /** 16×16 칸 지도 */
+  icon: readonly string[];
+  /** 메인 화면 오락기 그림 (옮긴 게임만. 나머지는 components/GameArt.tsx가 그린다) */
+  art?: () => PixelPicture;
   /** null이면 처음부터 열려 있다 */
   unlock: UnlockRule | null;
   /** 화면이 아직 없으면 false — 열려도 "준비 중"으로 보인다 */
@@ -33,11 +41,17 @@ export interface GameDef {
   scoreNote?: string;
 }
 
+/** 옮긴 게임 모듈에서 가져오는 값 */
+function fromModule(m: GameModule): Pick<GameDef, 'name' | 'description' | 'icon' | 'art' | 'boards' | 'scoreNote'> {
+  return { name: m.name, description: m.description, icon: m.icon, art: m.art, boards: m.boards, scoreNote: m.scoreNote };
+}
+
 export const GAMES: GameDef[] = [
   {
     id: 'pinball',
     name: '핀볼',
     description: '플리퍼로 공을 튕겨 점수를 모아요',
+    icon: iconGrid('pinball').map,
     unlock: null,
     playable: true,
     boards: [{ id: 'pinball', label: '핀볼' }],
@@ -46,6 +60,7 @@ export const GAMES: GameDef[] = [
     id: 'minesweeper',
     name: '지뢰찾기',
     description: '숫자를 보고 지뢰를 피해 칸을 열어요',
+    icon: iconGrid('bomb').map,
     unlock: { kind: 'score', gameId: 'pinball', score: 30000 },
     playable: true,
     boards: [
@@ -57,12 +72,9 @@ export const GAMES: GameDef[] = [
   },
   {
     id: 'breakout',
-    name: '벽돌깨기',
-    description: '공을 튕겨 벽돌을 모두 깨요',
+    ...fromModule(breakout),
     unlock: { kind: 'clear', stage: 'minesweeper.normal' },
     playable: true,
-    boards: [{ id: 'breakout', label: '벽돌깨기' }],
-    scoreNote: '깬 벽돌·스테이지 보너스·연속 배수로 매긴 점수예요',
   },
 ];
 

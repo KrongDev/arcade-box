@@ -1,6 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+/** 게임 화면 조각(src/games/<id>/Screen.tsx를 열 때 읽음)의 파일 이름에 게임 ID를 붙인다 */
+function gameChunkName(chunk: { facadeModuleId?: string | null }): string {
+  const game = /\/src\/games\/([a-z][a-z0-9-]*)\/Screen\.tsx$/.exec(chunk.facadeModuleId ?? '')?.[1]
+  return game ? `assets/game-${game}-[hash].js` : 'assets/[name]-[hash].js'
+}
+
 /**
  * 빌드는 하나다: 결과 dist/를 폰 앱(Capacitor)과 브라우저가 함께 쓴다.
  * 플랫폼 구현은 빌드할 때가 아니라 실행 중에 고른다(src/platform/index.ts).
@@ -8,4 +14,9 @@ import { defineConfig } from 'vite'
  */
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: { chunkFileNames: gameChunkName },
+    },
+  },
 })

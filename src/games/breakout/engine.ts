@@ -1,4 +1,4 @@
-import { circleRect, reflect } from '../game-kit/canvas/collision.ts';
+import { circleRect, reflect } from '../../game-kit/canvas/collision.ts';
 import {
   BALLS_PER_GAME,
   BALL_R,

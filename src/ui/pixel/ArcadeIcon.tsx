@@ -7,25 +7,28 @@
  * 장식이라 기본은 aria-hidden이다. 뜻을 전해야 하면 label을 넘긴다.
  */
 import { memo } from 'react';
-import type { GameId } from '../../game/registry';
-import { pathsFor, type ArcadeIconName, type CoinTint } from './arcadeIconData';
+import { pathsFor, pathsForMap, type ArcadeIconName, type CoinTint } from './arcadeIconData';
 
 export type { ArcadeIconName, CoinTint } from './arcadeIconData';
 
+/** 그릴 그림: 이름이 있는 공통 아이콘, 또는 게임 폴더가 가진 16×16 칸 지도 */
+type IconSource = { name: ArcadeIconName; map?: undefined } | { map: readonly string[]; name?: undefined };
+
 export const ArcadeIcon = memo(function ArcadeIcon({
   name,
+  map,
   size = 32,
   label,
   className,
   coin,
-}: {
-  name: ArcadeIconName;
+}: IconSource & {
   size?: number | string;
   label?: string;
   className?: string;
   coin?: CoinTint;
 }) {
   const tint = coin ? { F: coin.face, f: coin.light, A: coin.side } : undefined;
+  const paths = map ? pathsForMap(map, tint) : pathsFor(name, tint);
   return (
     <svg
       viewBox="0 0 16 16"
@@ -38,16 +41,14 @@ export const ArcadeIcon = memo(function ArcadeIcon({
       shapeRendering="crispEdges"
       style={{ display: 'inline-block', verticalAlign: '-0.2em', flexShrink: 0 }}
     >
-      {pathsFor(name, tint).map(([color, d]) => (
+      {paths.map(([color, d]) => (
         <path key={color} d={d} fill={color} />
       ))}
     </svg>
   );
 });
 
-const GAME_ICONS: Record<GameId, ArcadeIconName> = { pinball: 'pinball', minesweeper: 'bomb', breakout: 'bricks' };
-
-/** 게임별 아이콘 (코인 표시·탭·시트) */
-export function GameIcon({ id, size = 16 }: { id: GameId; size?: number }) {
-  return <ArcadeIcon name={GAME_ICONS[id]} size={size} />;
+/** 게임 아이콘 (코인 표시·탭·시트). icon은 게임 모듈의 16×16 칸 지도다 */
+export function GameIcon({ icon, size = 16 }: { icon: readonly string[]; size?: number }) {
+  return <ArcadeIcon map={icon} size={size} />;
 }

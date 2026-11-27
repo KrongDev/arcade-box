@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as breakout from '../src/breakout/rules.ts';
+import * as breakout from '../src/games/breakout/rules.ts';
 import { CATALOG } from '../src/game/catalog.ts';
 import { GAMES } from '../src/game/registry.ts';
 import { COIN_VALUE, DIFFICULTIES } from '../src/minesweeper/board.ts';

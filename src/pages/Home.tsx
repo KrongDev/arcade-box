@@ -188,7 +188,7 @@ export default function Home({
 
       {/* 지금 화면에 띄운 게임의 코인 — 게임을 넘기면 함께 바뀐다 */}
       <section className="home-coin ab-card" aria-label={`${current.name} 코인`} style={currencyVars(current.id) as CSSProperties}>
-        <GameIcon id={current.id} size={16} />
+        <GameIcon icon={current.icon} size={16} />
         <span className="home-coin-name">{current.name} 코인</span>
         <span key={coinBump?.key ?? 0} className={coinBump ? 'ab-lcd home-coin-lcd is-bump' : 'ab-lcd home-coin-lcd'}>
           <Coin game={current.id} size={16} /> {(save.coins[current.id] ?? 0).toLocaleString()}
@@ -374,7 +374,7 @@ export default function Home({
               {claimTargets.map((g) => (
                 <li key={g.id}>
                   <button type="button" className="ab-btn ab-btn--ghost ab-btn--block sheet-option" onClick={() => claim(g.id)}>
-                    <GameIcon id={g.id} size={16} /> {g.name} 코인 {ATTENDANCE_COINS}개
+                    <GameIcon icon={g.icon} size={16} /> {g.name} 코인 {ATTENDANCE_COINS}개
                   </button>
                 </li>
               ))}

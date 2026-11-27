@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
+import { getGame } from '../game/registry';
 import { Coin, Lock, Pause } from '../ui/icons/gameIcons';
 import { SLOT_NAMES, abilityLines } from '../game/catalog';
 import { currencyVars } from '../game/currency';
@@ -7,6 +8,7 @@ import { CURRENCY } from '../game/currency';
 import { mapLook, minesweeperGear, tileLook } from '../game/equipped';
 import { haptic } from '../ui/haptic';
 import { playSfx } from '../ui/sound/engine';
+import { playSound } from '../minesweeper/sounds.ts';
 import { useSave } from '../game/save-context';
 import { gameUnlocks, unlockMessage, type UnlockNotice } from '../game/unlocks';
 import { UnlockCelebration } from '../ui/UnlockCelebration';
@@ -81,7 +83,7 @@ function DifficultySelect({ onExit, onStart }: { onExit: () => void; onStart: (i
         </h1>
         <p className="ms-select-subtitle">숫자를 보고 지뢰를 피해 모든 칸을 열어요</p>
         <section className="ms-coin ab-card" aria-label="지뢰찾기 코인" style={currencyVars('minesweeper')}>
-          <GameIcon id="minesweeper" size={16} />
+          <GameIcon icon={getGame('minesweeper').icon} size={16} />
           <span className="ms-coin-name">지뢰찾기 코인</span>
           <span className="ab-lcd ms-coin-lcd">
             <Coin game="minesweeper" size={16} /> {(save.coins.minesweeper ?? 0).toLocaleString()}
@@ -340,7 +342,7 @@ function MinesweeperPlay({
     } else {
       const { score, best } = settle(0, stats);
       haptic('error', 0);
-      playSfx('boom');
+      playSound('boom');
       setResult({
         won: false,
         seconds: secs,
@@ -367,7 +369,7 @@ function MinesweeperPlay({
     if (mode === 'flag' && !cell.open) {
       if (toggleFlag(b, index)) {
         haptic('tap', 0);
-        playSfx('flag');
+        playSound('flag');
         rerender();
       }
       return;
@@ -403,7 +405,7 @@ function MinesweeperPlay({
       setShieldsLeft((n) => n - 1);
       shielded = true;
       haptic('error', 0);
-      playSfx('blast');
+      playSound('blast');
       setShaking(true);
       later(() => setShaking(false), 450);
       showToast('지뢰 보호가 막았어요 · 이번 판 점수는 30% 깎여요');
@@ -420,12 +422,12 @@ function MinesweeperPlay({
       showToast(`동전을 찾았어요 · 코인 +${gained}`);
     } else if (!res.boom) {
       haptic('tickWeak');
-      playSfx('open');
+      playSound('open');
     }
     // 번지는 동안 '톡톡' 소리를 몇 번 이어 준다
     if (!res.boom && maxStep >= 3) {
       const ticks = Math.min(6, Math.floor(maxStep / 2));
-      for (let k = 1; k <= ticks; k++) later(() => playSfx('open'), Math.round((rippleMs.current * k) / ticks));
+      for (let k = 1; k <= ticks; k++) later(() => playSound('open'), Math.round((rippleMs.current * k) / ticks));
     }
 
     if (res.boom && !shielded) finish(false);

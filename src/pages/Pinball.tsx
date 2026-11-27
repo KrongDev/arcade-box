@@ -8,8 +8,12 @@ import { abilityLines } from '../game/catalog';
 import { equippedItem, pinballGear, pinballLooks } from '../game/equipped';
 import { haptic } from '../ui/haptic';
 import { playSfx } from '../ui/sound/engine';
+import { playSound } from '../pinball/sounds.ts';
 import { useGameControls } from '../game-kit/useGameControls';
-import { useScoreRun, type ScoreRunResult } from '../game/useScoreRun';
+import { useRunOnce } from '../game-kit/useRunOnce';
+import type { RunOutcome } from '../games/contract.ts';
+import { useGameHost } from '../app/useGameHost';
+import { CURRENCY } from '../game/currency';
 import { useSave } from '../game/save-context';
 import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
 import { cameraTarget, focusBall, snapCamera, stepCamera } from '../pinball/camera';
@@ -45,7 +49,7 @@ const sameHud = (a: Hud, b: Hud) =>
 
 export default function Pinball({ onExit }: { onExit: () => void }) {
   const { save } = useSave();
-  const run = useScoreRun('pinball');
+  const run = useRunOnce(useGameHost('pinball', onExit));
   const looks = pinballLooks(save);
   const themeRef = useRef<TableTheme>({ ...looks.table, ...looks.ball });
   // 장착한 판·공의 능력과 이펙트는 판을 시작할 때 정한다
@@ -72,7 +76,7 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
 
   const [phase, setPhaseState] = useState<Phase>('playing');
   const [hud, setHud] = useState<Hud>(INITIAL_HUD);
-  const [result, setResult] = useState<ScoreRunResult | null>(null);
+  const [result, setResult] = useState<(RunOutcome & { score: number }) | null>(null);
 
   const setPhase = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -81,7 +85,10 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
 
   /** 이번 판의 점수·코인을 한 번만 저장한다 */
   const { settle: settleRun } = run;
-  const settle = useCallback(() => settleRun(engineRef.current.score, engineRef.current.coinsEarned), [settleRun]);
+  const settle = useCallback(() => {
+    const { score, coinsEarned: coins } = engineRef.current;
+    return { score, ...settleRun({ report: { boardId: 'pinball', coins, score }, value: score }) };
+  }, [settleRun]);
 
   const syncFlippers = useCallback(() => {
     const e = engineRef.current;
@@ -149,7 +156,7 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
     const power = e.charge;
     if (phaseRef.current === 'playing' && e.release()) {
       haptic(power > 0.66 ? 'basicMedium' : 'tickMedium', 0);
-      playSfx('launch');
+      playSound('launch');
     }
   }, []);
 
@@ -157,46 +164,46 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
   const handleEngineEvent = (ev: PinballEvent) => {
     switch (ev.type) {
       case 'flip':
-        playSfx('flip');
+        playSound('flip');
         break;
       case 'bumper':
         haptic('tickMedium');
-        playSfx('bumper');
+        playSound('bumper');
         break;
       case 'sling':
         haptic('tickMedium');
-        playSfx('sling');
+        playSound('sling');
         break;
       case 'target':
         haptic('tap');
-        playSfx('target');
+        playSound('target');
         break;
       case 'bank':
         haptic('success', 0);
-        playSfx('bank');
+        playSound('bank');
         break;
       case 'rollover':
         haptic('tickWeak');
-        playSfx('rollover');
+        playSound('rollover');
         break;
       case 'lanes':
         haptic('success', 0);
-        playSfx('lanes');
+        playSound('lanes');
         break;
       case 'saucer':
         haptic(ev.jackpot ? 'confetti' : 'basicMedium', 0);
-        playSfx(ev.jackpot ? 'jackpot' : 'saucer');
+        playSound(ev.jackpot ? 'jackpot' : 'saucer');
         break;
       case 'multiball':
         haptic('confetti', 0);
-        playSfx('multiball');
+        playSound('multiball');
         break;
       case 'ballSaved':
         haptic('success', 0);
-        playSfx('ballSave');
+        playSound('ballSave');
         break;
       case 'combo':
-        playSfx('combo');
+        playSound('combo');
         break;
       case 'coin':
         haptic('tap');
@@ -204,11 +211,11 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
         break;
       case 'milestone':
         haptic('success', 0);
-        playSfx('milestone');
+        playSound('milestone');
         break;
       case 'drain':
         haptic('error', 0);
-        playSfx('drain');
+        playSound('drain');
         break;
       case 'gameOver':
         releaseAll();
@@ -216,48 +223,48 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
         setPhase('over');
         break;
       case 'launch':
-        if (ev.auto) playSfx('launch');
+        if (ev.auto) playSound('launch');
         break;
       case 'multiballEnd':
         break;
       case 'kickback':
         haptic('success', 0);
-        playSfx('kickback');
+        playSound('kickback');
         break;
       case 'standup':
         haptic('tap');
-        playSfx('target');
+        playSound('target');
         break;
       case 'standupBank':
         haptic('success', 0);
-        playSfx('bank');
+        playSound('bank');
         break;
       case 'spinner':
-        playSfx('spinner');
+        playSound('spinner');
         break;
       case 'bonus':
         haptic('basicMedium', 0);
-        playSfx('bonus');
+        playSound('bonus');
         break;
       case 'ramp':
         haptic('success', 0);
-        playSfx('ramp');
+        playSound('ramp');
         break;
       case 'atticTarget':
         haptic('tap');
-        playSfx('target');
+        playSound('target');
         break;
       case 'jackpotLit':
         haptic('success', 0);
-        playSfx('bank');
+        playSound('bank');
         break;
       case 'atticHole':
         haptic(ev.jackpot ? 'confetti' : 'basicMedium', 0);
-        playSfx(ev.jackpot ? 'jackpot' : 'saucer');
+        playSound(ev.jackpot ? 'jackpot' : 'saucer');
         break;
       case 'rail':
         haptic('tickWeak');
-        playSfx('rail');
+        playSound('rail');
         break;
       case 'railEnd':
       case 'nudge':
@@ -279,7 +286,7 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
       for (const ev of e.drainEvents()) {
         fx.handle(ev, themeRef.current);
         if (fx.handleSkin(ev)) {
-          playSfx('blast');
+          playSound('blast');
           haptic('basicMedium');
         }
         handleEngineEvent(ev);
@@ -410,8 +417,9 @@ export default function Pinball({ onExit }: { onExit: () => void }) {
 
       {phase === 'over' && result && (
         <ScoreResultDialog
-          game="pinball"
-          result={result}
+          score={result.score}
+          outcome={result}
+          coin={CURRENCY.pinball}
           onRetry={restart}
           onHome={onExit}
         />

@@ -10,8 +10,8 @@ const BELOW_DOMAINS = ['sync', 'api', 'ui', 'platform'];
 
 /**
  * 폴더 → 가져와도 되는 다른 폴더들. 자기 폴더 안과 src 바로 아래 파일(main.tsx 등, 맨 위 단)은 따로 본다.
- * games/contract.ts(타입뿐)는 platform·ui·game-kit을 뺀 어느 폴더에서나 타입으로만 가져온다
- * (`import type { … }`이나 이름마다 type을 붙인 `import { type A }`).
+ * games/contract.ts(타입뿐)는 platform·ui를 뺀 어느 폴더에서나 타입으로만 가져온다
+ * (`import type { … }`이나 이름마다 type을 붙인 `import { type A }`). game-kit도 가져온다 (useRunOnce(host)와 결과 창).
  * 도메인·sync·api·platform은 다른 폴더에 그 폴더의 index.ts로만 보인다.
  * games/index.ts(등록 목록)는 app만 가져온다.
  */
@@ -38,7 +38,8 @@ export const LAYERS: Record<string, string[]> = {
 
 /**
  * 아직 옮기지 않은 폴더. 방향 검사와 줄 수 검사에서 뺀다 (가져오는 쪽이든 가져와지는 쪽이든).
- * 옮길 때마다 줄이고, Task 13에서 빈 배열이 된다.
+ * 다만 게임(games/)은 이 폴더들을 가져오지 않는다 (필요한 것은 GameHost로 받는다).
+ * 늘 실제로 남은 폴더와 같다: 옮길 때마다 줄이고, Task 13에서 빈 배열이 된다.
  */
 export const LEGACY: string[] = ['game', 'pages', 'components', 'pinball', 'minesweeper', 'breakout'];
 

@@ -269,10 +269,6 @@
   color: var(--brand-primary-dark);
 }
 
-.shop-item-perk.is-effect {
-  color: var(--brand-pink-dark);
-}
-
 .shop-item-perk.is-none {
   font-weight: 400;
   color: var(--color-text-hint);

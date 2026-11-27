@@ -9,7 +9,6 @@ export type ArcadeIconName =
   | 'trophy'
   | 'coin'
   | 'pinball'
-  | 'bricks'
   | 'bomb'
   | 'flag'
   | 'shield'
@@ -147,24 +146,6 @@ const MAPS: Record<Exclude<ArcadeIconName, 'medal1' | 'medal2' | 'medal3'>, stri
     '......ssss......',
     '................',
     '................',
-  ],
-  bricks: [
-    '................',
-    '..........SS....',
-    '.........SWSS...',
-    '.........SSSs...',
-    '..........ss....',
-    '................',
-    '.RRRRRR.RRRRRRR.',
-    '.RRRRRR.RRRRRRR.',
-    '.rrrrrr.rrrrrrr.',
-    '................',
-    '.BBB.BBBBBB.BBB.',
-    '.BBB.BBBBBB.BBB.',
-    '.CCC.CCCCCC.CCC.',
-    '................',
-    '....SSSSSSSS....',
-    '....ssssssss....',
   ],
   bomb: [
     '...........YO...',
@@ -462,6 +443,23 @@ function toPaths(map: string[], tint: Record<string, string> | undefined) {
     }),
   );
   return [...byColor.entries()];
+}
+
+/** 칸 지도를 바로 그린다 (게임 폴더의 아이콘). 같은 지도는 한 번만 계산한다 */
+const mapCache = new WeakMap<readonly string[], Map<string, [string, string][]>>();
+export function pathsForMap(map: readonly string[], tint?: Record<string, string>): [string, string][] {
+  let byTint = mapCache.get(map);
+  if (!byTint) {
+    byTint = new Map();
+    mapCache.set(map, byTint);
+  }
+  const key = tint ? JSON.stringify(tint) : '';
+  let paths = byTint.get(key);
+  if (!paths) {
+    paths = toPaths([...map], tint);
+    byTint.set(key, paths);
+  }
+  return paths;
 }
 
 const cache = new Map<string, [string, string][]>();
