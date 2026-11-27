@@ -4,9 +4,9 @@
  * 글자 대신 그림이라 aria-hidden이다(게임 이름은 화면 글자로 따로 읽힌다).
  */
 
-import { mixHex } from '../game/color';
+import { mixHex } from '../ui/color';
 import type { GameId } from '../game/registry';
-import { Raster } from './pixelRaster';
+import { Raster } from '../ui/pixel/pixelRaster';
 
 const W = 66;
 const H = 42;

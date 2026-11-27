@@ -1,9 +1,9 @@
 /**
  * 게임 화면 전용 아이콘 — icons.tsx와 같은 규격(24 뷰박스, currentColor).
  */
-import { CURRENCY } from '../game/currency';
-import { ArcadeIcon } from './ArcadeIcon';
-import type { GameId } from '../game/registry';
+import { CURRENCY } from '../../game/currency';
+import { ArcadeIcon } from '../pixel/ArcadeIcon';
+import type { GameId } from '../../game/registry';
 
 type IconProps = {
   size?: string | number;

@@ -7,7 +7,7 @@
  * 장식이라 기본은 aria-hidden이다. 뜻을 전해야 하면 label을 넘긴다.
  */
 import { memo } from 'react';
-import type { GameId } from '../game/registry';
+import type { GameId } from '../../game/registry';
 import { pathsFor, type ArcadeIconName, type CoinTint } from './arcadeIconData';
 
 export type { ArcadeIconName, CoinTint } from './arcadeIconData';

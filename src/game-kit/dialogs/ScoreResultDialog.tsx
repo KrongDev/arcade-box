@@ -2,10 +2,10 @@ import { useState, type ReactNode } from 'react';
 import type { GameId } from '../../game/registry';
 import { unlockMessage } from '../../game/unlocks';
 import type { ScoreRunResult } from '../../game/useScoreRun';
-import { ArcadeIcon } from '../ArcadeIcon';
-import { Coin } from '../gameIcons';
-import { UnlockCelebration } from './UnlockCelebration';
-import '../../styles/game-dialog.css';
+import { ArcadeIcon } from '../../ui/pixel/ArcadeIcon';
+import { Coin } from '../../ui/icons/gameIcons';
+import { UnlockCelebration } from '../../ui/UnlockCelebration';
+import '../../ui/styles/game-dialog.css';
 
 /**
  * 점수 게임 결과 창 — 점수, 최고 기록, 받은 코인, 새로 열린 게임, 다시 하기·홈으로.

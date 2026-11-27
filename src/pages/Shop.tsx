@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArcadeIcon, GameIcon } from '../components/ArcadeIcon';
+import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
 import { ItemPreview } from '../components/ItemPreview';
-import { ChevronLeft } from '../components/icons';
+import { ChevronLeft } from '../ui/icons/icons';
 import { CATALOG, SLOT_NAMES, TIER_NAMES, abilityLines, effectLine, slotsOf, tierOf, type ShopItem } from '../game/catalog';
 import { isEquipped, isOwned } from '../game/equipped';
-import { haptic } from '../game/haptic';
-import { playSfx } from '../game/sfx';
+import { haptic } from '../ui/haptic';
+import { playSfx } from '../ui/sound/engine';
 import { GAMES, getGame, type GameId } from '../game/registry';
-import { Coin, Lock } from '../components/gameIcons';
+import { Coin, Lock } from '../ui/icons/gameIcons';
 import { currencyVars } from '../game/currency';
 import { useSave } from '../game/save-context';
 import { platform } from '../platform';
-import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
-import '../styles/arcade.css';
-import '../styles/game-dialog.css';
+import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
+import '../ui/styles/arcade.css';
+import '../ui/styles/game-dialog.css';
 import './Shop.css';
 
 export default function Shop({

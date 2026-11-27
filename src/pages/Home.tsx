@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArcadeIcon, GameIcon } from '../components/ArcadeIcon';
+import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
 import { GameArt } from '../components/GameArt';
-import { Coin, Lock } from '../components/gameIcons';
-import { RewardPopup } from '../components/game/RewardPopup';
-import { Check, ChevronLeft, ChevronRight, Close } from '../components/icons';
+import { Coin, Lock } from '../ui/icons/gameIcons';
+import { RewardPopup } from '../ui/RewardPopup';
+import { Check, ChevronLeft, ChevronRight, Close } from '../ui/icons/icons';
 import { API_BASE } from '../game/api';
 import { currencyVars } from '../game/currency';
-import { haptic } from '../game/haptic';
-import { objectParticle } from '../game/korean';
+import { haptic } from '../ui/haptic';
+import { objectParticle } from '../ui/korean';
 import { bestRecord, unlockProgress } from '../game/progression';
 import { ATTENDANCE_COINS, GAMES, boardLabel, getGame, type GameDef, type GameId, type UnlockRule } from '../game/registry';
 import type { SaveData } from '../game/save';
 import { useSave } from '../game/save-context';
 import { platform } from '../platform';
-import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
-import '../styles/arcade.css';
-import '../styles/game-dialog.css';
+import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
+import '../ui/styles/arcade.css';
+import '../ui/styles/game-dialog.css';
 import './Home.css';
 
 export default function Home({

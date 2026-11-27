@@ -1,11 +1,11 @@
 import { useEffect, type CSSProperties } from 'react';
-import { currencyVars } from '../../game/currency';
-import { haptic } from '../../game/haptic';
-import { getGame, type GameId } from '../../game/registry';
-import { playSfx } from '../../game/sfx';
-import { Coin } from '../gameIcons';
-import '../../styles/game-dialog.css';
-import '../../styles/reward.css';
+import { currencyVars } from '../game/currency';
+import { haptic } from './haptic';
+import { getGame, type GameId } from '../game/registry';
+import { playSfx } from './sound/engine';
+import { Coin } from './icons/gameIcons';
+import './styles/game-dialog.css';
+import './styles/reward.css';
 
 /** 저절로 닫히기까지(밀리초). 누르면 바로 닫힌다 */
 const AUTO_CLOSE_MS = 2600;

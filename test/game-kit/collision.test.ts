@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { circleRect, reflect } from '../../src/arcade/collision.ts';
+import { circleRect, reflect } from '../../src/game-kit/canvas/collision.ts';
 
 const box = { x: 100, y: 100, w: 40, h: 20 };
 

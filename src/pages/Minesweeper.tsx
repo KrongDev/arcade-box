@@ -1,17 +1,17 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ArcadeIcon, GameIcon } from '../components/ArcadeIcon';
-import { Coin, Lock, Pause } from '../components/gameIcons';
+import { ArcadeIcon, GameIcon } from '../ui/pixel/ArcadeIcon';
+import { Coin, Lock, Pause } from '../ui/icons/gameIcons';
 import { SLOT_NAMES, abilityLines } from '../game/catalog';
 import { currencyVars } from '../game/currency';
 import { CURRENCY } from '../game/currency';
 import { mapLook, minesweeperGear, tileLook } from '../game/equipped';
-import { haptic } from '../game/haptic';
-import { playSfx } from '../game/sfx';
+import { haptic } from '../ui/haptic';
+import { playSfx } from '../ui/sound/engine';
 import { useSave } from '../game/save-context';
 import { gameUnlocks, unlockMessage, type UnlockNotice } from '../game/unlocks';
-import { UnlockCelebration } from '../components/game/UnlockCelebration';
+import { UnlockCelebration } from '../ui/UnlockCelebration';
 import { platform } from '../platform';
-import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
+import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
 import {
   COIN_VALUE,
   DIFFICULTIES,
@@ -34,8 +34,8 @@ import {
   type ScoreBreakdown,
 } from '../minesweeper/board';
 import { useBoardGestures } from '../minesweeper/useBoardGestures';
-import '../styles/arcade.css';
-import '../styles/game-dialog.css';
+import '../ui/styles/arcade.css';
+import '../ui/styles/game-dialog.css';
 import './Minesweeper.css';
 
 /** 확대 1배일 때 칸 크기 — 터치 영역 44px */

@@ -1,5 +1,5 @@
-import { ArcadeFx } from '../arcade/fx';
-import { withAlpha, type PixelPainter } from '../arcade/pixel';
+import { ArcadeFx } from '../game-kit/canvas/fx';
+import { withAlpha, type PixelPainter } from '../game-kit/canvas/pixel';
 import { CURRENCY } from '../game/currency';
 import type { Ball, BreakoutEvent } from './engine';
 import { BALL_R, FIELD_W, POWER_TIME } from './rules';

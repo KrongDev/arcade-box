@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from '../components/icons';
+import { ChevronLeft, ChevronRight } from '../ui/icons/icons';
 import { API_BASE } from '../game/api';
 import { SUPPORT_EMAIL } from '../game/appInfo';
-import { haptic, setHapticEnabled } from '../game/haptic';
+import { haptic, setHapticEnabled } from '../ui/haptic';
 import { useSave } from '../game/save-context';
-import { playSfx, setSoundEnabled } from '../game/sfx';
-import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
+import { playSfx, setSoundEnabled } from '../ui/sound/engine';
+import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
 import { platform } from '../platform';
-import '../styles/arcade.css';
-import '../styles/game-dialog.css';
+import '../ui/styles/arcade.css';
+import '../ui/styles/game-dialog.css';
 import './Settings.css';
 
 function useBackEvent(handler: () => void) {

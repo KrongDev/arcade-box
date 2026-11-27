@@ -1,0 +1,47 @@
+/**
+ * 소스 구조의 약속 (스펙 5.5). 구조 테스트(test/structure/*.test.ts)가 이 목록으로 import를 검사한다.
+ */
+
+/** 도메인: 자기 index.ts로만 남에게 보인다 */
+export const DOMAINS = ['update', 'account', 'wallet', 'catalog', 'entitlement', 'shop', 'play', 'reward', 'settings'];
+
+/** 도메인이 누구나 기댈 수 있는 아래 단 */
+const BELOW_DOMAINS = ['sync', 'api', 'ui', 'platform'];
+
+/**
+ * 폴더 → 가져와도 되는 다른 폴더들. 자기 폴더 안과 src 바로 아래 파일(main.tsx 등, 맨 위 단)은 따로 본다.
+ * games/contract.ts(타입뿐)는 platform·ui·game-kit을 뺀 어느 폴더에서나 `import type`으로 가져와도 된다.
+ * games/index.ts(등록 목록)는 app만 가져온다.
+ */
+export const LAYERS: Record<string, string[]> = {
+  platform: [],
+  ui: ['platform'],
+  'game-kit': ['ui', 'platform'],
+  games: ['game-kit', 'ui'],
+  api: ['platform', 'ui'],
+  // sync는 도메인을 가져오지 않는다 (도메인이 자기 저장소를 sync에 등록한다)
+  sync: ['api', 'ui', 'platform'],
+  update: [...BELOW_DOMAINS],
+  account: [...BELOW_DOMAINS],
+  wallet: [...BELOW_DOMAINS],
+  catalog: [...BELOW_DOMAINS],
+  entitlement: [...BELOW_DOMAINS, 'catalog'],
+  shop: [...BELOW_DOMAINS, 'wallet', 'entitlement', 'catalog'],
+  play: [...BELOW_DOMAINS, 'wallet', 'entitlement'],
+  reward: [...BELOW_DOMAINS, 'wallet'],
+  settings: [...BELOW_DOMAINS, 'account'],
+  home: [...DOMAINS, 'ui'],
+  app: ['update', 'account', 'wallet', 'catalog', 'entitlement', 'shop', 'play', 'reward', 'settings', 'sync', 'api', 'home', 'games', 'game-kit', 'ui', 'platform'],
+};
+
+/**
+ * 아직 옮기지 않은 폴더. 방향 검사와 줄 수 검사에서 뺀다 (가져오는 쪽이든 가져와지는 쪽이든).
+ * 옮길 때마다 줄이고, Task 13에서 빈 배열이 된다.
+ */
+export const LEGACY: string[] = ['game', 'pages', 'components', 'pinball', 'minesweeper', 'breakout'];
+
+/** 600줄을 넘어도 되는 파일 (그림 자료만 있는 파일)과 그 까닭. 경로는 src 기준 */
+export const BIG_DATA_FILES: Record<string, string> = {};
+
+/** 소스 파일 하나의 줄 수 상한 */
+export const MAX_LINES = 600;

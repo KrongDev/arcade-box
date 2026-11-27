@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LAYERS, LEGACY } from './layers.ts';
+import { findViolations, importsOf, readSources, SRC_DIR, type Rule } from './scan.ts';
+
+/**
+ * 기대는 방향 (스펙 5.5). src의 import를 훑어 layers.ts의 약속을 어긴 곳을 찾는다.
+ */
+
+const real = readSources(SRC_DIR);
+const realViolations = findViolations(real, LAYERS, LEGACY);
+const show = (rule: Rule) => realViolations.filter((v) => v.rule === rule).map((v) => `${v.from} → ${v.to}`);
+
+test('기대는 방향: LAYERS에 없는 방향의 import가 없다 (LEGACY 폴더는 뺀다)', () => {
+  assert.deepEqual(show('direction'), []);
+  assert.deepEqual(show('contract'), []);
+  assert.deepEqual(show('registry'), []);
+});
+
+test('게임 폴더는 다른 게임 폴더를 가져오지 않는다', () => {
+  assert.deepEqual(show('game'), []);
+});
+
+test('도메인은 다른 도메인의 index.ts만 가져온다', () => {
+  assert.deepEqual(show('internal'), []);
+});
+
+test('src의 폴더는 LAYERS나 LEGACY에 있는 것뿐이다', () => {
+  assert.deepEqual(show('unknown'), []);
+});
+
+test('검사기가 진짜 src를 읽고 있다', () => {
+  // 아무것도 못 읽어서 통과하는 일이 없게, 있어야 하는 파일과 import가 보이는지 본다
+  assert.ok('platform/index.ts' in real);
+  assert.ok('ui/haptic.ts' in real);
+  assert.ok(importsOf(real['ui/haptic.ts']).some((i) => i.spec === '../platform'));
+  assert.ok('game-kit/dialogs/ScoreResultDialog.tsx' in real);
+  assert.ok(importsOf(real['game-kit/dialogs/ScoreResultDialog.tsx']).some((i) => i.spec.startsWith('../../ui/')));
+});
+
+test('구조 검사 자체: src/games/a/x.ts가 src/games/b/y.ts를 가져오면 잡아낸다 (가짜 파일 목록으로)', () => {
+  const check = (sources: Record<string, string>) => findViolations(sources, LAYERS, LEGACY).map((v) => `${v.rule}: ${v.from} → ${v.to}`);
+
+  // 지켜진 예
+  assert.deepEqual(
+    check({
+      'main.tsx': `import { App } from './app/App.tsx';\nimport './ui/styles/base.css';`,
+      'app/App.tsx': `import { GAMES } from '../games/index.ts';\nimport { HomeScreen } from '../home/HomeScreen.tsx';\nimport { wallet } from '../wallet/index.ts';`,
+      'games/index.ts': `import { breakout } from './breakout/module.ts';`,
+      'games/breakout/module.ts': `import type { GameModule } from '../contract.ts';\nimport { useCanvasLoop } from '../../game-kit/canvas/useCanvasLoop.ts';\nimport { Raster } from '../../ui/pixel/pixelRaster.ts';\nimport { stages } from './stages.ts';\nimport { useState } from 'react';`,
+      'shop/rules.ts': `import { balance } from '../wallet/index.ts';\nimport type { GameModule } from '../games/contract.ts';\nimport { createStore } from '../ui/store.ts';\nimport { platform } from '../platform';`,
+      'home/HomeScreen.tsx': `import { attendance } from '../reward';\nimport { PixelPicture } from '../ui/pixel/PixelPicture.tsx';`,
+      'sync/queue.ts': `import { call } from '../api/index.ts';`,
+      'ui/haptic.ts': `import { platform } from '../platform';\nimport { GAMES } from '../game/registry';`,
+      'game/registry.ts': `import { anything } from '../shop/rules.ts';`,
+    }),
+    [],
+  );
+
+  // 1. 게임끼리
+  assert.deepEqual(check({ 'games/a/x.ts': `import { y } from '../b/y.ts';` }), ['game: games/a/x.ts → games/b/y.ts']);
+  assert.deepEqual(check({ 'games/a/x.ts': `import { GAMES } from '../index.ts';` }), ['registry: games/a/x.ts → games/index.ts']);
+  // 2. 게임이 도메인이나 플랫폼을
+  assert.deepEqual(check({ 'games/a/x.ts': `import { wallet } from '../../wallet/index.ts';` }), ['direction: games/a/x.ts → wallet/index.ts']);
+  assert.deepEqual(check({ 'games/a/x.ts': `import { platform } from '../../platform';` }), ['direction: games/a/x.ts → platform/index']);
+  // 3. 아래 단이 위 단을
+  assert.deepEqual(check({ 'ui/x.ts': `import { y } from '../game-kit/y.ts';` }), ['direction: ui/x.ts → game-kit/y.ts']);
+  assert.deepEqual(check({ 'platform/x.ts': `import { y } from '../ui/store.ts';` }), ['direction: platform/x.ts → ui/store.ts']);
+  assert.deepEqual(check({ 'sync/queue.ts': `import { w } from '../wallet/index.ts';` }), ['direction: sync/queue.ts → wallet/index.ts']);
+  assert.deepEqual(check({ 'wallet/store.ts': `import { s } from '../shop/index.ts';` }), ['direction: wallet/store.ts → shop/index.ts']);
+  assert.deepEqual(check({ 'catalog/rules.ts': `import { e } from '../entitlement/index.ts';` }), ['direction: catalog/rules.ts → entitlement/index.ts']);
+  assert.deepEqual(check({ 'wallet/store.ts': `import { H } from '../home/HomeScreen.tsx';` }), ['direction: wallet/store.ts → home/HomeScreen.tsx']);
+  assert.deepEqual(check({ 'home/x.tsx': `import { platform } from '../platform';` }), ['direction: home/x.tsx → platform/index']);
+  // 4. 도메인의 속 파일
+  assert.deepEqual(check({ 'shop/rules.ts': `import { s } from '../wallet/store.ts';` }), ['internal: shop/rules.ts → wallet/store.ts']);
+  assert.deepEqual(check({ 'app/App.tsx': `import { s } from '../sync/queue.ts';` }), ['internal: app/App.tsx → sync/queue.ts']);
+  // 속 파일을 거꾸로 가져오면 둘 다 걸린다
+  assert.deepEqual(check({ 'wallet/x.ts': `import { r } from '../shop/rules.ts';` }), ['internal: wallet/x.ts → shop/rules.ts', 'direction: wallet/x.ts → shop/rules.ts']);
+  // 5. 약속(contract.ts)과 등록 목록(index.ts)
+  assert.deepEqual(check({ 'shop/x.ts': `import { G } from '../games/contract.ts';` }), ['contract: shop/x.ts → games/contract.ts']);
+  assert.deepEqual(check({ 'ui/x.ts': `import type { G } from '../games/contract.ts';` }), ['contract: ui/x.ts → games/contract.ts']);
+  assert.deepEqual(check({ 'shop/x.ts': `import { GAMES } from '../games/index.ts';` }), ['registry: shop/x.ts → games/index.ts']);
+  assert.deepEqual(check({ 'home/x.ts': `import { GAMES } from '../games';` }), ['registry: home/x.ts → games/index']);
+  assert.deepEqual(check({ 'shop/x.ts': `import { pinball } from '../games/pinball/module.ts';` }), ['direction: shop/x.ts → games/pinball/module.ts']);
+  // 6. import를 적는 여러 모양
+  const forms = [
+    `import type { Y } from '../b/y.ts';`,
+    `import {\n  y,\n  type Y,\n} from "../b/y.ts";`,
+    `export * from '../b/y.ts';`,
+    `import '../b/y.ts';`,
+    `const m = await import('../b/y.ts');`,
+    `import { y } from './../b/y.ts';`,
+  ];
+  for (const form of forms) assert.deepEqual(check({ 'games/a/x.ts': form }), ['game: games/a/x.ts → games/b/y.ts'], form);
+  // 7. 모르는 폴더 (잡동사니 폴더를 만들지 않는다)
+  assert.deepEqual(check({ 'utils/strings.ts': `export const x = 1;` }), ['unknown: utils/strings.ts → utils']);
+});

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { haptic } from '../../game/haptic';
-import { playSfx } from '../../game/sfx';
-import { unlockHeadline, unlockName, type UnlockNotice } from '../../game/unlocks';
-import { GameIcon } from '../ArcadeIcon';
-import '../../styles/game-dialog.css';
-import '../../styles/unlock.css';
+import { haptic } from './haptic';
+import { playSfx } from './sound/engine';
+import { unlockHeadline, unlockName, type UnlockNotice } from '../game/unlocks';
+import { GameIcon } from './pixel/ArcadeIcon';
+import './styles/game-dialog.css';
+import './styles/unlock.css';
 
 /**
  * 잠금 해제 연출 — 자물쇠가 떨리다(shake) 부서지고(break) 열린 것을 보여 준다(reveal).

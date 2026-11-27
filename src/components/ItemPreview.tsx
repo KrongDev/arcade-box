@@ -1,8 +1,8 @@
-import { mixHex } from '../game/color';
+import { mixHex } from '../ui/color';
 import { CURRENCY } from '../game/currency';
 import type { BallLook, BrickSetLook, Effect, MapLook, PaddleLook, PinballTableLook, ShopItem, TileLook } from '../game/catalog';
-import { iconGrid } from './arcadeIconData';
-import { Raster } from './pixelRaster';
+import { iconGrid } from '../ui/pixel/arcadeIconData';
+import { Raster } from '../ui/pixel/pixelRaster';
 
 /**
  * 상점 아이템 미리보기 — 실제 게임 색으로 그린 20×25칸 픽셀 그림. 이펙트가 있으면 함께 보여 준다.

@@ -1,4 +1,4 @@
-import { mixHex } from '../game/color';
+import { mixHex } from '../../ui/color';
 
 /**
  * 픽셀 그리기 — 게임 화면을 낮은 해상도 캔버스에 칸 단위로 칠한다.

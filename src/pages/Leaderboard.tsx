@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { ArcadeIcon } from '../components/ArcadeIcon';
-import { ChevronLeft } from '../components/icons';
+import { ArcadeIcon } from '../ui/pixel/ArcadeIcon';
+import { ChevronLeft } from '../ui/icons/icons';
 import { GAMES, getGame, type GameId } from '../game/registry';
 import { API_BASE, api, type LeaderboardData } from '../game/api';
 import { useSave } from '../game/save-context';
 import { platform } from '../platform';
-import { NAV_BAR_OFFSET, useSafeArea } from '../game/useSafeArea';
-import '../styles/arcade.css';
+import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
+import '../ui/styles/arcade.css';
 import './Leaderboard.css';
 
 type State = { kind: 'loading' } | { kind: 'ready'; data: LeaderboardData } | { kind: 'error' };

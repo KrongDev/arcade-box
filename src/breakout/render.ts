@@ -1,4 +1,4 @@
-import { PixelPainter, lowCanvas, mix, withAlpha } from '../arcade/pixel';
+import { PixelPainter, lowCanvas, mix, withAlpha } from '../game-kit/canvas/pixel';
 import type { BrickSetLook, PaddleLook } from '../game/catalog';
 import { CURRENCY } from '../game/currency';
 import type { BreakoutEngine, Drop } from './engine';

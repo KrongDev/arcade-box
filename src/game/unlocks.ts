@@ -1,4 +1,4 @@
-import { subjectParticle } from './korean.ts';
+import { subjectParticle } from '../ui/korean.ts';
 import { getGame, type GameId } from './registry.ts';
 
 /**

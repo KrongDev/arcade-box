@@ -1,0 +1,141 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DOMAINS } from './layers.ts';
+
+/**
+ * 구조 테스트의 검사기. 소스를 글자로 읽어 import를 뽑고 layers.ts의 약속과 견준다.
+ * 검사기는 경로(src 기준)와 내용의 목록만 받으므로, 가짜 목록을 넣어 검사기 자체를 시험할 수 있다.
+ */
+
+export const SRC_DIR = fileURLToPath(new URL('../../src', import.meta.url));
+
+/** src 바로 아래 파일(main.tsx 등)이 속한 곳. 맨 위 단이라 무엇이든 가져온다 */
+const ROOT = '(src)';
+
+/** 이름(src 기준 경로) → 내용. .ts, .tsx, .css만 읽는다 */
+export function readSources(dir: string, prefix = ''): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) Object.assign(out, readSources(`${dir}/${entry.name}`, path));
+    else if (/\.(ts|tsx|css)$/.test(entry.name)) out[path] = readFileSync(`${dir}/${entry.name}`, 'utf8');
+  }
+  return out;
+}
+
+export interface ImportRef {
+  spec: string;
+  /** `import type …` / `export type …` */
+  typeOnly: boolean;
+}
+
+/** 소스에서 import를 뽑는다: import … from, export … from, import '…'(CSS의 @import 포함), import('…') */
+export function importsOf(source: string): ImportRef[] {
+  const found: ImportRef[] = [];
+  for (const m of source.matchAll(/\b(?:import|export)\b([^'"`;]*?)\bfrom\s*['"`]([^'"`]+)['"`]/g))
+    found.push({ spec: m[2], typeOnly: /^\s*type\b/.test(m[1]) });
+  for (const m of source.matchAll(/\bimport\s*['"`]([^'"`]+)['"`]/g)) found.push({ spec: m[1], typeOnly: false });
+  for (const m of source.matchAll(/\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g)) found.push({ spec: m[1], typeOnly: false });
+  return found;
+}
+
+function areaOf(path: string): string {
+  const cut = path.indexOf('/');
+  return cut === -1 ? ROOT : path.slice(0, cut);
+}
+
+/** 확장자(.ts, .tsx)를 뗀 경로 */
+const stem = (path: string) => path.replace(/\.(ts|tsx)$/, '');
+
+export type Rule = 'direction' | 'internal' | 'game' | 'contract' | 'registry' | 'unknown';
+
+export interface Violation {
+  rule: Rule;
+  from: string;
+  to: string;
+}
+
+/** 다른 폴더에 index.ts로만 보이는 폴더: 도메인과 sync, api */
+const INDEX_ONLY = new Set([...DOMAINS, 'sync', 'api']);
+/** games/contract.ts를 가져오면 안 되는 아래 단 */
+const BELOW_GAMES = new Set(['platform', 'ui', 'game-kit']);
+
+/** 경로와 내용의 목록을 받아 기대는 방향을 어긴 import를 모두 돌려준다 */
+export function findViolations(sources: Record<string, string>, layers: Record<string, string[]>, legacy: string[]): Violation[] {
+  const known = (area: string) => area in layers || legacy.includes(area);
+  const isFolder = (name: string) => known(name) || Object.keys(sources).some((p) => p.startsWith(`${name}/`));
+  const out: Violation[] = [];
+
+  for (const [from, source] of Object.entries(sources)) {
+    const a = areaOf(from);
+    if (a === ROOT || legacy.includes(a)) continue;
+    if (!(a in layers)) {
+      out.push({ rule: 'unknown', from, to: a });
+      continue;
+    }
+    for (const { spec, typeOnly } of importsOf(source)) {
+      if (!spec.startsWith('.')) continue; // 패키지
+      let to = posix.normalize(posix.join(posix.dirname(from), spec));
+      if (to.startsWith('..')) continue; // src 밖
+      // 폴더를 가져오면 그 폴더의 index다 ('../platform' → platform/index)
+      if (!to.includes('/') && isFolder(to)) to = `${to}/index`;
+      const b = areaOf(to);
+      if (legacy.includes(b) || !(b in layers)) continue; // 옮기지 않은 폴더, 모르는 폴더(그 파일에서 잡는다)
+      const target = stem(to);
+
+      if (b === 'games') {
+        if (target === 'games/contract') {
+          if (a !== 'games' && (BELOW_GAMES.has(a) || !typeOnly)) out.push({ rule: 'contract', from, to });
+          continue;
+        }
+        if (target === 'games/index') {
+          if (a !== 'app') out.push({ rule: 'registry', from, to });
+          continue;
+        }
+        if (a === 'games') {
+          // 게임 폴더(games/<id>/)는 자기 폴더만. 등록 목록(games/index.ts)은 게임 폴더를 가져온다
+          const fromGame = from.split('/').length > 2 ? from.split('/')[1] : null;
+          const toGame = to.split('/').length > 2 ? to.split('/')[1] : null;
+          if (fromGame !== null && toGame !== fromGame) out.push({ rule: 'game', from, to });
+          continue;
+        }
+      }
+      if (a === b) continue;
+      if (INDEX_ONLY.has(b) && target !== `${b}/index`) out.push({ rule: 'internal', from, to });
+      if (!layers[a].includes(b)) out.push({ rule: 'direction', from, to });
+    }
+  }
+  return out;
+}
+
+function lineCount(source: string): number {
+  const n = source.split('\n').length;
+  return source.endsWith('\n') ? n - 1 : n;
+}
+
+/** 줄 수 상한을 넘는 파일 ("경로: N줄"). 예외 목록과 옮기지 않은 폴더는 뺀다 */
+export function oversizedFiles(
+  sources: Record<string, string>,
+  opts: { max: number; allowed: Record<string, string>; legacy: string[] },
+): string[] {
+  const out: string[] = [];
+  for (const [path, source] of Object.entries(sources)) {
+    if (path in opts.allowed || opts.legacy.includes(areaOf(path))) continue;
+    const n = lineCount(source);
+    if (n > opts.max) out.push(`${path}: ${n}줄`);
+  }
+  return out;
+}
+
+const NATIVE_PACKAGE = /^@(capacitor|capawesome|aparajita)\//;
+
+/** platform/native/ 밖에서 폰 부품(@capacitor/*, @capawesome/*, @aparajita/*)을 가져오는 곳 ("경로 → 패키지") */
+export function nativeImporters(sources: Record<string, string>): string[] {
+  const out: string[] = [];
+  for (const [path, source] of Object.entries(sources)) {
+    if (path.startsWith('platform/native/')) continue;
+    for (const { spec } of importsOf(source)) if (NATIVE_PACKAGE.test(spec)) out.push(`${path} → ${spec}`);
+  }
+  return out;
+}

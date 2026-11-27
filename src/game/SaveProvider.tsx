@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { platform } from '../platform';
 import { API_BASE, ApiError, api as serverApi, clearSession, initApi, type RunReport, type ServerSnapshot } from './api';
 import { ATTENDANCE_COINS, GAMES, type GameId } from './registry';
-import { setHapticEnabled } from './haptic';
+import { setHapticEnabled } from '../ui/haptic';
 import { newlyUnlocked } from './progression';
 import { eraseLocalSave, loadSave, persistSave, todayKey, type SaveData, type Settings } from './save';
-import { setSoundEnabled } from './sfx';
+import { setSoundEnabled } from '../ui/sound/engine';
 import { getItem, slotKey } from './catalog';
 import { isOwned } from './equipped';
 import { SaveContext, type BuyResult, type ClearResult, type SaveApi, type ScoreResult } from './save-context';
