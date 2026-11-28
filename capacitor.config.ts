@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
   appId: 'com.geonbox.arcadebox',
   appName: '아케이드박스',
   webDir: 'dist',
+  // 부품을 부른 결과(비밀값 저장소에서 읽은 세션 토큰 포함)와 콘솔을 logcat에 적지 않는다. 기본값('debug')은 디버그 빌드에서 적는다 (스펙 5.11)
+  loggingBehavior: 'none',
   android: {
     // 출시 빌드에서는 WebView 디버깅을 끈다
     webContentsDebuggingEnabled: false,

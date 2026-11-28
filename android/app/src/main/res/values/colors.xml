@@ -3,5 +3,6 @@
     <color name="colorPrimary">#22B8F0</color>
     <color name="colorPrimaryDark">#0A6F99</color>
     <color name="colorAccent">#FFD93D</color>
-    <color name="page_background">#E8E9ED</color>
+    <!-- 첫 화면과 웹뷰 바탕: 웹의 시작 화면과 같은 남색 (스펙 5.2). 웹이 뜰 때·갈아 끼울 때 희게 번쩍이지 않는다 -->
+    <color name="splash_background">#101433</color>
 </resources>

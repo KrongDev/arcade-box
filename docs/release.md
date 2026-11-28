@@ -47,4 +47,5 @@ npm run release:status -- --local
 ```
 
 - `docker compose`의 프로젝트 이름을 따로 줬으면(`-p`) 같은 이름을 `COMPOSE_PROJECT_NAME`으로 넘겨요.
-- 에뮬레이터는 `adb reverse tcp:<포트> tcp:<포트>`로 맥의 로컬 서버를 `http://localhost:<포트>`로 불러요 (Task 18에서 확인한 길).
+- 에뮬레이터와 테스터 폰(USB)은 `adb reverse tcp:<포트> tcp:<포트>`로 맥의 로컬 서버를 `http://localhost:<포트>`로 불러요. 앱의 화면은 `https://localhost`에서 뜨지만 `http://localhost`는 브라우저가 믿을 만한 주소로 봐서 섞인 콘텐츠로 막히지 않아요 (에뮬레이터에서 확인). 확인용 빌드(`debug`·`rehearsal`)만 `localhost`와 `10.0.2.2`에 평문을 열어요. 스토어용(`release`)에는 평문·섞인 콘텐츠 허용이 없고, 확인용 웹이 들어 있으면 Gradle이 멈춰요.
+- 확인용 앱 만들기: `npm run build:android:rehearsal` 뒤 `cd android && ./gradlew :app:assembleDebug :app:assembleRehearsal` (JDK 21). `rehearsal`은 `release`와 같은 설정(코드 줄이기 포함)에 디버그 키로 서명해요. 스토어에 올리지 않아요.

@@ -16,9 +16,10 @@ android {
         applicationId "com.geonbox.arcadebox"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 덮어쓸 수 있다)
+        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 준다. 스토어에 올린 마지막은 3)
         versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1') as int)
-        versionName "1.0.2"
+        // 첫 자리가 껍데기 번호(shell API)다 (스펙 5.4). 부품만 고친 스토어 업데이트는 뒤 자리만 올린다
+        versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -48,8 +49,38 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // 확인용: release와 같은 설정(코드 줄이기 포함)에 디버그 키로 서명한다. 스토어에 올리지 않는다.
+        // 평문 허용은 debug와 같다 (src/rehearsal의 network_security_config: 로컬 서버에만).
+        // 웹은 npm run build:android:rehearsal로 만든 확인용 웹(로컬 서버 주소, 개발용 공개 키)을 쓴다
+        rehearsal {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
     }
 }
+
+// 스토어용 결과물(release)에 확인용 웹이 들어가지 않게 멈춘다 (스펙 5.3: 개발용 값이 섞인 앱은 묶음으로 고칠 수 없다).
+// 웹은 빌드 종류마다 따로가 아니라 src/main/assets/public 하나라서, 마지막에 넣은 것이 확인용 웹이면 release에 들어간다.
+// npm run build:android(공개 키 확인 → 스토어용 웹)로 다시 넣으면 통과한다
+def checkStoreWebAssets = tasks.register('checkStoreWebAssets') {
+    def publicDir = file('src/main/assets/public')
+    doLast {
+        def index = new File(publicDir, 'index.html')
+        if (!index.exists()) {
+            throw new GradleException('웹이 없어요. npm run build:android로 스토어용 웹을 먼저 넣어 주세요')
+        }
+        def connect = (index.text =~ /connect-src ([^;"]+)/)
+        if (!connect.find() || connect.group(1).trim().split(/\s+/).any { !(it ==~ /https:\/\/[a-z0-9.-]+(:[0-9]+)?/) || it.contains('localhost') }) {
+            throw new GradleException('스토어용 웹이 아니에요 (connect-src가 https 서버 주소 하나가 아니에요). npm run build:android로 다시 넣어 주세요')
+        }
+        def local = fileTree(publicDir) { include '**/*.js', '**/*.html' }.files.find { it.text =~ /http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)/ }
+        if (local != null) {
+            throw new GradleException("스토어용 웹에 로컬 서버 주소가 들어 있어요 (${local.name}). npm run build:android로 다시 넣어 주세요")
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkStoreWebAssets }
 
 repositories {
     flatDir{

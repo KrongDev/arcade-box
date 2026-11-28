@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { allowsDevOverrides, resolveAppConfig } from './tools/app-config.ts'
+import { withCsp } from './tools/csp.ts'
 
 /** 게임 화면 조각(src/games/<id>/Screen.tsx를 열 때 읽음)의 파일 이름에 게임 ID를 붙인다 */
 function gameChunkName(chunk: { facadeModuleId?: string | null }): string {
@@ -23,7 +24,11 @@ export default defineConfig(({ command, mode }) => {
   const bundleVersion = versionText ? (/^[0-9]+$/.test(versionText) ? Number(versionText) : Number.NaN) : undefined
   const appConfig = resolveAppConfig(file, dev ? loadEnv(mode, process.cwd(), 'VITE_') : {}, { dev, rehearsal: mode === 'rehearsal', bundleVersion })
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      // 콘텐츠 보안 정책은 빌드한 index.html에만 넣는다. connect-src는 이 빌드의 서버 주소 하나다 (tools/csp.ts)
+      { name: 'arcade-csp', apply: 'build', transformIndexHtml: (html: string) => withCsp(html, appConfig.apiBase) },
+    ],
     // 개발용 로그인은 따로 상수로도 넣는다: 꺼진 빌드에서 조건이 접혀 개발용 로그인 코드가 결과물에 들어가지 않게 (src/app/config.ts의 DEV_LOGIN)
     define: { __APP_CONFIG__: JSON.stringify(appConfig), __DEV_LOGIN__: JSON.stringify(appConfig.devLogin) },
     build: {
