@@ -4,6 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>아케이드박스</title>
+    <!-- 빈 아이콘: 브라우저가 없는 /favicon.ico를 찾아 오류를 남기지 않게 (콘텐츠 보안 정책의 img-src가 data:를 받는다) -->
+    <link rel="icon" href="data:," />
+    <!--
+      첫 그림(boot-splash)의 모양은 여기에 둔다: 바깥 CSS(assets/*.css)는 그려지기를 막아서, 그것을 기다리는 동안 웹뷰가
+      아이콘 없는 남색 화면을 보인다. 네이티브 첫 화면은 웹이 첫 그림을 그릴 때 걷힌다 (MainActivity, SplashGate).
+      시작 화면의 첫 그림(.ss[data-st=splash])과 같은 자리·크기다. 콘텐츠 보안 정책의 style-src가 'unsafe-inline'을 받는다
+    -->
+    <style>
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #101433;
+      }
+      .boot-splash svg {
+        display: block;
+        width: min(160px, calc(100vh * 160 / 844));
+        height: min(160px, calc(100vh * 160 / 844));
+      }
+    </style>
   </head>
   <body>
     <div id="root">

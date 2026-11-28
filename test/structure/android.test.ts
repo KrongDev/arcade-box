@@ -54,9 +54,17 @@ test('build.gradle: versionName이 2.0.0이고 versionCode는 ANDROID_VERSION_CO
   assert.match(block('rehearsal'), /signingConfig signingConfigs\.debug/);
   assert.match(block('rehearsal'), /matchingFallbacks = \['release'\]/);
   assert.doesNotMatch(block('rehearsal'), /minifyEnabled false/);
-  // release는 확인용 웹(로컬 주소, http 연결)이 들어 있으면 멈춘다
-  assert.match(gradle, /checkStoreWebAssets/);
-  assert.match(gradle, /preReleaseBuild/);
+  // release에는 디버그 서명·디버깅·평문 허용이 없다 (업로드 키가 없으면 서명하지 않을 뿐 디버그 키로 서명하지 않는다)
+  for (const bad of ['signingConfigs.debug', 'debuggable true', 'networkSecurityConfig', 'usesCleartextTraffic', 'minifyEnabled false']) {
+    assert.ok(!block('release').includes(bad), `release: ${bad}`);
+  }
+  // release 빌드 앞에서 웹이 스토어용인지 본다: 판정은 묶음 도구(store-check --web)가 하고, node는 저장소 맨 위에서 돈다
+  assert.match(gradle, /\ntasks\.matching \{ it\.name == 'preReleaseBuild' \}\.configureEach \{ dependsOn checkStoreWebAssets \}\n/);
+  const task = /def checkStoreWebAssets = tasks\.register\('checkStoreWebAssets'\) \{([\s\S]*?)\n\}\n/.exec(gradle)?.[1] ?? '';
+  assert.match(task, /new ProcessBuilder\('node', 'tools\/release\/cli\.ts', 'store-check', '--web', 'android\/app\/src\/main\/assets\/public'\)/);
+  assert.match(task, /\.directory\(repoRoot\)/);
+  assert.match(task, /def repoRoot = rootProject\.projectDir\.parentFile/);
+  assert.match(task, /if \(code != 0\) \{\s*throw new GradleException\(.*\$\{output/);
 });
 
 test('첫 화면과 웹뷰 바탕이 #101433이고 가운데에 앱 아이콘이 있다', () => {
@@ -121,9 +129,20 @@ test('capacitor.config: 부품의 결과를 logcat에 적지 않는다 (디버�
   assert.equal(config.loggingBehavior, 'none');
 });
 
-test('MainActivity: 첫 화면을 웹의 첫 그림이 보일 때까지 두고(onPageCommitVisible), 3초보다 오래 붙잡지 않는다', () => {
+test('MainActivity: 첫 화면을 웹의 첫 그림이 보일 때까지 두고, 받은 묶음이면 두 번째 읽기의 그림까지 둔다 (SplashGate, JUnit이 본다)', () => {
   const activity = read(`${MAIN}java/com/geonbox/arcadebox/MainActivity.java`);
   assert.match(activity, /SplashScreen\.installSplashScreen\(this\)[\s\S]*setKeepOnScreenCondition[\s\S]*super\.onCreate/);
-  assert.match(activity, /onPageCommitVisible[\s\S]*webVisible = true/);
-  assert.match(activity, /SPLASH_MAX_MS = 3000/);
+  assert.match(activity, /bridge\.getServerBasePath\(\)[\s\S]*startsWith\("\/"\) \? 2 : 1/);
+  assert.match(activity, /onPageStarted[\s\S]*gate\.onPageStarted[\s\S]*onPageCommitVisible[\s\S]*gate\.onPageCommitVisible/);
+  const gate = read(`${MAIN}java/com/geonbox/arcadebox/SplashGate.java`);
+  assert.match(gate, /static final long MAX_MS = 3000;/);
+  assert.ok(existsSync(new URL(`${APP}src/test/java/com/geonbox/arcadebox/SplashGateTest.java`, root)));
+});
+
+test('AndroidManifest: 비밀값 저장 부품이 끌어오는 생체 인증 권한(USE_BIOMETRIC·USE_FINGERPRINT)을 합쳐진 매니페스트에서 뺀다 (앱은 생체 인증을 쓰지 않는다)', () => {
+  const manifest = read(`${MAIN}AndroidManifest.xml`);
+  assert.match(manifest, /xmlns:tools="http:\/\/schemas\.android\.com\/tools"/);
+  for (const permission of ['USE_BIOMETRIC', 'USE_FINGERPRINT']) {
+    assert.match(manifest, new RegExp(`<uses-permission android:name="android\\.permission\\.${permission}" tools:node="remove" />`));
+  }
 });

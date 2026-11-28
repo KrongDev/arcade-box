@@ -2,6 +2,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
+import { appInfoOnce } from '../app-info.ts';
 import { cssSafeArea, onWindowOnline, STORE_URL } from '../common.ts';
 import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
 import { secureSecrets } from './secrets.ts';
@@ -65,6 +66,9 @@ function vibrate(kind: HapticKind): Promise<void> {
   }
 }
 
+/** 앱 버전·빌드 번호: 한 번 묻고 함께 쓴다 (App.getInfo) */
+const appInfo = appInfoOnce(() => App.getInfo());
+
 export function createNativePlatform(kind: 'android' | 'ios'): Platform {
   return {
     kind,
@@ -107,21 +111,9 @@ export function createNativePlatform(kind: 'android' | 'ios'): Platform {
       void App.exitApp().catch(() => undefined);
     },
 
-    async appVersion() {
-      try {
-        return (await App.getInfo()).version;
-      } catch {
-        return '0.0.0';
-      }
-    },
+    appVersion: () => appInfo.version(),
 
-    async appBuild() {
-      try {
-        return (await App.getInfo()).build;
-      } catch {
-        return '0';
-      }
-    },
+    appBuild: () => appInfo.build(),
 
     openStore() {
       // Capacitor는 앱 밖 주소를 시스템(스토어 앱·브라우저)으로 연다

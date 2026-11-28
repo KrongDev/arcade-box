@@ -146,12 +146,24 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
   const saveRecord = (r: UpdateRecord) => write(storage, RECORD_KEY, r);
   const native = nativeKey(deps.native, deps.nativeBuild);
 
-  const currentId = await updater.currentBundleId();
+  // 읽기 다섯은 서로를 기다리지 않고 함께 시작한다 (느린 기기에서 하나씩 기다리면 약 1.5초). 결과를 쓰는 차례와 쓰기는 그대로다.
+  // 앞의 것이 던져 뒤의 것을 기다리지 않게 되어도 처리되지 않은 거부가 남지 않게 표시해 둔다 (기다리면 그대로 던진다)
+  const early = <T>(p: Promise<T>): Promise<T> => {
+    p.catch(() => undefined);
+    return p;
+  };
+  const currentIdRead = early(updater.currentBundleId());
+  const downloadedRead = early(updater.downloadedBundleIds());
+  const builtinRead = readText(storage, BUILTIN_KEY);
+  const appliedRead = readText(storage, APPLIED_KEY);
+  const recordRead = readText(storage, RECORD_KEY);
+
+  const currentId = await currentIdRead;
   const onBuiltin = currentId === null;
-  let downloaded = (await updater.downloadedBundleIds()).map(versionOfId).filter((v): v is number => v !== null);
+  let downloaded = (await downloadedRead).map(versionOfId).filter((v): v is number => v !== null);
 
   // 들어 있던 묶음의 버전: 들어 있던 묶음으로 돌면 이 묶음의 것이고 적어 둔다. 받은 묶음으로 돌면 적어 둔 것 (없으면 0: 4번 줄을 건너뛴다)
-  const stored = parse(await readText(storage, BUILTIN_KEY)) as { native?: unknown; version?: unknown } | null;
+  const stored = parse(await builtinRead) as { native?: unknown; version?: unknown } | null;
   let builtin: number;
   if (onBuiltin) {
     builtin = deps.builtin;
@@ -162,7 +174,7 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
   const current = versionOfId(currentId) ?? builtin;
 
   // 갈아 끼운 묶음의 채널·크기는 버전마다 적는다: 직전 묶음으로 되돌아가도 그 묶음의 TEST와 크기가 남는다
-  let appliedAll = readApplied(parse(await readText(storage, APPLIED_KEY)));
+  let appliedAll = readApplied(parse(await appliedRead));
   const applied = appliedAll[String(current)] ?? null;
   let channel: FlowState['channel'] = applied?.channel ?? null;
   const appliedSize = applied?.sizeBytes ?? 0;
@@ -171,7 +183,7 @@ async function withUpdater(deps: FlowDeps, updater: Updater, emit: (patch: Parti
     return write(storage, APPLIED_KEY, appliedAll);
   };
 
-  let record = readRecord(await readText(storage, RECORD_KEY));
+  let record = readRecord(await recordRead);
   // 남길 받은 묶음 (지금 것과 직전에 잘 켜진 것). 켜졌다고 적기 전의 기록으로 정한다: 그래야 직전 것이 남는다
   let keep: number[] | null = null;
 

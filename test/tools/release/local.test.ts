@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { localSettings, rehearsalEnv } from '../../../tools/release/local.ts';
+import { DEV_KEY_PATH, keyPath, STORE_KEY_PATH } from '../../../tools/release/paths.ts';
 
 /**
  * 확인용 빌드(앱에 넣는 것)와 `release --local`로 올리는 묶음이 같은 설정(로컬 주소, 같은 공개 키, 같은 로그인 설정)으로 빌드된다.
@@ -32,4 +33,11 @@ test('rehearsalEnv: vite에 넘기는 값 셋을 모두 적는다 (파일의 값
   });
   assert.equal(rehearsalEnv({ apiBase: 'http://localhost:58080', devLogin: true }, KEY, null).VITE_DEV_LOGIN, '1');
   assert.equal(rehearsalEnv({ apiBase: 'http://localhost:58080', devLogin: true }, KEY, null).ARCADE_BUNDLE_VERSION, '');
+});
+
+test('keyPath: ARCADE_BUNDLE_KEY는 로컬(개발용) 쪽만 바꾸고, 운영 쪽 키 자리는 하나다', () => {
+  assert.equal(keyPath({ ARCADE_BUNDLE_KEY: '/tmp/x.pem' }, true), '/tmp/x.pem');
+  assert.equal(keyPath({}, true), DEV_KEY_PATH);
+  assert.equal(keyPath({ ARCADE_BUNDLE_KEY: '/tmp/x.pem' }, false), STORE_KEY_PATH);
+  assert.equal(keyPath({}, false), STORE_KEY_PATH);
 });

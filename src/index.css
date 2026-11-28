@@ -67,19 +67,4 @@ my-element {
   }
 }
 
-/* 자바스크립트를 읽는 동안의 첫 화면 (index.html). 시작 화면의 첫 그림(.ss[data-st=splash])과 같은 자리·크기다 */
-.boot-splash {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #101433;
-}
-
-.boot-splash svg {
-  display: block;
-  width: min(160px, calc(100vh * 160 / 844));
-  height: min(160px, calc(100vh * 160 / 844));
-}
+/* 자바스크립트를 읽는 동안의 첫 화면(.boot-splash)의 모양은 index.html 안의 <style>에 있다: 바깥 CSS를 기다리지 않고 첫 그림이 그려지게 */

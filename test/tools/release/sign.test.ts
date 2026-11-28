@@ -39,7 +39,7 @@ test('signManifest·publicKeyBase64: 키가 말이 안 되면 던지고, 오류 
 });
 
 function keygen(path: string) {
-  return spawnSync(process.execPath, [CLI, 'keygen'], { encoding: 'utf8', env: { ...process.env, ARCADE_BUNDLE_KEY: path } });
+  return spawnSync(process.execPath, [CLI, 'keygen', '--dev'], { encoding: 'utf8', env: { ...process.env, ARCADE_BUNDLE_KEY: path } });
 }
 
 test('keygen: 600 권한으로 키를 쓰고 공개 키만 보여 준다. 출력에 개인 키가 없다', () => {

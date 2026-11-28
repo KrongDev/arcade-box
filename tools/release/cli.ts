@@ -20,16 +20,18 @@
  */
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { userInfo } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertBundleVersion, checkZip, nextVersion, zipDir } from './build.ts';
-import { assertKeyFileSafe, assertStoreBuildKey, rawPublicKey } from './guard.ts';
+import { assertKeyFileSafe, rawPublicKey } from './guard.ts';
 import { generateKey } from './keygen.ts';
 import { localSettings, readSavedLocal, rehearsalEnv, saveLocal, type LocalSettings } from './local.ts';
-import { ADMIN_SH, DEV_KEY_PATH, keyPath, RELEASE_DIR, REPO_ROOT, SERVER_DIR } from './paths.ts';
+import { ADMIN_SH, keyPath, RELEASE_DIR, REPO_ROOT, SERVER_DIR, STORE_KEY_PATH } from './paths.ts';
 import { publicKeyBase64, signManifest } from './sign.ts';
+import { assertStoreConfigKey, assertStoreWeb } from './store-web.ts';
+import { latestHere, recordName, uploadRelease, type Target } from './upload.ts';
 
 const env = process.env;
 
@@ -39,10 +41,10 @@ function out(line: string): void {
 
 class UsageError extends Error {}
 
-function appConfig(): { bundlePublicKey: string; minShellApi: number } {
-  const file = JSON.parse(readFileSync(join(REPO_ROOT, 'app.config.json'), 'utf8')) as { bundlePublicKey?: unknown; minShellApi?: unknown };
-  if (typeof file.bundlePublicKey !== 'string' || typeof file.minShellApi !== 'number') throw new Error('app.config.json의 모양이 틀렸어요');
-  return { bundlePublicKey: file.bundlePublicKey, minShellApi: file.minShellApi };
+function appConfig(): { apiBase: string; bundlePublicKey: string; minShellApi: number } {
+  const file = JSON.parse(readFileSync(join(REPO_ROOT, 'app.config.json'), 'utf8')) as { apiBase?: unknown; bundlePublicKey?: unknown; minShellApi?: unknown };
+  if (typeof file.apiBase !== 'string' || typeof file.bundlePublicKey !== 'string' || typeof file.minShellApi !== 'number') throw new Error('app.config.json의 모양이 틀렸어요');
+  return { apiBase: file.apiBase.replace(/\/+$/, ''), bundlePublicKey: file.bundlePublicKey, minShellApi: file.minShellApi };
 }
 
 /** 서명에 쓸 개인 키를 읽는다 (안전한지 먼저 본다). 내용은 돌려주기만 하고 어디에도 쓰지 않는다 */
@@ -54,25 +56,13 @@ function readKey(local: boolean): { pem: string; publicKey: string; path: string
 }
 
 /**
- * 개발용으로 알려진 공개 키들: 마지막 확인용 빌드에 넣은 키(release/local.json)와 개발용 키 파일의 공개 키.
- * 개발용 키 파일은 ARCADE_DEV_BUNDLE_KEY(없으면 기본 자리)이고, 없으면 건너뛴다.
+ * 스토어 쪽 판정에 쓰는 키 (tools/release/store-web.ts). 운영 키는 STORE_KEY_PATH 고정이다 (환경 변수로 바꾸지 않는다):
+ * 그 공개 키와 같아야 스토어용 앱과 운영 묶음이 만들어진다. 파일이 없으면 null (그 맥에서는 만들지 않는다)
  */
-function knownDevKeys(): string[] {
-  const keys: string[] = [];
-  const saved = readSavedLocal();
-  if (saved) keys.push(saved.publicKey);
-  const devPath = env.ARCADE_DEV_BUNDLE_KEY || DEV_KEY_PATH;
-  if (existsSync(devPath)) {
-    assertKeyFileSafe(devPath, REPO_ROOT);
-    keys.push(publicKeyBase64(readFileSync(devPath, 'utf8')));
-  }
-  return keys;
-}
-
-function assertStoreKey(publicKey: string): void {
-  const devKeys = knownDevKeys();
-  if (devKeys.length === 0) assertStoreBuildKey(publicKey, null);
-  for (const dev of devKeys) assertStoreBuildKey(publicKey, dev);
+function storePublicKey(): string | null {
+  if (!existsSync(STORE_KEY_PATH)) return null;
+  assertKeyFileSafe(STORE_KEY_PATH, REPO_ROOT);
+  return publicKeyBase64(readFileSync(STORE_KEY_PATH, 'utf8'));
 }
 
 function sameKey(a: string, b: string): boolean {
@@ -85,6 +75,16 @@ function run(cmd: string, args: string[], opts: SpawnSyncOptions = {}): void {
   const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts });
   if (r.error) throw new Error(`${cmd}을 실행하지 못했어요: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${cmd} ${args[0] ?? ''}이(가) 실패했어요 (종료 코드 ${r.status})`);
+}
+
+/**
+ * 서버의 명령줄 도구를 부른다. 그 도구는 확인 질문에 아니오로 답해도, 서버가 거절해도 종료 코드 1로 끝나서 둘을 가를 수 없다.
+ * 그래서 '실패'라고 하지 않고, 바뀐 것이 없고 까닭은 서버가 남긴 글에 있다고 알린다
+ */
+function runServer(cmd: string, args: string[], opts: SpawnSyncOptions = {}): void {
+  const r = spawnSync(cmd, args, { stdio: 'inherit', ...opts });
+  if (r.error) throw new Error(`${cmd}을 실행하지 못했어요: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`서버에서 바뀐 것이 없어요. 까닭은 위에 서버가 남긴 글에 있어요 (확인 질문에 아니오로 답했거나 서버가 받아들이지 않음, 종료 코드 ${r.status})`);
 }
 
 function capture(cmd: string, args: string[], opts: SpawnSyncOptions = {}): string {
@@ -113,16 +113,6 @@ function shown(args: string[]): string {
 
 // ── 서버에 닿는 길 ────────────────────────────────────────────────
 
-interface Target {
-  /** 서버의 `node src/cli.ts <args>`를 부른다. 확인 질문에 답할 수 있게 터미널이면 tty를 붙인다 */
-  cli(args: string[]): void;
-  /** 읽기만 하는 명령의 출력 */
-  read(args: string[]): string;
-  /** 묶음 파일을 서버 컨테이너의 /tmp/upload/<이름>으로 올리고 그 경로를 준다 */
-  upload(file: string): string;
-  label: string;
-}
-
 const interactive = () => Boolean(process.stdin.isTTY && process.stdout.isTTY);
 /**
  * 확인 질문(y/N)에 쓰는 표준 입력: 터미널이면 그대로 넘기고, 아니면 닫는다.
@@ -139,7 +129,7 @@ function localTarget(): Target {
     label: `로컬 서버${project}`,
     cli(args) {
       const tty = interactive() ? [] : ['-T'];
-      run('docker', [...compose, 'exec', ...tty, '-e', `ADMIN_ACTOR=${actor()}`, 'server', 'node', 'src/cli.ts', ...args], { cwd: SERVER_DIR, stdio: confirmStdio() });
+      runServer('docker', [...compose, 'exec', ...tty, '-e', `ADMIN_ACTOR=${actor()}`, 'server', 'node', 'src/cli.ts', ...args], { cwd: SERVER_DIR, stdio: confirmStdio() });
     },
     read(args) {
       return capture('docker', [...compose, 'exec', '-T', 'server', 'node', 'src/cli.ts', ...args], { cwd: SERVER_DIR });
@@ -164,7 +154,7 @@ function remoteTarget(): Target {
   return {
     label: '운영 서버 (admin.sh)',
     cli(args) {
-      run(ADMIN_SH, args, { stdio: confirmStdio() });
+      runServer(ADMIN_SH, args, { stdio: confirmStdio() });
     },
     read(args) {
       return capture(ADMIN_SH, args);
@@ -209,6 +199,7 @@ const { values: flags, positionals } = parseArgs({
     notes: { type: 'string' },
     reason: { type: 'string' },
     to: { type: 'string' },
+    web: { type: 'string' },
   },
 });
 const [command, ...rest] = positionals;
@@ -239,16 +230,6 @@ function latestOnServer(t: Target): number | null {
   return versions.length ? Math.max(...versions) : null;
 }
 
-/** 이 컴퓨터에서 만든 묶음(release/<버전>.json) 가운데 가장 큰 버전 */
-function latestHere(): number | null {
-  if (!existsSync(RELEASE_DIR)) return null;
-  const versions = readdirSync(RELEASE_DIR)
-    .map((name) => /^([1-9][0-9]{7})\.json$/.exec(name)?.[1])
-    .filter((v): v is string => v !== undefined)
-    .map(Number);
-  return versions.length ? Math.max(...versions) : null;
-}
-
 function keygen(): void {
   const path = keyPath(env, flags.dev);
   const { publicKey } = generateKey(path, REPO_ROOT);
@@ -269,13 +250,20 @@ function viteBuild(outDir: string, buildEnv: Record<string, string>, mode: 'prod
 async function release(): Promise<void> {
   if (rest.length > 0) throw new UsageError('release는 버전을 받지 않아요 (버전은 오늘 날짜로 정해요)');
   const cfg = appConfig();
-  const key = readKey(local);
-  out(`서명 키: ${key.path} (${local ? '개발용' : '운영'})`);
+  const problems: string[] = [];
+  // 운영 쪽 --dry-run은 운영 키가 없는 맥에서도 무엇을 할지 보여 준다 (서명은 하지 않는다)
+  let key: { pem: string; publicKey: string; path: string } | null = null;
+  try {
+    key = readKey(local);
+    out(`서명 키: ${key.path} (${local ? '개발용' : '운영'})`);
+  } catch (err) {
+    if (!dryRun || local) throw err;
+    problems.push((err as Error).message);
+  }
 
   // 묶음에 넣을 설정. 묶음 안의 공개 키가 다음 묶음을 확인하므로, 서명하는 키의 공개 키와 같아야 한다
-  const problems: string[] = [];
   let settings: LocalSettings | null = null;
-  if (local) {
+  if (local && key) {
     const saved = readSavedLocal();
     settings = localSettings(env, saved);
     if (saved && !sameKey(saved.publicKey, key.publicKey)) {
@@ -284,8 +272,8 @@ async function release(): Promise<void> {
     out(`설정: 서버 ${settings.apiBase} · 개발용 로그인 ${settings.devLogin ? '켬' : '끔'} · 공개 키 ${key.publicKey}`);
   } else {
     try {
-      assertStoreKey(cfg.bundlePublicKey);
-      if (!sameKey(cfg.bundlePublicKey, key.publicKey)) {
+      assertStoreConfigKey(cfg.bundlePublicKey, storePublicKey());
+      if (key && !sameKey(cfg.bundlePublicKey, key.publicKey)) {
         problems.push('app.config.json의 bundlePublicKey가 서명 키의 공개 키와 달라요. 이 묶음을 받은 앱은 다음 묶음을 확인하지 못해요');
       }
     } catch (err) {
@@ -300,9 +288,10 @@ async function release(): Promise<void> {
   const t = target();
   out(`올릴 곳: ${t.label}`);
   const latestServer = dryRun ? null : latestOnServer(t);
-  const latest = Math.max(latestServer ?? 0, latestHere() ?? 0) || null;
+  const here = latestHere(RELEASE_DIR);
+  const latest = Math.max(latestServer ?? 0, here ?? 0) || null;
   const version = nextVersion(new Date(), latest);
-  out(`버전: ${version} (서버의 가장 큰 버전 ${dryRun ? '— 묻지 않음' : (latestServer ?? '없음')}, 이 컴퓨터의 가장 큰 버전 ${latestHere() ?? '없음'})`);
+  out(`버전: ${version} (서버의 가장 큰 버전 ${dryRun ? '— 묻지 않음' : (latestServer ?? '없음')}, 이 컴퓨터의 가장 큰 버전 ${here ?? '없음'})`);
 
   out('1/5 테스트와 타입 검사');
   quiet('npm', ['test', '--silent']);
@@ -313,11 +302,11 @@ async function release(): Promise<void> {
   const buildDir = join(RELEASE_DIR, `build-${version}`);
   const zip = join(RELEASE_DIR, `${version}.zip`);
   try {
-    if (settings) viteBuild(buildDir, rehearsalEnv(settings, key.publicKey, version), 'rehearsal');
+    if (settings && key) viteBuild(buildDir, rehearsalEnv(settings, key.publicKey, version), 'rehearsal');
     else viteBuild(buildDir, { ARCADE_BUNDLE_VERSION: String(version) }, 'production');
     assertBundleVersion(buildDir, version);
 
-    out('3/5 zip과 확인 (unzip -t, 맨 위 index.html, 30MB 이하)');
+    out('3/5 zip과 확인 (unzip -t, 맨 위 index.html, 숨은 파일·링크·소스맵 없음, 30MB 이하)');
     await zipDir(buildDir, zip);
     await checkZip(zip);
   } finally {
@@ -330,26 +319,20 @@ async function release(): Promise<void> {
 
   out('4/5 서명');
   const manifest = { version, sha256, sizeBytes, minShellApi: cfg.minShellApi };
-  const signature = signManifest(key.pem, manifest);
+  const signature = key ? signManifest(key.pem, manifest) : '<운영 키가 없어 서명하지 않음>';
   const info = {
     ...manifest,
     signature,
     notes: flags.notes ?? null,
     target: settings ? 'local' : 'store',
     ...(settings ? { apiBase: settings.apiBase, devLogin: settings.devLogin } : {}),
-    publicKey: key.publicKey,
-    builtAt: new Date().toISOString(),
-    // --dry-run으로 만든 것은 서버에 올리지 않았다 (버전 번호는 그래도 쓴 것으로 본다)
-    uploaded: !dryRun,
+    publicKey: key?.publicKey ?? null,
   };
-  writeFileSync(join(RELEASE_DIR, `${version}.json`), JSON.stringify(info, null, 2) + '\n');
   out(`  ${relative(REPO_ROOT, zip)} · ${sizeBytes}바이트 · sha256 ${sha256}`);
-  out(`  ${relative(REPO_ROOT, join(RELEASE_DIR, `${version}.json`))}`);
+  out(`  ${relative(REPO_ROOT, join(RELEASE_DIR, recordName(version, dryRun)))}`);
 
   out(`5/5 올리기 (${t.label})`);
-  const remotePath = t.upload(zip);
-  const notes = flags.notes ? ['--notes', flags.notes] : [];
-  t.cli(['app', 'add-version', String(version), '--file', remotePath, '--signature', signature, '--min-shell-api', String(cfg.minShellApi), ...notes, ...reason(flags.notes || `묶음 ${version}`), ...yes()]);
+  uploadRelease(t, { dir: RELEASE_DIR, zip, info, dryRun, reason: flags.reason || flags.notes || `묶음 ${version}`, yes: flags.yes });
   if (dryRun) out(`올리지 않았어요 (--dry-run). 만든 파일: ${relative(REPO_ROOT, zip)}`);
   else out(`올렸어요: ${version} (테스터만 받아요). 확인한 뒤 npm run release:publish -- ${version}${local ? ' --local' : ''}`);
 }
@@ -367,11 +350,21 @@ function rehearsalBuild(): void {
   run('npx', ['cap', 'sync', 'android'], { cwd: REPO_ROOT });
 }
 
-/** 스토어용 앱을 만들기 전: 공개 키가 비었거나 개발용이면 멈춘다 */
+/**
+ * 스토어용 앱: 공개 키가 운영 키의 공개 키여야 한다 (비었거나 개발용·다른 키이면 멈춘다).
+ * --web <폴더>를 주면 빌드한 웹 자체를 본다 (서버 주소, 개발용 로그인, 공개 키, connect-src, 로컬 주소). Gradle release 빌드가 부른다
+ */
 function storeCheck(): void {
-  assertStoreKey(appConfig().bundlePublicKey);
+  const cfg = appConfig();
+  const storeKey = storePublicKey();
+  if (flags.web) {
+    assertStoreWeb(resolve(REPO_ROOT, flags.web), { apiBase: cfg.apiBase, storePublicKey: storeKey });
+    out(`스토어용 웹이에요: ${flags.web}`);
+    return;
+  }
+  assertStoreConfigKey(cfg.bundlePublicKey, storeKey);
   const version = env.ARCADE_BUNDLE_VERSION;
-  out(`스토어용 앱의 공개 키를 확인했어요${version ? ` · 묶음 버전 ${version}` : ' · 묶음 버전을 넣으려면 ARCADE_BUNDLE_VERSION을 정해요'}`);
+  out(`스토어용 앱의 공개 키를 확인했어요 (운영 키)${version ? ` · 묶음 버전 ${version}` : ' · 묶음 버전을 넣으려면 ARCADE_BUNDLE_VERSION을 정해요'}`);
 }
 
 async function main(): Promise<void> {
@@ -396,7 +389,7 @@ async function main(): Promise<void> {
     case 'store-check':
       return storeCheck();
     default:
-      throw new UsageError('명령: keygen | release | publish <버전> | withdraw <버전> | rollback | status | rehearsal-build | store-check');
+      throw new UsageError('명령: keygen | release | publish <버전> | withdraw <버전> | rollback | status | rehearsal-build | store-check [--web <폴더>]');
   }
 }
 

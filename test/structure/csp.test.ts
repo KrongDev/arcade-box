@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { build } from 'vite';
+import { cleanupBuilds, viteBuildTo } from '../helpers/vite-build.ts';
 
 /**
  * 콘텐츠 보안 정책 (스펙 5.11): 빌드한 index.html에만 넣는다 (개발 서버는 그대로). 스크립트는 묶음 안의 것만,
@@ -13,28 +12,8 @@ import { build } from 'vite';
 
 const root = new URL('../../', import.meta.url).pathname;
 const appConfig = JSON.parse(readFileSync(join(root, 'app.config.json'), 'utf8')) as { apiBase: string };
-const dirs: string[] = [];
-after(() => {
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
-
-const VITE_KEYS = ['VITE_API_BASE', 'VITE_DEV_BUNDLE_PUBLIC_KEY', 'VITE_DEV_LOGIN', 'ARCADE_BUNDLE_VERSION'] as const;
-
-async function buildTo(mode: 'production' | 'rehearsal', env: Partial<Record<(typeof VITE_KEYS)[number], string>> = {}): Promise<string> {
-  const outDir = mkdtempSync(join(tmpdir(), 'arcade-csp-'));
-  dirs.push(outDir);
-  const saved = Object.fromEntries(VITE_KEYS.map((k) => [k, process.env[k]]));
-  for (const k of VITE_KEYS) process.env[k] = env[k] ?? '';
-  try {
-    await build({ root, mode, logLevel: 'silent', build: { outDir, emptyOutDir: true } });
-  } finally {
-    for (const k of VITE_KEYS) {
-      if (saved[k] === undefined) delete process.env[k];
-      else process.env[k] = saved[k];
-    }
-  }
-  return outDir;
-}
+after(cleanupBuilds);
+const buildTo = viteBuildTo;
 
 function csp(html: string): Map<string, string[]> {
   const metas = [...html.matchAll(/<meta http-equiv="Content-Security-Policy" content="([^"]*)"/g)];
@@ -99,4 +78,22 @@ test('확인용 빌드(rehearsal)는 connect-src가 로컬 서버 하나이고, 
 
 test('개발 서버가 읽는 index.html 원본에는 정책을 넣지 않는다 (빌드할 때만 넣는다)', () => {
   assert.ok(!readFileSync(join(root, 'index.html'), 'utf8').includes('Content-Security-Policy'));
+});
+
+test('첫 그림(boot-splash)의 모양은 빌드한 index.html 안에 있다: 바깥 CSS를 기다리지 않고 첫 그림이 그려진다 (네이티브 첫 화면에서 빈 화면 없이 이어지게)', async () => {
+  const html = readFileSync(join(await buildTo('production'), 'index.html'), 'utf8');
+  const head = html.slice(0, html.indexOf('</head>'));
+  const style = /<style>([\s\S]*?)<\/style>/.exec(head)?.[1] ?? '';
+  const rule = (selector: string) => new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(style)?.[1] ?? '';
+  for (const decl of [/position:\s*fixed/, /background:\s*#101433/, /display:\s*flex/, /align-items:\s*center/, /justify-content:\s*center/]) assert.match(rule('.boot-splash'), decl);
+  assert.match(rule('.boot-splash svg'), /width:\s*min\(160px/);
+  assert.match(rule('.boot-splash svg'), /height:\s*min\(160px/);
+  // 인라인 style은 정책이 받는다 ('unsafe-inline'은 style에만)
+  assert.deepEqual(csp(html).get('style-src'), ["'self'", "'unsafe-inline'"]);
+});
+
+test('빌드한 index.html에 빈 아이콘이 있어 브라우저가 /favicon.ico를 찾지 않는다 (img-src의 data:가 받는다)', async () => {
+  const html = readFileSync(join(await buildTo('production'), 'index.html'), 'utf8');
+  assert.match(html, /<link rel="icon" href="data:,"\s*\/?>/);
+  assert.ok(csp(html).get('img-src')?.includes('data:'));
 });

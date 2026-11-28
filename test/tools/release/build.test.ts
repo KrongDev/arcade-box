@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertBundleVersion, nextVersion, zipDir } from '../../../tools/release/build.ts';
+import { assertBundleVersion, checkZip, nextVersion, zipDir } from '../../../tools/release/build.ts';
 
 /** 묶음 만들기 (스펙 5.3): 버전 번호는 한국 날짜의 YYMMDD + 그날 순번 두 자리 */
 
@@ -94,6 +94,45 @@ test('assertBundleVersion: 설정 객체 밖의 bundleVersion(게임 자료 등)
     writeFileSync(join(root, 'index.html'), '<!doctype html>');
     writeFileSync(join(root, 'a.js'), 'var N=Object.freeze({minShellApi:2,bundleVersion:26112701,devLogin:!0});x={bundleVersion:3,id:1};y={bundleVersion:e.v}');
     assertBundleVersion(root, 26112701);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('zipDir: 숨은 파일(.env 등)이나 심볼릭 링크가 있으면 묶지 않고 던진다 (.DS_Store만 건너뛴다)', async () => {
+  const root = tempDir();
+  try {
+    const dist = join(root, 'dist');
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    writeFileSync(join(dist, 'index.html'), 'x');
+    writeFileSync(join(root, 'secret.txt'), 'secret');
+    writeFileSync(join(dist, '.env'), 'KEY=1');
+    await assert.rejects(zipDir(dist, join(root, 'a.zip')), /숨은 파일.*\.env/);
+    rmSync(join(dist, '.env'));
+    mkdirSync(join(dist, '.well-known'));
+    await assert.rejects(zipDir(dist, join(root, 'a.zip')), /숨은 파일.*\.well-known/);
+    rmSync(join(dist, '.well-known'), { recursive: true });
+    symlinkSync(join(root, 'secret.txt'), join(dist, 'assets', 'link.js'));
+    await assert.rejects(zipDir(dist, join(root, 'a.zip')), /심볼릭 링크.*link\.js/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checkZip: 숨은 파일과 소스맵(.map)이 든 zip은 던진다', async () => {
+  const root = tempDir();
+  try {
+    for (const [name, pattern] of [['.env', /숨은 파일/], ['assets/.secret', /숨은 파일/], ['assets/index.js.map', /소스맵/]] as const) {
+      const dir = join(root, 'd');
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(join(dir, 'assets'), { recursive: true });
+      writeFileSync(join(dir, 'index.html'), 'x');
+      writeFileSync(join(dir, name), 'y');
+      const zip = join(root, 'z.zip');
+      rmSync(zip, { force: true });
+      execFileSync('zip', ['-r', '-q', zip, '.'], { cwd: dir });
+      await assert.rejects(checkZip(zip), pattern, name);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

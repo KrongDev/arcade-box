@@ -60,24 +60,29 @@ android {
     }
 }
 
-// 스토어용 결과물(release)에 확인용 웹이 들어가지 않게 멈춘다 (스펙 5.3: 개발용 값이 섞인 앱은 묶음으로 고칠 수 없다).
+// 스토어용 결과물(release)의 마지막 관문 (스펙 5.3: 공개 키가 비었거나 개발용 키이면 스토어용 앱이 만들어지지 않는다).
 // 웹은 빌드 종류마다 따로가 아니라 src/main/assets/public 하나라서, 마지막에 넣은 것이 확인용 웹이면 release에 들어간다.
-// npm run build:android(공개 키 확인 → 스토어용 웹)로 다시 넣으면 통과한다
+// 판정은 묶음 도구가 한다 (tools/release/store-web.ts의 assertStoreWeb, 테스트가 실제 빌드로 본다): 서버 주소가 app.config.json의 것,
+// 개발용 로그인 꺼짐, 공개 키가 운영 키(~/dev/secrit/arcade-box-bundle/private.pem)의 것, connect-src가 서버 주소 하나, 로컬 주소 없음.
+// 통과하지 못하면 npm run build:android(공개 키 확인 → 스토어용 웹)로 다시 넣는다
 def checkStoreWebAssets = tasks.register('checkStoreWebAssets') {
-    def publicDir = file('src/main/assets/public')
+    def repoRoot = rootProject.projectDir.parentFile
     doLast {
-        def index = new File(publicDir, 'index.html')
-        if (!index.exists()) {
-            throw new GradleException('웹이 없어요. npm run build:android로 스토어용 웹을 먼저 넣어 주세요')
+        def process
+        try {
+            process = new ProcessBuilder('node', 'tools/release/cli.ts', 'store-check', '--web', 'android/app/src/main/assets/public')
+                .directory(repoRoot)
+                .redirectErrorStream(true)
+                .start()
+        } catch (IOException e) {
+            throw new GradleException("스토어용 웹을 확인하려면 node가 있어야 해요 (PATH에서 찾지 못했어요): ${e.message}")
         }
-        def connect = (index.text =~ /connect-src ([^;"]+)/)
-        if (!connect.find() || connect.group(1).trim().split(/\s+/).any { !(it ==~ /https:\/\/[a-z0-9.-]+(:[0-9]+)?/) || it.contains('localhost') }) {
-            throw new GradleException('스토어용 웹이 아니에요 (connect-src가 https 서버 주소 하나가 아니에요). npm run build:android로 다시 넣어 주세요')
+        def output = process.inputStream.getText('UTF-8').trim()
+        def code = process.waitFor()
+        if (code != 0) {
+            throw new GradleException("스토어용 웹이 아니라 release를 만들지 않아요. ${output}")
         }
-        def local = fileTree(publicDir) { include '**/*.js', '**/*.html' }.files.find { it.text =~ /http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)/ }
-        if (local != null) {
-            throw new GradleException("스토어용 웹에 로컬 서버 주소가 들어 있어요 (${local.name}). npm run build:android로 다시 넣어 주세요")
-        }
+        logger.lifecycle(output)
     }
 }
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkStoreWebAssets }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- appCategory=game: 게임으로 분류되고, 큰 화면 기기에서도 세로 고정이 유지된다.
          백업과 기기 옮기기에서 앱 자료를 뺀다 (스펙 5.11): 보관 자료가 다른 폰으로 옮겨지면 주인 없는 대기열이 생긴다.
@@ -45,6 +46,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 비밀값 저장 부품(@aparajita/capacitor-secure-storage)이 끌어오는 생체 인증 권한을 뺀다: 앱은 생체 인증을 쓰지 않는데
+         스토어의 권한 목록에 보인다. 비밀값은 생체 인증 없이 안드로이드 키 저장소로 암호화한다 (에뮬레이터에서 확인) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
     <!-- 세로 고정(screenOrientation=portrait)이 세로 화면을 '필수 기능'으로 만들지 않게 한다.
          가로 화면만 있는 기기에서도 설치되고, 실행되면 세로로 보여 준다 (구글 플레이 사용 가능 여부 경고) -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
