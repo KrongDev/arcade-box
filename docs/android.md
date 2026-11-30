@@ -7,7 +7,7 @@
 - 안드로이드 앱은 **껍데기**예요: Capacitor 8과 부품 셋(묶음 갈아 끼우기 `@capawesome/capacitor-live-update`, 구글 로그인 `@capawesome/capacitor-google-sign-in`, 비밀값 저장 `@aparajita/capacitor-secure-storage`). 폰 기능만 맡아요.
 - 화면·게임·규칙은 **웹 묶음**에 있어요. 앱에는 만들 때의 묶음이 하나 들어 있고, 켤 때 서버에서 새 묶음을 받아 갈아 끼워요. 묶음을 만들고 내보내는 법은 [`docs/release.md`](release.md)에 있어요.
 - 기록(코인, 산 게임과 아이템, 게임 기록)은 서버(`https://arcade-api.geonbox.com`)에 저장해요. 손님으로 시작하고, 구글 계정을 연결하면 다른 폰에서도 이어져요.
-- 권한은 인터넷과 진동뿐이에요. 비밀값 저장 부품이 끌어오는 생체 인증 권한 둘은 뺐어요. 안드로이드 백업과 기기 옮기기에 앱 자료를 넣지 않아요 (`allowBackup="false"`, `data_extraction_rules.xml`).
+- 권한은 인터넷, 진동, 연결 상태(`ACCESS_NETWORK_STATE`, 연결이 돌아오면 못 보낸 판을 바로 보내려고)예요. 셋 다 묻는 창이 없어요. 비밀값 저장 부품이 끌어오는 생체 인증 권한 둘은 뺐어요. 안드로이드 백업과 기기 옮기기에 앱 자료를 넣지 않아요 (`allowBackup="false"`, `data_extraction_rules.xml`).
 - 결제, 광고, 점수 공유는 없어요 (3번 작업).
 
 | 빌드 종류 | 웹 | 서버 | 서명 | 쓰는 곳 |

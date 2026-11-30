@@ -146,3 +146,20 @@ test('AndroidManifest: 비밀값 저장 부품이 끌어오는 생체 인증 권
     assert.match(manifest, new RegExp(`<uses-permission android:name="android\\.permission\\.${permission}" tools:node="remove" />`));
   }
 });
+
+test('권한: 우리 매니페스트와 부품의 매니페스트를 합치면 인터넷·진동·연결 상태(ACCESS_NETWORK_STATE)뿐이다 (스펙 5.4, 8절 48)', () => {
+  // 연결 상태는 웹뷰가 연결 변화(online·offline)를 알려 주게 하려고 넣는다 (사용자가 정함, 2026-11-30). 묻는 창이 없는 보통 권한이다.
+  // 생체 인증 둘은 부품이 끌어오는 androidx 라이브러리에서 오고 우리 매니페스트가 tools:node="remove"로 뺀다 (위 테스트).
+  // androidx가 만드는 DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION은 앱 안에서만 쓰는 서명 권한이라 여기서 보지 않는다
+  const permissions = (xml: string) =>
+    [...xml.matchAll(/<uses-permission android:name="android\.permission\.([A-Z_]+)"( tools:node="remove")? \/>/g)].map((m) => ({ name: m[1], removed: Boolean(m[2]) }));
+  const ours = permissions(read(`${MAIN}AndroidManifest.xml`));
+  const plugins = Object.keys((JSON.parse(read('package.json')) as { dependencies: Record<string, string> }).dependencies)
+    .filter((name) => name.startsWith('@capacitor/') || name.startsWith('@capawesome/') || name.startsWith('@aparajita/'))
+    .map((name) => (name === '@capacitor/android' ? `node_modules/${name}/capacitor/src/main/AndroidManifest.xml` : `node_modules/${name}/android/src/main/AndroidManifest.xml`))
+    .filter((path) => existsSync(new URL(path, root)));
+  assert.ok(plugins.length >= 6, `부품의 매니페스트를 찾지 못했다 (npm ci): ${plugins.join(', ')}`);
+  const removed = new Set(ours.filter((p) => p.removed).map((p) => p.name));
+  const merged = new Set([...ours, ...plugins.flatMap((path) => permissions(read(path)))].filter((p) => !p.removed && !removed.has(p.name)).map((p) => p.name));
+  assert.deepEqual([...merged].sort(), ['ACCESS_NETWORK_STATE', 'INTERNET', 'VIBRATE']);
+});

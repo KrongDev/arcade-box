@@ -32,22 +32,26 @@ function patched(dir: string, from: string | RegExp, to: string): string {
   for (const f of readdirSync(join(copy, 'assets')).filter((n) => n.endsWith('.js'))) {
     const path = join(copy, 'assets', f);
     const code = readFileSync(path, 'utf8');
-    const next = code.replace(from, to);
-    if (next !== code) {
-      hit++;
-      writeFileSync(path, next);
-    }
+    // 바꿀 곳을 찾은 수를 센다 (바꾼 뒤의 글이 같아도: 빈 키를 빈 키로)
+    if (typeof from === 'string' ? !code.includes(from) : !new RegExp(from.source, from.flags).test(code)) continue;
+    hit++;
+    writeFileSync(path, code.replace(from, to));
   }
   assert.equal(hit, 1, `바꿀 곳이 하나여야 한다: ${from}`);
   return copy;
 }
 
 let store: Promise<{ empty: string; good: string }> | null = null;
-/** 지금 app.config.json(빈 키)으로 한 운영 빌드와, 그 조각의 공개 키만 운영 키로 바꾼 것 */
+/** 빌드한 조각의 공개 키 자리 (app.config.json에 든 값이 무엇이든: 비었거나 운영 키) */
+const KEY_SLOT = /bundlePublicKey:([`"'])[A-Za-z0-9+/=]*\1/;
+/**
+ * 운영 빌드 하나에서 공개 키만 바꾼 둘: 빈 키, 이 테스트의 운영 키. 저장소의 app.config.json에 운영 공개 키가 들어가도
+ * (스펙 9절 1) 테스트가 그 값에 기대지 않게, 빌드한 조각의 키 자리를 직접 채운다
+ */
 function storeBuilds() {
-  store ??= viteBuildTo('production', { ARCADE_BUNDLE_VERSION: '26112801' }).then((empty) => ({
-    empty,
-    good: patched(empty, /bundlePublicKey:([`"'])\1/, `bundlePublicKey:\`${STORE}\``),
+  store ??= viteBuildTo('production', { ARCADE_BUNDLE_VERSION: '26112801' }).then((built) => ({
+    empty: patched(built, KEY_SLOT, 'bundlePublicKey:``'),
+    good: patched(built, KEY_SLOT, `bundlePublicKey:\`${STORE}\``),
   }));
   return store;
 }
@@ -74,7 +78,7 @@ test('assertStoreWeb: 운영 키의 공개 키를 넣은 스토어용 웹은 통
   assertStoreWeb(good, OK);
 });
 
-test('assertStoreWeb: 지금 app.config.json(빈 키)으로 만든 운영 빌드는 멈춘다', async () => {
+test('assertStoreWeb: 공개 키가 빈 운영 빌드는 멈춘다', async () => {
   const { empty } = await storeBuilds();
   assert.throws(() => assertStoreWeb(empty, OK), /비어/);
 });
