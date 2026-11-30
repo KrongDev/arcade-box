@@ -1,0 +1,99 @@
+/* 지뢰찾기 판의 발판 무늬와 칸 이펙트 (BoardView.tsx가 BoardView.css 다음에 읽는다) — 예전 pages/Minesweeper.css에서 규칙을 그대로 옮겼다 */
+
+/* 발판 무늬 — 닫힌 칸에만, 픽셀 네모로 찍는다 (상점 미리보기 preview.ts와 같은 무늬)
+   conic-gradient(…at Npx Npx, transparent 75%, 색 0): 칸마다 왼쪽 위에 N×N 네모 하나 */
+.ms-board.pat-dots .ms-cell:not(.is-open, .is-mine, .is-exploded, .is-shielded) {
+  background-image: conic-gradient(from 90deg at 3px 3px, transparent 75%, rgba(255, 255, 255, 0.6) 0);
+  background-size: 9px 9px;
+  background-position: 3px 3px;
+}
+
+.ms-board.pat-check .ms-cell:not(.is-open, .is-mine, .is-exploded, .is-shielded) {
+  background-image: conic-gradient(rgba(255, 255, 255, 0.32) 25%, transparent 0 50%, rgba(255, 255, 255, 0.32) 0 75%, transparent 0);
+  background-size: 14px 14px;
+}
+
+.ms-board.pat-stars .ms-cell:not(.is-open, .is-mine, .is-exploded, .is-shielded) {
+  background-image:
+    conic-gradient(from 90deg at 3px 3px, transparent 75%, #ffe066 0),
+    conic-gradient(from 90deg at 2px 2px, transparent 75%, rgba(255, 255, 255, 0.85) 0);
+  background-size:
+    14px 14px,
+    14px 14px;
+  background-position:
+    3px 4px,
+    10px 10px;
+}
+
+.ms-board.pat-diamond .ms-cell:not(.is-open, .is-mine, .is-exploded, .is-shielded) {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.35) 25%, transparent 25% 75%, rgba(255, 255, 255, 0.35) 75%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.35) 25%, transparent 25% 75%, rgba(255, 255, 255, 0.35) 75%);
+  background-size: 12px 12px;
+}
+
+.ms-board.pat-leaf .ms-cell:not(.is-open, .is-mine, .is-exploded, .is-shielded) {
+  background-image: conic-gradient(from 90deg at 5px 2px, transparent 75%, rgba(255, 255, 255, 0.6) 0);
+  background-size: 11px 11px;
+  background-position: 3px 4px;
+}
+
+/* 칸이 열릴 때 반짝임·금가루 (유료 발판) */
+.ms-board.fx-open-sparkle .ms-cell.is-opening::after,
+.ms-board.fx-open-gold .ms-cell.is-opening::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: ms-open-sparkle 0.5s ease-out var(--open-delay, 0ms) both;
+}
+
+.ms-board.fx-open-sparkle .ms-cell.is-opening::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0 12%, rgba(165, 216, 255, 0.6) 30%, transparent 62%);
+}
+
+.ms-board.fx-open-gold .ms-cell.is-opening::after {
+  background:
+    radial-gradient(circle at 30% 30%, #ffe066 0 6%, transparent 9%),
+    radial-gradient(circle at 70% 40%, #ffd43b 0 5%, transparent 8%),
+    radial-gradient(circle at 45% 75%, #fab005 0 6%, transparent 9%),
+    radial-gradient(circle, rgba(255, 236, 153, 0.7) 0 20%, transparent 60%);
+}
+
+@keyframes ms-open-sparkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+/* 황금 사원 맵: 동전이 빛난다 */
+.ms-board.fx-coin-glow .ms-cell-coin {
+  animation: ms-coin-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes ms-coin-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px rgba(60, 207, 164, 0.6));
+  }
+  50% {
+    filter: drop-shadow(0 0 5px rgba(60, 207, 164, 1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-board.fx-open-sparkle .ms-cell.is-opening::after,
+  .ms-board.fx-open-gold .ms-cell.is-opening::after,
+  .ms-board.fx-coin-glow .ms-cell-coin {
+    animation: none;
+  }
+}

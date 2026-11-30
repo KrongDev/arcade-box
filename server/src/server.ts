@@ -7,6 +7,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { devVerifier, findSession, googleVerifier, routes as accountRoutes, type DeletionPolicy, type IdTokenVerifier, type Summarize } from './account/index.ts';
 import { routes as assetRoutes } from './asset/index.ts';
+import { routes as bundleRoutes } from './bundle/index.ts';
 import { countOwnedGames, purgeUser as purgeEntitlements, routes as entitlementRoutes } from './entitlement/index.ts';
 import { hasMoneyOrders, purgeUser as purgeOrders, routes as orderRoutes } from './order/index.ts';
 import { purgeUser as purgePlay, routes as playRoutes } from './play/index.ts';
@@ -99,8 +100,9 @@ export function buildServer(deps: ServerDeps): (req: IncomingMessage, res: Serve
     ...accountRoutes({ db, config, verify, summarize, policy: deletionPolicy }),
     ...walletRoutes({ db }),
     ...assetRoutes({ config }),
+    ...bundleRoutes({ db, config }),
     ...entitlementRoutes({ db }),
-    ...playRoutes({ db, config }),
+    ...playRoutes({ db }),
     ...rewardRoutes({ db }),
     ...orderRoutes({ db }),
     ...viewRoutes({ db }),

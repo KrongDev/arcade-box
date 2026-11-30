@@ -84,11 +84,11 @@ test('seed 뒤: 게임 3, 순위표 5, 유료 아이템 8개는 hidden이고 KRW
   try {
     await seed(db);
 
-    // 게임 셋은 live이고 묶음 버전은 아직 없다 (2번 작업에서 올린다)
+    // 게임 셋은 live다. 묶음은 게임마다가 아니라 앱 하나다 (앱 설계 5.9)
     for (const id of ['pinball', 'minesweeper', 'breakout']) {
       const game = await getGame(db, id);
       assert.equal(game?.status, 'live', id);
-      assert.equal(game?.liveVersion, null, id);
+      assert.equal(game !== null && Object.hasOwn(game, 'liveVersion'), false, id);
     }
 
     // 순위표 다섯: v1의 판당 코인 상한 400·400·69·131·220, 지뢰찾기 단계 순서와 판 크기 (표 K12)

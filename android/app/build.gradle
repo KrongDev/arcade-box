@@ -16,9 +16,10 @@ android {
         applicationId "com.geonbox.arcadebox"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 덮어쓸 수 있다)
+        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 준다. 1.0.2를 4로 만들었고 2.0.0은 5)
         versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1') as int)
-        versionName "1.0.2"
+        // 첫 자리가 껍데기 번호(shell API)다 (스펙 5.4). 부품만 고친 스토어 업데이트는 뒤 자리만 올린다
+        versionName "2.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -48,8 +49,43 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // 확인용: release와 같은 설정(코드 줄이기 포함)에 디버그 키로 서명한다. 스토어에 올리지 않는다.
+        // 평문 허용은 debug와 같다 (src/rehearsal의 network_security_config: 로컬 서버에만).
+        // 웹은 npm run build:android:rehearsal로 만든 확인용 웹(로컬 서버 주소, 개발용 공개 키)을 쓴다
+        rehearsal {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
     }
 }
+
+// 스토어용 결과물(release)의 마지막 관문 (스펙 5.3: 공개 키가 운영 키의 공개 키가 아니면 스토어용 앱이 만들어지지 않는다).
+// 웹은 빌드 종류마다 따로가 아니라 src/main/assets/public 하나라서, 마지막에 넣은 것이 확인용 웹이면 release에 들어간다.
+// 판정은 묶음 도구가 한다 (tools/release/store-web.ts의 assertStoreWeb, 테스트가 실제 빌드로 본다): 서버 주소가 app.config.json의 것,
+// 개발용 로그인 꺼짐, 공개 키가 운영 키(~/dev/secrit/arcade-box-bundle/private.pem)의 것, connect-src가 서버 주소 하나, 로컬 주소 없음.
+// 통과하지 못하면 npm run build:android(공개 키 확인 → 스토어용 웹)로 다시 넣는다
+def checkStoreWebAssets = tasks.register('checkStoreWebAssets') {
+    def repoRoot = rootProject.projectDir.parentFile
+    doLast {
+        def process
+        try {
+            process = new ProcessBuilder('node', 'tools/release/cli.ts', 'store-check', '--web', 'android/app/src/main/assets/public')
+                .directory(repoRoot)
+                .redirectErrorStream(true)
+                .start()
+        } catch (IOException e) {
+            throw new GradleException("스토어용 웹을 확인하려면 node가 있어야 해요 (PATH에서 찾지 못했어요): ${e.message}")
+        }
+        def output = process.inputStream.getText('UTF-8').trim()
+        def code = process.waitFor()
+        if (code != 0) {
+            throw new GradleException("스토어용 웹이 아니라 release를 만들지 않아요. ${output}")
+        }
+        logger.lifecycle(output)
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkStoreWebAssets }
 
 repositories {
     flatDir{

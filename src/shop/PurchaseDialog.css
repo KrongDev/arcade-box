@@ -1,0 +1,55 @@
+/* 살지 묻는 창 (시안 ②③): 검은 액정에 지금 코인 − 가격 = 남는 코인 */
+.buy-sum {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bezel);
+  box-shadow: inset 0 2px 0 #000;
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  font-size: 15px;
+  color: #d7dbf5;
+  text-align: left;
+}
+
+.buy-sum div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.buy-sum b {
+  color: #ffd93d;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy-sum .minus b {
+  color: #ff8fa0;
+}
+
+.buy-sum .line {
+  padding-top: 8px;
+  border-top: 2px solid #2f313b;
+}
+
+/* 아이템 미리보기와 능력 (상점) */
+.buy-picture {
+  width: 96px;
+  margin: 0 auto var(--space-3);
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--line);
+}
+
+.buy-notes {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 12px;
+  background: var(--brand-primary-soft);
+  font-size: var(--font-size-body-small);
+  font-weight: 600;
+  color: var(--brand-primary-dark);
+  word-break: keep-all;
+}

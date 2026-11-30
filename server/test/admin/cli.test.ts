@@ -19,7 +19,7 @@ function recording() {
     make('config get', 'config get [key]'),
     make('config set', 'config set <key> <value> --reason <까닭> [--yes]', ['reason', 'yes']),
     make('game add'),
-    make('game add-version', 'game add-version <게임ID> <버전> --file <묶음.zip>', ['file']),
+    make('app add-version', 'app add-version <버전> --file <묶음.zip>', ['file']),
     make('grant', 'grant <userId> <상품> --reason <까닭>', ['reason']),
     make('order show'),
     make('orders purge-expired'),
@@ -58,13 +58,13 @@ test('명령 이름 뒤의 것을 인자로 넘기고 0으로 끝난다', async 
   const { calls, commands } = recording();
   assert.equal(await runCli(['config', 'set', 'attendance_coins', '70', '--reason', '이벤트', '--yes'], commands, fakeIo()), 0);
   assert.equal(await runCli(['grant', 'u1', 'game.minesweeper', '--reason', '보상'], commands, fakeIo()), 0);
-  assert.equal(await runCli(['game', 'add-version', 'pinball', '3', '--file', 'a.zip'], commands, fakeIo()), 0);
+  assert.equal(await runCli(['app', 'add-version', '3', '--file', 'a.zip'], commands, fakeIo()), 0);
   assert.equal(await runCli(['game', 'add', 'pinball'], commands, fakeIo()), 0);
   assert.equal(await runCli(['orders', 'purge-expired'], commands, fakeIo()), 0);
   assert.deepEqual(calls, [
     { name: 'config set', args: { positional: ['attendance_coins', '70'], flags: { reason: '이벤트', yes: true } } },
     { name: 'grant', args: { positional: ['u1', 'game.minesweeper'], flags: { reason: '보상' } } },
-    { name: 'game add-version', args: { positional: ['pinball', '3'], flags: { file: 'a.zip' } } },
+    { name: 'app add-version', args: { positional: ['3'], flags: { file: 'a.zip' } } },
     { name: 'game add', args: { positional: ['pinball'], flags: {} } },
     { name: 'orders purge-expired', args: { positional: [], flags: {} } },
   ]);

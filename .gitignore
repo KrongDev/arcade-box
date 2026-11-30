@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+# 옛 빌드 결과 (지금은 만들지 않는다. 남은 파일이 커밋되지 않게 둔다)
 dist-android
 dist-ssr
 *.local
@@ -24,10 +25,10 @@ dist-ssr
 *.sln
 *.sw?
 
+# 옛 미니앱 묶음과 그 도구가 남기던 파일 (지금은 만들지 않는다)
 *.ait
-
-# Apps in Toss design-guide failure trace
 .ait-design-guide-failed
+.ait-debug-deployments.json
 
 # 비밀값 — 저장소에 올리지 않고 GitHub Actions secrets로 채운다 (README '비밀값 관리')
 .env
@@ -40,8 +41,9 @@ mtls/
 *.crt
 *.p12
 *.pfx
-# 디버그 빌드로 올린 배포 기록
-.ait-debug-deployments.json
+
+# 묶음 도구가 만든 묶음(zip)과 그 정보 (npm run release). 맨 위의 release/만 — tools/release와 android의 release 소스는 무시하지 않는다
+/release/
 
 # 기획 문서는 저장소에 올리지 않는다
 PRD.md

@@ -1,0 +1,43 @@
+/* 지뢰찾기 한 판 화면의 틀과 색 변수, 맵 구석 장식 (Screen.tsx) — 예전 pages/Minesweeper.css에서 규칙을 그대로 옮겼다 */
+
+/* ───── 플레이 ───── */
+.ms-play {
+  --ms-bg: #eef1f6;
+  --ms-closed: #c7d1e2;
+  --ms-closed-edge: #b4bfd3;
+  --ms-closed-light: #e3e8f0;
+  --ms-open: #ffffff;
+  --ms-open-edge: #e3e8f0;
+  --ms-ink: #191f28;
+  --ms-ink-sub: #4e5968;
+  --ms-coin-ink: #0b6e50;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--ms-bg);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 닫힌 칸 밝은 테 = 발판 색을 흰색 쪽으로 45% (지원하지 않는 브라우저는 위 기본값) */
+@supports (color: color-mix(in srgb, red, blue)) {
+  .ms-play {
+    --ms-closed-light: color-mix(in srgb, var(--ms-closed), #ffffff 45%);
+  }
+}
+
+/* 맵 구석 장식 */
+.ms-motif {
+  position: absolute;
+  right: 8px;
+  bottom: 96px;
+  z-index: 0;
+  opacity: 0.16;
+  pointer-events: none;
+}

@@ -12,7 +12,7 @@ import { test } from 'node:test';
  * - 의존은 아래 단에서 위 단으로만 간다. 같은 단끼리도 가져오지 않는다.
  *   src 바로 아래의 조립 파일(index.ts, server.ts, cli.ts, commands.ts, schema.ts, seed.ts …)은 맨 위 단이다.
  */
-const TIERS: string[][] = [['admin', 'asset', 'account'], ['game', 'wallet'], ['product'], ['entitlement'], ['play', 'reward', 'order'], ['view']];
+const TIERS: string[][] = [['admin', 'asset', 'account'], ['game', 'wallet', 'bundle'], ['product'], ['entitlement'], ['play', 'reward', 'order'], ['view']];
 const SHARED = 'shared';
 const ROOT = '(조립)';
 
@@ -161,6 +161,8 @@ test('검사기가 어긴 예(글자열로 준 가짜 소스)를 잡아낸다', 
   assert.deepEqual(check({ 'account/service.ts': `import { getBalance } from '../wallet/index.ts';` }), ['direction: account/service.ts → wallet/index.ts']);
   assert.deepEqual(check({ 'account/schema.ts': `import { wallets } from '../wallet/schema.ts';` }), ['direction: account/schema.ts → wallet/schema.ts']);
   assert.deepEqual(check({ 'wallet/service.ts': `import { getGame } from '../game/index.ts';` }), ['direction: wallet/service.ts → game/index.ts']);
+  assert.deepEqual(check({ 'bundle/service.ts': `import { getGame } from '../game/index.ts';` }), ['direction: bundle/service.ts → game/index.ts']);
+  assert.deepEqual(check({ 'account/service.ts': `import { release } from '../bundle/index.ts';` }), ['direction: account/service.ts → bundle/index.ts']);
   assert.deepEqual(check({ 'play/service.ts': `import { purchaseWithCoins } from '../order/index.ts';` }), ['direction: play/service.ts → order/index.ts']);
   assert.deepEqual(check({ 'wallet/service.ts': `import { me } from '../view/index.ts';` }), ['direction: wallet/service.ts → view/index.ts']);
   assert.deepEqual(check({ 'view/routes.ts': `import { buildServer } from '../server.ts';` }), ['direction: view/routes.ts → server.ts']);

@@ -1,10 +1,10 @@
 /**
- * 플랫폼 모듈 — 앱이 돌아가는 곳(토스 미니앱, 안드로이드 앱)마다 달라지는 기능의 모양.
- * 앱 코드는 이 인터페이스만 알고, 구현은 빌드할 때 하나를 골라 넣는다(vite.config.ts의 @platform-impl).
- * 플랫폼에 없는 기능은 null이다 — 화면은 null이면 그 기능을 숨긴다.
+ * 플랫폼 모듈 — 앱이 돌아가는 곳(폰 앱, 브라우저)마다 달라지는 기능의 모양.
+ * 앱 코드는 이 인터페이스만 알고, 구현은 실행 중에 고른다(platform/index.ts).
+ * 결제와 광고는 아직 없다 (3번 작업에서 더한다). 화면에는 그 버튼이 없다.
  */
 
-export type PlatformId = 'toss' | 'android';
+export type PlatformKind = 'android' | 'ios' | 'web';
 
 export interface Insets {
   top: number;
@@ -13,14 +13,17 @@ export interface Insets {
   right: number;
 }
 
-/** 키-값 저장소 (기기에 남는다) */
+/**
+ * 키-값 저장소 (기기에 남는다). getItem의 null은 "저장된 것이 없음"뿐이고, 읽기에 실패하면 던진다:
+ * 읽지 못한 것을 없는 것으로 보고 덮어쓰면 못 보낸 판이나 손님 계정을 잃는다.
+ */
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
 }
 
-/** 진동 종류 — 토스 진동 타입 이름을 그대로 쓰고, 다른 플랫폼은 가까운 진동으로 바꾼다 */
+/** 진동 종류 — 플랫폼마다 가까운 진동으로 바꾼다 */
 export type HapticKind =
   | 'tickWeak'
   | 'tap'
@@ -33,59 +36,82 @@ export type HapticKind =
   | 'wiggle'
   | 'confetti';
 
-export type PurchaseOutcome = { kind: 'success' } | { kind: 'canceled' } | { kind: 'pending' } | { kind: 'error'; message: string };
+/**
+ * 구글 로그인 창을 띄워 ID 토큰을 받는다. nonce는 서버가 준 일회용 값이고 토큰에 들어간다.
+ * 사용자가 닫으면 'canceled'. 설정값이 비어 쓸 수 없으면 code가 'not_configured'인 오류를 던진다.
+ * 받은 토큰은 서버에 보내고 나면 놓는다 (저장하지 않는다, 스펙 5.11)
+ */
+export type GoogleSignInFn = (nonce: string) => Promise<{ idToken: string } | 'canceled'>;
 
-export interface OrderRecord {
-  orderId: string;
-  sku: string;
-  status: 'COMPLETED' | 'REFUNDED';
-  date: string;
+/**
+ * 묶음 갈아 끼우기 (스펙 5.2·5.4). 폰은 `@capawesome/capacitor-live-update`(native/updater.ts), 브라우저는 없다(null).
+ * 묶음 ID는 버전을 글로 쓴 것이다 ('26112701'). 들어 있던 묶음에는 ID가 없다(null).
+ */
+export interface Updater {
+  /** 지금 돌고 있는 받은 묶음. 들어 있던 묶음이면 null */
+  currentBundleId(): Promise<string | null>;
+  downloadedBundleIds(): Promise<string[]>;
+  /**
+   * 주소에서 받아 SHA-256을 확인하고 풀어 둔다 (확인은 부품이 한다: 다르면 버리고 실패).
+   * 실패하면 DownloadError를 던진다. 받는 도중에 앱이 꺼지면 부품이 다음에 켤 때 반쯤 받은 것을 지운다
+   */
+  download(input: { bundleId: string; url: string; sha256: string; onProgress(received: number, total: number): void }): Promise<void>;
+  /** 다음에 뜰 묶음. null이면 들어 있던 묶음 */
+  setNext(bundleId: string | null): Promise<void>;
+  /** 웹을 다시 띄워 다음 묶음을 적용한다 */
+  reload(): Promise<void>;
+  /** 켜졌다고 알린다. 받은 묶음이 10초 안에 알리지 않으면 부품이 들어 있던 묶음으로 되돌린다 */
+  ready(): Promise<void>;
+  remove(bundleId: string): Promise<void>;
 }
 
-/** 인앱결제 — 상품 ID(sku)로만 다룬다. 아이템과의 연결은 앱(game/iap.ts)이 한다 */
-export interface Payments {
-  canPurchase(): boolean;
-  /** 결제창을 띄운다. grant는 실제로 지급했을 때만 true. 돌려준 함수로 정리한다 */
-  purchase(sku: string, grant: (orderId: string) => boolean, done: (outcome: PurchaseOutcome) => void): () => void;
-  /** 결제는 됐지만 지급을 마치지 못한 주문 */
-  pendingOrders(): Promise<{ orderId: string; sku: string | null }[]>;
-  completeGrant(orderId: string): Promise<void>;
-  canReadHistory(): boolean;
-  /** 구매·환불 내역 한 쪽. 다음 쪽이 없으면 nextKey가 null */
-  historyPage(key: string | null): Promise<{ orders: OrderRecord[]; nextKey: string | null }>;
-  /** 상품 ID별 표시 가격(예: "3,300원") */
-  displayPrices(): Promise<Record<string, string>>;
-}
-
-/** 보상형 광고 — 미리 불러 두고(load) 버튼을 누르면 보여 준다(show) */
-export interface RewardedAds {
-  isSupported(): boolean;
-  load(adGroupId: string, on: { loaded: () => void; failed: () => void }): () => void;
-  show(adGroupId: string, on: { rewarded: () => void; dismissed: () => void; failed: () => void }): () => void;
+/**
+ * 묶음 받기 실패. corrupt: 받은 파일의 해시가 다르거나 압축 형식이 틀려 풀 수 없음 (같은 버전에서 세 번이면 실패로 적는다).
+ * 그 밖의 실패(연결 끊김, 시간 넘김, 429, 5xx, 공간 부족, 권한, 모르는 오류)는 모두 network이고 세지 않는다
+ */
+export class DownloadError extends Error {
+  readonly kind: 'corrupt' | 'network';
+  constructor(kind: 'corrupt' | 'network') {
+    super(kind === 'corrupt' ? '받은 묶음 파일이 깨졌어요' : '묶음을 받지 못했어요');
+    this.name = 'DownloadError';
+    this.kind = kind;
+  }
 }
 
 export interface Platform {
-  id: PlatformId;
-  /** 화면 위쪽에 플랫폼이 그리는 것(토스 게임 내비게이션 바)을 피해 더 띄울 높이 */
-  navBarOffset: number;
+  kind: PlatformKind;
+  /** 보관 자료 (내 상태, 대기열, 목록). 비밀값과 토큰은 넣지 않는다 */
   storage: KeyValueStore;
-  /** 이 기기 저장을 사용자별로 나누는 키. 나눌 필요가 없으면 null */
-  userKey(): Promise<string | null>;
-  /** 서버 로그인용 일회용 인증 코드를 받는다. 서버에 연결하지 않는 플랫폼은 null */
-  serverAuthCode: (() => Promise<string>) | null;
+  /**
+   * 비밀값 저장소: 기기 비밀값과 세션 토큰만 둔다. 폰은 안드로이드 키 저장소·아이폰 키체인으로 암호화하고,
+   * 브라우저(개발용)는 localStorage다. 일반 저장소와 달리 읽기·쓰기에 실패하면 던진다
+   * (읽지 못했다고 없는 것으로 보면 새 비밀값으로 덮어 손님 계정을 잃는다).
+   */
+  secrets: KeyValueStore;
   haptic(kind: HapticKind): void;
   safeArea: {
     get(): Insets;
     subscribe(listener: (insets: Insets) => void): () => void;
   };
-  /** 뒤로가기(토스 뒤로가기, 안드로이드 뒤로 버튼). 해제 함수를 돌려준다 */
+  /** 뒤로 가기(폰의 뒤로 버튼, 브라우저는 Esc 키). 해제 함수를 돌려준다 */
   onBack(handler: () => void): () => void;
-  /** 앱(미니앱) 닫기 */
+  /** 앱이 뒤에 있다가 앞으로 돌아올 때. 뒤에 있던 시간(ms)을 준다 */
+  onResume(handler: (awayMs: number) => void): () => void;
+  /** 연결이 돌아왔다고 웹뷰·브라우저가 알릴 때 (window의 online 이벤트). 해제 함수를 돌려준다. 알림이 와도 서버에 닿는다는 보장은 없다 */
+  onOnline(handler: () => void): () => void;
+  /** 앱 닫기 */
   exit(): void;
-  /** 화면을 세로로 고정 */
-  lockPortrait(): void;
-  payments: Payments | null;
-  ads: RewardedAds | null;
-  /** 문구와 앱 링크를 공유한다 */
-  share: ((text: string) => Promise<'shared' | 'failed'>) | null;
+  /** 네이티브 앱 버전 (예: '2.0.0'). 브라우저는 '0.0.0' */
+  appVersion(): Promise<string>;
+  /** 네이티브 앱의 빌드 번호 (안드로이드 versionCode, 아이폰 CFBundleVersion). 브라우저는 '0' */
+  appBuild(): Promise<string>;
+  openStore(): void;
+  /**
+   * 구글 로그인 창. 못 쓰는 곳이면 null이고 화면은 그 버튼을 숨긴다 (스펙 5.4).
+   * 켤 때 설정값을 받아 정해진다 (`configureGoogleSignIn`): 안드로이드는 부품, 브라우저는 개발용 로그인을 켠 빌드에서만,
+   * 아이폰은 부품이 nonce를 넣지 못해(서버가 받지 않는다) null이다
+   */
+  googleSignIn: GoogleSignInFn | null;
+  /** 묶음 갈아 끼우기. 브라우저는 null (받지 않고 지금 묶음으로 연다) */
+  updater: Updater | null;
 }

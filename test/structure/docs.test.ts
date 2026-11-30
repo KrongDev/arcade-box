@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+/**
+ * 문서가 v2에 맞는지 (스펙 5.13, 9절). 운영자가 따라 하는 문서라서, 명령과 차례가 빠지거나 토스 시절 글이 남으면 잡는다.
+ */
+
+const root = new URL('../../', import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+
+test('docs/release.md에 release:keygen, release, release:publish, release:withdraw, release:rollback, release:status가 모두 나온다', () => {
+  const doc = read('docs/release.md');
+  for (const cmd of ['release:keygen', 'release --', 'release:publish', 'release:withdraw', 'release:rollback', 'release:status', 'build:android', 'build:android:rehearsal']) {
+    assert.ok(doc.includes(`npm run ${cmd}`), `npm run ${cmd}`);
+  }
+});
+
+test('docs/release.md에 처음 한 번 하는 준비, 내보내는 순서, 거두기·되돌리기, 스토어용 앱, 로컬에서 처음부터 끝까지가 있다', () => {
+  const doc = read('docs/release.md');
+  const headings = [...doc.matchAll(/^##+ (.+)$/gm)].map((m) => m[1]);
+  for (const want of ['처음 한 번 하는 준비', '묶음 내보내기', '거두기와 되돌리기', '실패 보고', '스토어용 앱 만들기', '로컬에서 처음부터 끝까지']) {
+    assert.ok(headings.some((h) => h.includes(want)), `제목 "${want}" (있는 제목: ${headings.join(' / ')})`);
+  }
+  // 구글 로그인 등록에 넣을 값 (스펙 9절 2)
+  assert.match(doc, /com\.geonbox\.arcadebox/);
+  assert.match(doc, /signingReport/);
+  assert.match(doc, /googleWebClientId/);
+  assert.match(doc, /bundlePublicKey/);
+  // 스토어용 2.0.0은 버전 코드 5 (스펙 8절 47)
+  assert.match(doc, /ANDROID_VERSION_CODE=5/);
+  // 스토어용 앱과 같은 묶음 버전을 서버에도 내보낸다 (스펙 5.3)
+  assert.match(doc, /ARCADE_BUNDLE_VERSION/);
+  assert.doesNotMatch(doc, /Task 19/);
+});
+
+test('AGENTS.md와 README.md에 "앱인토스"와 "ait "가 없다', () => {
+  for (const path of ['AGENTS.md', 'README.md']) {
+    const doc = read(path);
+    assert.doesNotMatch(doc, /앱인토스/, path);
+    assert.doesNotMatch(doc, /ait /, path);
+    assert.doesNotMatch(doc, /미니앱/, path);
+  }
+});
+
+test('AGENTS.md: 폴더 구조, 게임을 더하는 방법, 화면 규칙, 명령을 적었다', () => {
+  const doc = read('AGENTS.md');
+  for (const want of ['src/games/index.ts', 'test/structure/layers.ts', 'src/platform', 'game-kit', 'GameModule', 'GameHost', 'npm run dev', 'npm test', 'npm run release', 'seed-data.ts', '44px', 'docs/release.md']) {
+    assert.ok(doc.includes(want), want);
+  }
+});
+
+test('개인정보처리방침에 "토스"가 없고 "계정 삭제"가 있다', () => {
+  const doc = read('docs/privacy-policy.md');
+  assert.doesNotMatch(doc, /토스/);
+  assert.match(doc, /계정 삭제/);
+  // 모으는 것과 모으지 않는 것 (스펙 5.11), 보관 기간 (서버 스펙 5.4)
+  for (const want of ['Google', '기기 비밀값', '해시', '이메일', '광고 ID', '위치', '5년']) assert.ok(doc.includes(want), want);
+});
+
+test('이용약관에 "토스"가 없고 코인은 하나다', () => {
+  const doc = read('docs/terms.md');
+  assert.doesNotMatch(doc, /토스/);
+  assert.doesNotMatch(doc, /게임마다 따로 쌓여요/);
+  assert.match(doc, /계정 삭제/);
+});
+
+test('토스용 문서는 맨 위에 "토스용, 지금은 쓰지 않음" 한 줄이 있다', () => {
+  for (const path of ['docs/store-listing.md', 'docs/iap-products.md', 'docs/grac-rating.md']) {
+    const first = read(path).split('\n').find((line) => line.trim() !== '') ?? '';
+    assert.match(first, /토스용, 지금은 쓰지 않음/, path);
+  }
+});
+
+test('docs/android.md는 2.0.0과 버전 코드 5를 적고, "기기에만 저장"하던 1.x 설명이 없다', () => {
+  const doc = read('docs/android.md');
+  assert.match(doc, /마지막으로 만든 값: 5, 버전 이름 2\.0\.0/);
+  assert.doesNotMatch(doc, /이 기기에만\*\* 저장/);
+  assert.doesNotMatch(doc, /dist-android/);
+  assert.match(doc, /docs\/release\.md|release\.md/);
+});
+
+test('docs/deploy.md와 server/README.md에 없어진 미니앱 배포와 "앱이 /v1을 부른다"는 글이 없다', () => {
+  for (const path of ['docs/deploy.md', 'server/README.md']) {
+    const doc = read(path);
+    assert.doesNotMatch(doc, /미니앱 배포/, path);
+    assert.doesNotMatch(doc, /AIT_API_KEY/, path);
+    assert.doesNotMatch(doc, /앱이 부르는 `\/v1`/, path);
+  }
+});
+
+test('android/app/build.gradle의 버전 코드 주석이 사실과 같다 (4까지 만들었고 2.0.0은 5)', () => {
+  const gradle = read('android/app/build.gradle');
+  assert.doesNotMatch(gradle, /마지막은 3/);
+  assert.match(gradle, /2\.0\.0은 5/);
+});
+
+test('CI: 앱 작업 이름에 "미니앱"이 없고, 안드로이드 모드 빌드가 없으며, 서버 의존성을 설치한다', () => {
+  const ci = read('.github/workflows/ci.yml');
+  assert.doesNotMatch(ci, /미니앱/);
+  assert.doesNotMatch(ci, /--mode android/);
+  assert.match(ci, /npm ci\n\s+working-directory: server/);
+});
+
+test('문서의 npm run 명령은 스크립트 다음 깃발 앞에 --를 둔다 (없으면 npm이 깃발을 가져가고 값만 넘긴다)', () => {
+  const bad: string[] = [];
+  for (const path of ['docs/release.md', 'docs/deploy.md', 'docs/android.md', 'README.md', 'AGENTS.md', 'server/README.md']) {
+    for (const [i, line] of read(path).split('\n').entries()) {
+      for (const m of line.matchAll(/npm run [\w:.-]+((?: +[^\s`|;&)]+)*)/g)) {
+        const args = m[1].trim().split(/ +/).filter(Boolean);
+        const firstFlag = args.findIndex((a) => a.startsWith('-'));
+        if (firstFlag !== -1 && args[firstFlag] !== '--') bad.push(`${path}:${i + 1}: ${m[0]}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});

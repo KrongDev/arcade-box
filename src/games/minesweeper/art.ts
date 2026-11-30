@@ -1,0 +1,62 @@
+import type { PixelPicture } from '../contract.ts';
+import { Raster } from '../../ui/pixel/pixelRaster.ts';
+
+/**
+ * 메인 화면 오락기에 띄우는 지뢰찾기 그림 (66×42칸) — 픽셀 아이콘과 같은 그림체(칸 하나 = 한 색).
+ * 닫힌 칸·숫자·깃발·지뢰가 섞인 판과 반짝이는 동전 하나.
+ */
+const W = 66;
+const H = 42;
+
+// 위쪽에 판을 두고 아래는 게임 이름 자리로 비워 둔다(화면 아래에 이름이 겹친다)
+const MS_ROWS = ['cc1oo1ccc', 'c2oooo1cf', 'f1o12occ1', 'c2oob1cc2'];
+const NUM: Record<string, string[]> = {
+  '1': ['.X.', 'XX.', '.X.', '.X.', 'XXX'],
+  '2': ['XX.', '..X', '.X.', 'X..', 'XXX'],
+};
+function paint(): PixelPicture {
+  const r = new Raster(W, H, '#0e2730');
+  for (let x = 2; x < W; x += 8) for (let y = (x / 8) % 2 ? 3 : 7; y < H; y += 8) r.put(x, y, '#1b4450');
+  const size = 5;
+  const gap = 1;
+  const left = Math.floor((W - (size * 9 + gap * 8)) / 2);
+  const top = 5;
+  MS_ROWS.forEach((row, ry) =>
+    [...row].forEach((ch, cx) => {
+      const x = left + cx * (size + gap);
+      const y = top + ry * (size + gap);
+      const closed = ch === 'c' || ch === 'f';
+      if (closed) {
+        r.rect(x, y, size, size, '#56627e');
+        r.rect(x, y, size, size - 1, '#8794b0');
+      } else {
+        r.rect(x, y, size, size, '#e8f6f1');
+      }
+      const digit = NUM[ch];
+      if (digit) {
+        const color = ch === '1' ? '#3b5bdb' : '#2b8a3e';
+        digit.forEach((d, dy) => [...d].forEach((v, dx) => v === 'X' && r.put(x + 1 + dx, y + dy, color)));
+      }
+      if (ch === 'f') {
+        r.rect(x + 1, y + 1, 1, 3, '#1c1d22');
+        r.rect(x + 2, y + 1, 2, 2, '#ff4d5a');
+      }
+      if (ch === 'b') {
+        r.disc(x + 2.5, y + 2.8, 2, '#3a3a52');
+        r.put(x + 2, y + 2, '#8f97ab');
+        r.put(x + 4, y, '#ff8a2a');
+      }
+    }),
+  );
+  // 반짝이는 민트 동전 하나
+  r.disc(left + 6 * (size + gap) + 2.5, top + 2 * (size + gap) + 2.5, 1.6, '#3ccfa4');
+  return { w: W, h: H, paths: r.paths() };
+}
+
+let cached: PixelPicture | null = null;
+
+/** 처음 한 번만 계산한다 */
+export function minesweeperArt(): PixelPicture {
+  cached ??= paint();
+  return cached;
+}

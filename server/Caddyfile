@@ -30,6 +30,8 @@
 {$DOMAIN} {
 	import {$CADDY_TLS:tls-auto}
 	encode gzip
+	# 앱의 묶음 갈아 끼우는 부품(@capawesome/capacitor-live-update)이 묶음을 받을 때 붙이는 기기 표시. 서버는 읽지 않고 로그에도 남기지 않게 여기서 지운다 (앱 설계 5.9)
+	request_header -X-Capawesome-Device-Id
 	reverse_proxy server:8080 {
 		# 위에서 정한 주소로 덮어쓴다 (앱이 보낸 X-Real-IP는 서버에 닿지 않는다)
 		header_up X-Real-IP {client_ip}

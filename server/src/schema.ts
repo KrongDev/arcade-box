@@ -7,6 +7,7 @@ export * from './admin/schema.ts';
 export * from './account/schema.ts';
 export * from './wallet/schema.ts';
 export * from './game/schema.ts';
+export * from './bundle/schema.ts';
 export * from './product/schema.ts';
 export * from './entitlement/schema.ts';
 export * from './play/schema.ts';

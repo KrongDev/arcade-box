@@ -3,13 +3,13 @@ import { storeIcon } from '../asset/index.ts';
 import type { Args, Command } from '../shared/cli/index.ts';
 import type { Db } from '../shared/db/index.ts';
 import { RuleError } from '../shared/errors.ts';
-import { lockGame, readAllGames, readVersions } from './repo.ts';
-import { checkDescription, checkGameId, checkGameStatus, checkMinShellApi, checkName, checkNotes, checkSignature, checkSortOrder, checkVersion, INT_MAX } from './rules.ts';
-import { addVersion, createGame, publish, rollback, updateGame } from './service.ts';
+import { lockGame, readAllGames } from './repo.ts';
+import { checkDescription, checkGameId, checkGameStatus, checkName, checkSortOrder } from './rules.ts';
+import { createGame, updateGame } from './service.ts';
 
 export interface GameEnv {
+  /** 아이콘을 두는 곳 */
   dataDir: string;
-  publicKey: string | null;
 }
 
 const usage = (line: string) => new RuleError(400, 'invalid_args', `이렇게 써 주세요: ${line}`);
@@ -19,14 +19,6 @@ function flag(args: Args, name: string): string | undefined {
   const v = args.flags[name];
   if (v === true) throw new RuleError(400, `invalid_${name.replace(/-/g, '_')}`, `--${name}에 값을 적어 주세요`);
   return v;
-}
-
-/** 명령줄의 숫자 글: 0 없이 시작하는 자연수만 (`1.5`, `1e3`, `-1`, `../1`은 받지 않는다) */
-function positiveInt(text: string | undefined, code: string, label: string): number {
-  if (text === undefined || !/^[1-9][0-9]{0,9}$/.test(text) || Number(text) > INT_MAX) {
-    throw new RuleError(400, `invalid_${code}`, `${label}은 1~${INT_MAX}의 정수예요`);
-  }
-  return Number(text);
 }
 
 function sortFlag(args: Args): number | undefined {
@@ -61,33 +53,6 @@ function updateArgs(args: Args) {
   return { id: checkGameId(args.positional[0]), patch, icon };
 }
 
-function versionArgs(args: Args) {
-  const line = 'game add-version <게임ID> <버전> --file <묶음.zip> --signature <base64> --min-shell-api <n> [--notes <메모>] --reason <까닭>';
-  if (args.positional.length !== 2) throw usage(line);
-  const filePath = flag(args, 'file');
-  const signature = flag(args, 'signature');
-  if (filePath === undefined || signature === undefined) throw usage(line);
-  return {
-    gameId: checkGameId(args.positional[0]),
-    version: checkVersion(positiveInt(args.positional[1], 'version', '버전')),
-    filePath,
-    signature: checkSignature(signature),
-    minShellApi: checkMinShellApi(positiveInt(flag(args, 'min-shell-api'), 'min_shell_api', 'min_shell_api')),
-    notes: checkNotes(flag(args, 'notes')) ?? undefined,
-  };
-}
-
-function publishArgs(args: Args) {
-  if (args.positional.length !== 2) throw usage('game publish <게임ID> <버전> --reason <까닭>');
-  return { gameId: checkGameId(args.positional[0]), version: positiveInt(args.positional[1], 'version', '버전') };
-}
-
-function rollbackArgs(args: Args) {
-  if (args.positional.length !== 1) throw usage('game rollback <게임ID> [--to <버전>] --reason <까닭>');
-  const to = flag(args, 'to');
-  return { gameId: checkGameId(args.positional[0]), to: to === undefined ? undefined : positiveInt(to, 'version', '버전') };
-}
-
 export function commands(db: Db, actor: string, env: GameEnv): Command[] {
   return [
     {
@@ -102,7 +67,7 @@ export function commands(db: Db, actor: string, env: GameEnv): Command[] {
         },
         target: (args) => ({ ref: addArgs(args).id }),
         apply: (tx, args) => createGame(tx, addArgs(args)),
-        report: () => '추가했어요 (draft). 내보내려면 버전을 올리고 game publish를 해요',
+        report: () => '추가했어요 (draft). 보이게 하려면 game update --status live를 해요',
       }),
     },
     {
@@ -151,69 +116,9 @@ export function commands(db: Db, actor: string, env: GameEnv): Command[] {
           return;
         }
         for (const g of all) {
-          io.out(`${g.id}  ${g.status}  지금 버전 ${g.liveVersion?.version ?? '없음'}  순서 ${g.sortOrder}  ${g.name}${g.iconPath ? '' : '  (아이콘 없음)'}`);
-          const versions = await readVersions(db, g.id);
-          if (versions.length > 0) io.out(`  버전: ${versions.map((v) => `${v.version}(${v.status}, ${v.sizeBytes}B, shell ${v.minShellApi})`).join(' ')}`);
+          io.out(`${g.id}  ${g.status}  순서 ${g.sortOrder}  ${g.name}${g.iconPath ? '' : '  (아이콘 없음)'}`);
         }
       },
-    },
-    {
-      name: 'game add-version',
-      usage: 'game add-version <게임ID> <버전> --file <묶음.zip> --signature <base64> --min-shell-api <n> [--notes <메모>] --reason <까닭> [--yes]',
-      flags: ['file', 'signature', 'min-shell-api', 'notes', 'reason', 'yes'],
-      run: mutation(db, actor, {
-        action: 'game.add_version',
-        describe: (args) => {
-          const a = versionArgs(args);
-          return `게임 ${a.gameId}의 버전 ${a.version}을 올려요 (파일 ${a.filePath}, min_shell_api ${a.minShellApi}). 서명을 확인한 뒤 uploaded로 넣어요`;
-        },
-        target: (args) => {
-          const a = versionArgs(args);
-          return { ref: `${a.gameId}@${a.version}` };
-        },
-        apply: (tx, args) => addVersion(tx, versionArgs(args), env),
-        report: (r) => `올렸어요 (uploaded): 버전 ${r.version} · sha256 ${r.sha256} · ${r.sizeBytes}바이트. 내보내려면 game publish를 해요`,
-      }),
-    },
-    {
-      name: 'game publish',
-      usage: 'game publish <게임ID> <버전> --reason <까닭> [--yes]',
-      flags: ['reason', 'yes'],
-      run: mutation(db, actor, {
-        action: 'game.publish',
-        describe: (args) => {
-          const a = publishArgs(args);
-          return `게임 ${a.gameId}의 지금 버전을 ${a.version}으로 내보내요`;
-        },
-        target: (args) => {
-          const a = publishArgs(args);
-          return { ref: `${a.gameId}@${a.version}` };
-        },
-        apply: async (tx, args) => {
-          const a = publishArgs(args);
-          await publish(tx, a.gameId, a.version);
-          return a;
-        },
-        report: (a) => `${a.gameId}의 지금 버전: ${a.version}`,
-      }),
-    },
-    {
-      name: 'game rollback',
-      usage: 'game rollback <게임ID> [--to <버전>] --reason <까닭> [--yes]',
-      flags: ['to', 'reason', 'yes'],
-      run: mutation(db, actor, {
-        action: 'game.rollback',
-        describe: (args) => {
-          const a = rollbackArgs(args);
-          return `게임 ${a.gameId}의 지금 버전을 거둬들이고 ${a.to === undefined ? '직전 live 버전' : `버전 ${a.to}`}으로 되돌려요`;
-        },
-        target: (args) => ({ ref: rollbackArgs(args).gameId }),
-        apply: (tx, args) => {
-          const a = rollbackArgs(args);
-          return rollback(tx, a.gameId, a.to);
-        },
-        report: (r) => `되돌렸어요: ${r.from} → ${r.to} (${r.from}은 withdrawn)`,
-      }),
     },
   ];
 }

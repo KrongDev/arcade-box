@@ -1,0 +1,88 @@
+/* 출석 보상 — 동전 넣는 문 (표 K8) */
+.coin-door {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding: 14px;
+}
+
+.coin-door-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 44px;
+  height: 58px;
+  border-radius: 8px;
+  background: #2a2b31;
+  box-shadow: 0 3px 0 #9ea3af;
+}
+
+.coin-door-slot i {
+  display: block;
+  width: 6px;
+  height: 22px;
+  border-radius: 3px;
+  background: #0b0c10;
+  box-shadow: 0 0 0 2px #ff4d5a;
+}
+
+.coin-door-slot b {
+  display: block;
+  width: 18px;
+  height: 6px;
+  border-radius: 3px;
+  background: #ff4d5a;
+  box-shadow: 0 0 10px 2px rgba(255, 77, 90, 0.7);
+}
+
+.coin-door.is-done .coin-door-slot i {
+  box-shadow: 0 0 0 2px #5a5d68;
+}
+
+.coin-door.is-done .coin-door-slot b {
+  background: #5a5d68;
+  box-shadow: none;
+}
+
+.coin-door-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.coin-door-title {
+  margin: 0 0 3px;
+  font-family: var(--font-pixel);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-text-strong);
+}
+
+.coin-door-desc {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  color: var(--color-text-subtle);
+}
+
+.coin-door-button {
+  flex-shrink: 0;
+  min-width: 76px;
+  gap: 4px;
+}
+
+/* 받은 뒤: 받은 코인 */
+.coin-door-got {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--cur-soft, #fff3a8);
+  color: var(--cur-ink, var(--color-text-strong));
+  font-weight: 700;
+  white-space: nowrap;
+}

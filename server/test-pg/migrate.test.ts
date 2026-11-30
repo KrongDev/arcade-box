@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
+import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { devVerifier } from '../src/account/index.ts';
 import { seed } from '../src/seed.ts';
@@ -23,6 +24,13 @@ test('빈 DB에 서버 셋이 같은 순간에 마이그레이션을 적용해�
       ['ok', 'ok', 'ok'],
     );
     assert.equal(await isMigrated(conns[0].db), true);
+    // 끝까지 올리면 게임마다의 묶음 버전(표 game_versions, 열 games.live_version_id)은 없고 앱 묶음 표가 있다 (앱 설계 5.9)
+    const has = async (text: string) => ((await conns[0].db.execute(sql.raw(text))) as { rows: unknown[] }).rows.length > 0;
+    assert.equal(await has(`select 1 from information_schema.tables where table_schema = 'app' and table_name = 'game_versions'`), false);
+    assert.equal(await has(`select 1 from information_schema.columns where table_schema = 'app' and table_name = 'games' and column_name = 'live_version_id'`), false);
+    assert.equal(await has(`select 1 from information_schema.tables where table_schema = 'app' and table_name = 'app_versions'`), true);
+    assert.equal(await has(`select 1 from information_schema.tables where table_schema = 'app' and table_name = 'app_release'`), true);
+    assert.equal(await has(`select 1 from information_schema.columns where table_schema = 'app' and table_name = 'users' and column_name = 'is_tester'`), true);
   } finally {
     for (const c of conns) await c.close();
     await drop();

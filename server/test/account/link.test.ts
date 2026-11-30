@@ -479,7 +479,7 @@ test('DB에 이메일이나 이름이 저장되지 않는다', async () => {
     assert.deepEqual(await tablesContaining(db, ['google-sub-77']), ['user_identities']);
     const columns = Object.keys((await db.select().from(userIdentities))[0]).sort();
     assert.deepEqual(columns, ['createdAt', 'id', 'lastUsedAt', 'provider', 'subject', 'userId']);
-    assert.deepEqual(Object.keys((await db.select().from(users))[0]).sort(), ['createdAt', 'deletedAt', 'id', 'status']);
+    assert.deepEqual(Object.keys((await db.select().from(users))[0]).sort(), ['createdAt', 'deletedAt', 'id', 'isTester', 'status'], '테스터 표시는 운영자가 켜는 값이고 개인정보가 아니다');
   } finally {
     await close();
   }

@@ -5,7 +5,6 @@ import { createGame, updateGame } from '../../src/game/index.ts';
 import { createBoard, routes, submitRun, type NewBoard } from '../../src/play/index.ts';
 import { boardRecords, runs } from '../../src/play/schema.ts';
 import { createProduct, type NewProduct } from '../../src/product/index.ts';
-import type { Config } from '../../src/shared/config.ts';
 import type { Db } from '../../src/shared/db/index.ts';
 import { RuleError } from '../../src/shared/errors.ts';
 import { createHandler } from '../../src/shared/http/index.ts';
@@ -139,8 +138,8 @@ export async function counts(db: Db, userId: string): Promise<{ runs: number; re
 }
 
 /** play의 경로만 붙인 HTTP 처리기. 세션은 진짜 `findSession`으로 찾는다 */
-export function playHandler(db: Db, clock: Clock, config: Config = testConfig): Handler {
-  return createHandler(routes({ db, config }), {
+export function playHandler(db: Db, clock: Clock): Handler {
+  return createHandler(routes({ db }), {
     allowedOrigins: testConfig.allowedOrigins,
     now: clock,
     findSession: (tokenHash, now) => findSession(db, tokenHash, now),

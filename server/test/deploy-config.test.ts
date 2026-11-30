@@ -64,3 +64,19 @@ test('배포 워크플로는 variable ALLOW_SERVER_V2_DEPLOY가 yes일 때만, �
   // 배포 작업은 이미지 작업이 끝나야 돈다
   assert.match(workflow, /deploy:\s*\n\s+name: [^\n]*\n\s+needs: image/);
 });
+
+test('Caddy는 묶음을 받는 부품이 붙이는 기기 표시 헤더(X-Capawesome-Device-Id)를 서버에 넘기기 전에 지운다 (앱 설계 5.9)', () => {
+  // 사이트 블록 안에서, 서버로 넘기기 전에 지운다. 서버는 이 헤더를 읽지 않는다
+  const site = caddy.slice(caddy.indexOf('{$DOMAIN} {'));
+  assert.match(site, /^\s*request_header -X-Capawesome-Device-Id\s*$/m);
+  assert.ok(site.indexOf('request_header -X-Capawesome-Device-Id') < site.indexOf('reverse_proxy'));
+});
+
+test('배포 설정(워크플로·compose·Dockerfile·.env 예시·Caddyfile)은 걷어 낸 게임마다 묶음 명령을 안내하지 않는다 (앱 설계 5.9)', () => {
+  const files = { workflow, compose, dev: read('docker-compose.dev.yml'), dockerfile: read('Dockerfile'), env: read('.env.example'), caddyfile };
+  for (const [name, text] of Object.entries(files)) {
+    for (const gone of ['game add-version', 'game publish', 'game rollback', '게임 묶음', '/versions/']) assert.ok(!text.includes(gone), `${name}에 '${gone}'이 남아 있다`);
+  }
+  // 공개 키가 없다는 경고는 지금 있는 명령을 가리킨다
+  assert.match(workflow, /BUNDLE_PUBLIC_KEY가 없어요\. 앱 묶음을 올릴 수 없어요 \(app add-version\)/);
+});

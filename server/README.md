@@ -1,11 +1,10 @@
 # arcade-box 서버 (v2)
 
-Node 24 + PostgreSQL 17. 계정, 통일 코인 지갑, 상품과 보유, 주문(결제 기록), 게임 목록과 묶음, 판 결과와 순위표, 출석·광고 보상을 맡아요. 설계는 [`docs/superpowers/specs/2026-11-26-server-v2-design.md`](../docs/superpowers/specs/2026-11-26-server-v2-design.md)에 있어요.
+Node 24 + PostgreSQL 17. 계정, 통일 코인 지갑, 상품과 보유, 주문(결제 기록), 게임 목록, 앱 묶음(버전·테스터·내려받기), 판 결과와 순위표, 출석·광고 보상을 맡아요. 설계는 [`docs/superpowers/specs/2026-11-26-server-v2-design.md`](../docs/superpowers/specs/2026-11-26-server-v2-design.md)에 있고, 묶음을 앱 하나로 바꾼 것은 [앱 설계 5.9](../docs/superpowers/specs/2026-11-27-app-v2-design.md)에 있어요.
 
-> **⚠️ 앱이 `/v2`를 부르게 바뀌기 전에는 이 서버를 운영에 배포하지 않아요.**
-> 이 서버는 `/v2`만 받아요. 지금 나가 있는 앱은 `/v1`을 불러서, 이 서버를 배포하면 앱이 부르는 `/v1`이 모두 사라져요 (404).
-> 앱은 세 작업 가운데 2번(앱 구조)에서 `/v2`로 바뀌어요. 그때까지 `서버 배포` 워크플로를 실행하지 않아요.
-> 워크플로에는 잠금이 있어요: 저장소 variable `ALLOW_SERVER_V2_DEPLOY`가 `yes`가 아니면 맨 앞에서 실패해요. 앱이 `/v2`를 부르는 버전으로 나간 뒤에 이 값을 넣어요.
+> **⚠️ 이 서버의 운영 배포는 운영자가 때를 정해요.**
+> 이 서버는 `/v2`만 받아요. 앱은 v2(안드로이드 `2.0.0`)부터 `/v2`를 불러요. 배포하면 `/v1`이 없어져서 예전 토스 미니앱은 서버를 쓸 수 없게 돼요 (안드로이드 1.0.x는 서버를 쓰지 않아요).
+> 워크플로에는 잠금이 있어요: 저장소 variable `ALLOW_SERVER_V2_DEPLOY`가 `yes`가 아니면 맨 앞에서 실패해요. 배포하기로 정했을 때 이 값을 넣어요.
 
 - 사용자는 로그인 없이 **손님**으로 시작해요. 앱이 만든 기기 비밀값을 `POST /v2/auth/guest`로 보내면 세션 토큰을 받아요. 구글 계정을 연결하면 다른 기기에서도 같은 계정으로 들어가요.
 - 코인은 사용자마다 지갑 하나이고, 코인이 변한 일은 빠짐없이 기록(`coin_ledger`)에 남아요.
@@ -45,8 +44,8 @@ curl -s http://localhost:8080/v2/catalog                    # 게임 3개가 든
 | `ALLOWED_ORIGINS` | `https://localhost,capacitor://localhost` | 앱의 origin (쉼표). 안드로이드와 아이폰 앱의 값이에요 |
 | `SESSION_TTL_DAYS` | `30` | 세션이 살아 있는 날 수 |
 | `GOOGLE_CLIENT_IDS` | (없음) | 구글 로그인에서 받아들이는 우리 앱의 클라이언트 ID (쉼표). 없으면 구글 연결이 모두 거절돼요 |
-| `BUNDLE_PUBLIC_KEY` | (없음) | 게임 묶음 서명을 확인하는 Ed25519 공개 키(base64). 비밀값이 아니에요. 없으면 `game add-version`이 거절돼요 |
-| `DATA_DIR` | `./data` | 게임 묶음과 아이콘을 두는 곳. 컨테이너에서는 볼륨 `/data` |
+| `BUNDLE_PUBLIC_KEY` | (없음) | 앱 묶음 서명을 확인하는 Ed25519 공개 키(base64). 비밀값이 아니에요. 없으면 `app add-version`이 거절돼요 |
+| `DATA_DIR` | `./data` | 앱 묶음(`bundles/app/`)과 아이콘을 두는 곳. 컨테이너에서는 볼륨 `/data` |
 | `CLIENT_IP_HEADER` | (없음) | 요청한 쪽의 IP가 담긴 헤더. **앞단이 꼭 덮어쓰는 헤더만** 정해요: 운영 compose는 Caddy가 채우는 `x-real-ip` (`Caddyfile`, [`docs/deploy.md`](../docs/deploy.md)). 없으면 소켓 주소를 써요 |
 | `AUTH_DEV` | (꺼짐) | `1`이면 개발용 가짜 로그인 |
 | `DB_CONNECT_TIMEOUT_MS` | `5000` | DB 연결을 얻기까지 기다리는 시간 (연결 10개가 모두 쓰이는 중일 때) |
@@ -86,9 +85,10 @@ server/scripts/admin.sh product list
 | 묶음 | 명령 |
 |---|---|
 | 상품 | `product add`, `product update`, `product list`, `product show`, `price set`, `price clear`, `sku set` |
-| 사용자 | `user find`, `user show` (잔액, 가진 것, 최근 코인 기록과 주문) |
+| 사용자 | `user find`, `user show` (잔액, 가진 것, 최근 코인 기록과 주문), `user tester <사용자> on\|off` (올리기만 한 앱 묶음을 먼저 받는 테스터) |
 | 지급 | `grant <사용자> <상품>`, `revoke <사용자> <상품>`, `coins adjust <사용자> <증감>` |
-| 게임 | `game add`, `game update`, `game list`, `board add`, `board update`, `board list`, `game add-version`, `game publish`, `game rollback` |
+| 게임 | `game add`, `game update`, `game list`, `board add`, `board update`, `board list` (게임을 보이게 하려면 `game update <게임> --status live`) |
+| 앱 묶음 | `app add-version`, `app publish`, `app withdraw`, `app rollback`, `app list` |
 | 주문 | `order list`, `order show`, `order refund`, `orders purge-expired` |
 | 설정·점검 | `config get`, `config set`, `wallet verify`, `seed` |
 
@@ -97,20 +97,26 @@ server/scripts/admin.sh product list
 - 명령이 모르는 flag는 거절해요. `--yse`처럼 오타가 난 채로 실행되는 일이 없어요. 값이 `--`로 시작하면 `--reason=--…`처럼 `=`로 이어 적어요.
 - 사용자는 사용자 ID로 가리켜요. 구글 계정으로 찾으려면 `user find --provider google --sub <sub>`.
 
-### 게임 묶음 올리기
+### 앱 묶음 올리기
 
-1. 운영자 컴퓨터에서 묶음(zip)을 만들고 서명해요 (만드는 도구는 2번 작업). 서명은 Ed25519이고, 아래 여섯 줄(끝에도 줄바꿈)에 해요.
+묶음은 게임마다가 아니라 앱의 웹 부분 전체를 묶은 zip 하나예요 (앱 설계 5.3). 보통은 저장소의 묶음 도구(`npm run release`, [`docs/release.md`](../docs/release.md))가 아래를 대신 해요.
+
+1. 운영자 컴퓨터에서 묶음(zip)을 만들고 서명해요. 서명은 Ed25519이고, 아래 여섯 줄(끝에도 줄바꿈)에 해요. 둘째 줄은 언제나 `app`이에요.
    ```text
    arcade-box-bundle
-   <게임 ID>
+   app
    <버전>
    <묶음의 sha256, 소문자 16진수>
    <묶음의 크기(바이트)>
    <min_shell_api>
    ```
-2. 묶음을 서버 컨테이너에 올려요: `server/scripts/admin.sh upload ./minesweeper-3.zip` → `/tmp/upload/minesweeper-3.zip`
-3. `game add-version minesweeper 3 --file /tmp/upload/minesweeper-3.zip --signature <base64> --min-shell-api 1 --reason "…"` — 서버가 크기·sha256·서명을 확인하고 `uploaded`로 넣어요. 서명이 틀리면 등록되지 않아요.
-4. `game publish minesweeper 3 --reason "…"` — 그 버전을 내보내요. 문제가 있으면 `game rollback minesweeper --reason "…"`으로 직전 버전으로 되돌려요.
+   버전은 `연월일(6자리) + 그날 순번(2자리)`으로 써요 (예: `26112701`). 지금까지의 가장 큰 버전(거둔 것 포함)보다 커야 받아요.
+2. 묶음을 서버 컨테이너에 올려요: `server/scripts/admin.sh upload ./26112701.zip` → `/tmp/upload/26112701.zip`
+3. `app add-version 26112701 --file /tmp/upload/26112701.zip --signature <base64> --min-shell-api 2 --reason "…"` — 서버가 크기·sha256·서명을 확인하고 `uploaded`로 넣어요. 서명이 틀리면 들어가지 않아요. 이때는 테스터(`user tester <사용자> on`)만 받아요.
+4. 테스터 폰에서 확인한 뒤 `app publish 26112701 --reason "…"` — 모두에게 내보내요. 문제가 있으면 내보내기 전에는 `app withdraw 26112701 --reason "…"`, 내보낸 뒤에는 `app rollback --reason "…"`(직전에 내보낸 버전으로)이에요.
+5. `app list`로 버전마다 상태, 크기, 요구하는 껍데기, 앱이 알려 온 실패 보고 수를 봐요. 실패 보고가 늘면 되돌릴지 정해요. 이 수는 로그인 없이 누구나 보낼 수 있어서(누가 보냈는지 남기지 않아요) 참고값이에요. 테스터 폰과 함께 봐요.
+
+지원하는 가장 낮은 껍데기는 `config set min_supported_shell_api <n>`으로 정해요 (처음 값 2). 이보다 낮은 껍데기의 앱은 시작 화면에서 스토어 업데이트를 안내해요.
 
 **서명에 쓰는 개인 키는 운영자 컴퓨터에만 둬요.** 저장소, CI, 서버 어디에도 두지 않아요. 서버에는 공개 키(`BUNDLE_PUBLIC_KEY`)만 있어서, 서버가 뚫려도 서명 없는 코드는 앱이 받지 않아요.
 
@@ -118,10 +124,11 @@ server/scripts/admin.sh product list
 
 배포 방법과 secret은 [`docs/deploy.md`](../docs/deploy.md)에 있어요. 꼭 지킬 것만 여기 적어요.
 
-1. **앱이 `/v2`를 부르기 전에는 배포하지 않아요** (맨 위의 경고). 배포 워크플로는 variable `ALLOW_SERVER_V2_DEPLOY`가 `yes`일 때만 진행해요.
+1. **운영자가 정한 때에만 배포해요** (맨 위의 경고). 배포 워크플로는 variable `ALLOW_SERVER_V2_DEPLOY`가 `yes`일 때만 진행해요.
 2. **새 DB에서는 서버를 먼저 한 번 띄워 테이블을 만든 뒤에 `seed`를 돌려요.** 테이블이 없는 DB에 명령줄 도구를 부르면 "서버를 먼저 한 번 띄워 주세요"라고 알려 주고 끝나요.
 3. **Cloudflare에 `/v2/` 응답을 캐시하는 규칙을 만들지 않아요.** `/v2/catalog`의 `cache-control: public, max-age=60`은 앱이 쓰는 값이에요. 앞단이 캐시하면 한 origin에 맞춰 붙인 CORS 허용 헤더가 다른 origin의 앱에도 가서, 그 앱이 답을 읽지 못해요 (안드로이드와 아이폰은 origin이 달라요).
-4. 게임 묶음과 아이콘은 docker 볼륨 `data`(`/data`)에 있어요. DB와 함께 지켜야 하는 자료예요.
+4. 앱 묶음과 아이콘은 docker 볼륨 `data`(`/data`)에 있어요. DB와 함께 지켜야 하는 자료예요.
+5. 앱 묶음(`/v2/app/bundles/<버전>.zip`)만은 앞단이 캐시해도 돼요: 내보낸 버전은 `public, max-age=31536000, immutable`이고(버전마다 내용이 바뀌지 않아요), 올리기만 한 버전은 `private, no-store`예요. 되돌려 거둔 버전은 서버가 404를 주지만 이미 캐시된 곳에는 남아 있을 수 있어요. 앱은 `/v2/app/release`가 알려 준 버전만 받으니 그것으로 충분해요.
 
 ### v1 테이블 지우기 — 사용자가 정한 때에만
 
@@ -144,7 +151,7 @@ COMMIT;
 | 메서드 | 경로 | 하는 일 | 로그인 |
 |---|---|---|---|
 | GET | `/healthz` | 살아 있는지 | 아니오 |
-| GET | `/v2/catalog` | 게임, 상품, 가격, 지금 버전 (60초 캐시) | 아니오 |
+| GET | `/v2/catalog` | 게임, 상품, 가격, 순위표 (60초 캐시). 게임마다 `productId`(그 게임의 game 상품 ID)는 판매를 멈춘 상품이어도 나와요 | 아니오 |
 | GET | `/v2/leaderboards/:boardId` | 순위표와 내 순위 | 선택 |
 | POST | `/v2/auth/guest` | `{ deviceSecret }` 손님 등록·재로그인 | 아니오 |
 | POST | `/v2/auth/nonce` | 로그인용 일회용 값 | 예 |
@@ -157,14 +164,15 @@ COMMIT;
 | POST | `/v2/me/attendance`, `/v2/me/ad-reward` | 출석, 광고 보상 | 예 |
 | GET | `/v2/me/ledger`, `/v2/me/orders` | 내 코인 기록, 내 구매 기록 (쪽 단위) | 예 |
 | POST | `/v2/shop/purchase` | `{ productId, idempotencyKey }` 코인으로 사기 | 예 |
-| GET | `/v2/games/:id/versions/:version/bundle` | 묶음 받기 (그 게임을 가진 사용자만) | 예 |
+| GET | `/v2/app/release` | 앱이 받을 묶음(버전, 크기, sha256, 서명, 요구하는 껍데기, 주소)과 지원하는 가장 낮은 껍데기. 테스터의 세션이면 올리기만 한 버전을 먼저 줘요. `?failed=<버전>`은 그 버전의 실패 보고 수만 세요 | 선택 |
+| GET | `/v2/app/bundles/<버전>.zip` | 묶음 받기. 내보낸 버전은 누구나(1년 캐시), 올리기만 한 버전은 `?key=`가 맞을 때만(캐시 안 함), 거둔 버전은 404 | 아니오 |
 | GET | `/v2/assets/:name` | 게임·상품 아이콘 | 아니오 |
 | GET | `/privacy`, `/terms` | 개인정보처리방침·이용약관 (원본 `docs/*.md` → `npm run legal`로 만든 `src/legal/*.html`) | 아니오 |
 | GET | `/test` | 구글 플레이 비공개 테스트 테스터 모집 페이지 (원본 `src/pages/`) | 아니오 |
 
 ## 코드 구조
 
-디렉토리는 도메인으로 나눠요: `account`, `wallet`, `product`, `entitlement`, `order`, `game`, `play`, `reward`, `asset`, `admin`, `view`, 그리고 바탕인 `shared`. 다른 도메인의 것은 그 도메인의 `index.ts`로만 가져오고, 의존은 한 방향으로만 가요. 이 규칙은 `test/boundaries.test.ts`가 지켜요.
+디렉토리는 도메인으로 나눠요: `account`, `wallet`, `product`, `entitlement`, `order`, `game`, `bundle`, `play`, `reward`, `asset`, `admin`, `view`, 그리고 바탕인 `shared`. 다른 도메인의 것은 그 도메인의 `index.ts`로만 가져오고, 의존은 한 방향으로만 가요. 이 규칙은 `test/boundaries.test.ts`가 지켜요.
 
 - `src/index.ts` 서버 시작 · `src/server.ts` 경로 조립 · `src/cli.ts`와 `src/commands.ts` 명령줄 · `src/seed*.ts` 처음 자료
 - `drizzle/` 마이그레이션 SQL (`npm run db:generate`로 만들어 커밋해요)
@@ -174,5 +182,6 @@ COMMIT;
 
 - 판 결과(점수·시간·코인)는 앱이 보내요. 서버는 범위, 판 사이 간격(3초), 판당·하루 코인 상한, 그 게임을 가졌는지를 확인해요.
 - 광고를 실제로 봤는지는 서버가 알 수 없어요. 하루 횟수만 서버의 한국 시간으로 막아요.
+- 내보낸 앱 묶음은 공개 파일이에요: 안 산 게임의 코드도 누구나 받을 수 있어요 (앱 설계 4.1에서 받아들인 것). 게임을 할 수 있는지는 판 결과를 받을 때 서버가 봐요.
 - 앱의 규칙 값(판 크기, 코인 상한, 아이템 목록)과 서버의 처음 자료(`src/seed-data.ts`)가 같은지는 저장소 루트의 `test/parity.test.ts`가 봐요.
 - 요청 수 제한은 서버 한 대의 메모리 안에서 세요. 서버를 여러 대로 늘리면 다시 만들어야 해요.

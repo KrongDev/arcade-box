@@ -1,5 +1,5 @@
-@import './styles/base.css';
-@import './styles/pixel-font.css';
+@import './ui/styles/base.css';
+@import './ui/styles/pixel-font.css';
 
 :root {
   font-family: sans-serif;
@@ -66,3 +66,5 @@ my-element {
     margin: 0 auto;
   }
 }
+
+/* 자바스크립트를 읽는 동안의 첫 화면(.boot-splash)의 모양은 index.html 안의 <style>에 있다: 바깥 CSS를 기다리지 않고 첫 그림이 그려지게 */

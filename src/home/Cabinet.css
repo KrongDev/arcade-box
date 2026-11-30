@@ -1,0 +1,273 @@
+/* 오락기 — 화면(옆으로 넘겨 게임 고르기) · 조작판 (표 K7). 안 산 게임은 그림이 어둡고 가격이 보인다 (시안 ①) */
+.machine-crt {
+  height: 216px;
+}
+
+.machine-track {
+  display: flex;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  cursor: grab;
+}
+
+.machine-track::-webkit-scrollbar {
+  display: none;
+}
+
+.machine-track.is-dragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
+}
+
+.machine-slide {
+  position: relative;
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: start;
+}
+
+.machine-slide > svg,
+.machine-art-dim svg {
+  position: absolute;
+  inset: 0;
+}
+
+.machine-art-dim {
+  position: absolute;
+  inset: 0;
+  opacity: 0.3;
+}
+
+.machine-hud {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #ffe14d;
+  pointer-events: none;
+}
+
+.machine-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.machine-dots i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  background: #4a4d6b;
+}
+
+.machine-dots i.is-active {
+  background: #ffe14d;
+}
+
+.machine-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 14px 12px;
+  background: linear-gradient(180deg, rgba(16, 20, 51, 0), rgba(16, 20, 51, 0.92) 45%);
+}
+
+.machine-name {
+  margin: 0;
+  font-size: 33px;
+  line-height: 1.1;
+}
+
+.machine-desc {
+  margin: 6px 0 0;
+  font-size: var(--font-size-body-small);
+  line-height: 1.4;
+  color: #d7dbf5;
+}
+
+.machine-locked {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px 12px;
+  text-align: center;
+}
+
+/* 안 산 게임의 가격 (검은 액정) */
+.machine-price {
+  margin-top: 12px;
+  font-size: 17px;
+  padding: 7px 12px;
+}
+
+/* 조작판: 조이스틱 · 넘기기 버튼 · 빨간 시작 버튼 */
+.machine-panel {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: -2px;
+  padding: var(--space-4) 18px 18px;
+  border-radius: 0 0 22px 22px;
+  background: #dcdee4;
+  box-shadow:
+    0 5px 0 #b9bcc5,
+    inset 0 3px 0 #f2f3f6;
+}
+
+.machine-stick {
+  position: relative;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+}
+
+.machine-stick i {
+  position: absolute;
+  display: block;
+}
+
+/* 막대 + 손잡이 — 막대 아래 끝(받침 가운데)을 축으로 기운다 */
+.machine-stick-lever {
+  position: absolute;
+  inset: 0;
+  transform-origin: 28.5px 40px;
+}
+
+.machine-stick-lever.is-right {
+  animation: stick-right 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.machine-stick-lever.is-left {
+  animation: stick-left 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* 딸각: 확 넘어갔다가 잠깐 머물고, 살짝 반대로 튕겼다 제자리 */
+@keyframes stick-right {
+  0% {
+    transform: rotate(0deg);
+  }
+  20%,
+  55% {
+    transform: rotate(24deg);
+  }
+  78% {
+    transform: rotate(-5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes stick-left {
+  0% {
+    transform: rotate(0deg);
+  }
+  20%,
+  55% {
+    transform: rotate(-24deg);
+  }
+  78% {
+    transform: rotate(5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.machine-stick-base {
+  inset: 14px 6px 4px;
+  border-radius: 50%;
+  background: #2a2b31;
+  box-shadow: 0 3px 0 #9ea3af;
+}
+
+.machine-stick-shaft {
+  left: 25px;
+  top: 18px;
+  width: 7px;
+  height: 22px;
+  background: repeating-linear-gradient(180deg, #f5f5f5 0 4px, #1c1d22 4px 7px);
+}
+
+.machine-stick-ball {
+  left: 14px;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1c1d22;
+  box-shadow: inset 6px 5px 0 -2px #4a4c55;
+}
+
+.machine-nav {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.machine-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--brand-pink);
+  box-shadow:
+    0 0 0 4px var(--line-strong),
+    0 6px 0 4px #a9aebb,
+    0 0 24px 6px var(--red-glow);
+  color: #ffffff;
+  font-size: var(--font-size-body);
+  cursor: pointer;
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease;
+}
+
+.machine-start:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    0 0 0 4px var(--line-strong),
+    0 2px 0 4px #a9aebb,
+    0 0 12px 3px var(--red-glow);
+}
+
+.machine-start:disabled {
+  background: var(--color-bg-canvas);
+  box-shadow:
+    0 0 0 4px var(--line-strong),
+    0 6px 0 4px #b9bdc7;
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-caption);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .machine-start {
+    transition: none;
+  }
+
+  .machine-stick-lever.is-left,
+  .machine-stick-lever.is-right {
+    animation: none;
+  }
+}

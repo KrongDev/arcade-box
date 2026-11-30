@@ -6,5 +6,5 @@ export { deleteAccount, listDeletedUsers, removeDeletedUser, type DeletionPolicy
 export { issueNonce, linkIdentity, resolveLink, type Summarize } from './link.ts';
 export { routes, type AccountDeps } from './routes.ts';
 export type { AccountProvider, Provider, Settings } from './rules.ts';
-export { findSession, findUserByIdentity, getSettings, getUser, listProviders, logout, registerOrLoginGuest, requireActiveUser, updateSettings } from './service.ts';
+export { findSession, findUserByIdentity, getSettings, getUser, isTester, listProviders, logout, registerOrLoginGuest, requireActiveUser, setTester, updateSettings } from './service.ts';
 export { devVerifier, googleVerifier, type IdTokenVerifier, type JWKSource } from './verify.ts';

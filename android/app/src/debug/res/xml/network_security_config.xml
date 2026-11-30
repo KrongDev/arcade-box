@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  확인용 빌드(debug)에서만 쓴다: 로컬 서버(에뮬레이터의 localhost는 adb reverse로 맥에 이어진다, 10.0.2.2는 맥)에만 평문(http)을 연다.
+  그 밖은 평문 금지. 스토어용 빌드(release)에는 이 파일이 없다 (test/structure/android.test.ts).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

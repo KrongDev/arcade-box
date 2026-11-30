@@ -30,13 +30,13 @@ services:
       NODE_ENV: production
       PORT: "8080"
       DATABASE_URL: postgres://pinball:${POSTGRES_PASSWORD}@db:5432/pinball
-      # 게임 묶음과 아이콘을 두는 곳 — 아래 data 볼륨
+      # 앱 묶음과 아이콘을 두는 곳 — 아래 data 볼륨
       DATA_DIR: /data
       # 앱의 origin (쉼표로 여러 개). 비우면 서버 기본값: https://localhost(안드로이드), capacitor://localhost(아이폰)
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       # 구글 로그인의 대상(aud)으로 받아들이는 우리 앱의 클라이언트 ID (쉼표로 여러 개). 비우면 구글 연결이 모두 거절된다
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
-      # 게임 묶음의 서명을 확인하는 Ed25519 공개 키(base64). 비밀값이 아니다. 비우면 game add-version이 거절된다
+      # 앱 묶음의 서명을 확인하는 Ed25519 공개 키(base64). 비밀값이 아니다. 비우면 app add-version이 거절된다
       BUNDLE_PUBLIC_KEY: ${BUNDLE_PUBLIC_KEY:-}
       # 요청한 쪽의 IP를 읽는 헤더. Caddy가 직접 채운 헤더 하나만 믿는다: Cloudflare 대역에서 온 요청이면 CF-Connecting-IP의 값,
       # 그 밖이면 소켓의 상대 주소가 들어 있다 (Caddyfile). 앱이 보낸 값은 Caddy가 덮어써서 지어낼 수 없다
@@ -69,7 +69,7 @@ services:
 
 volumes:
   pgdata:
-  # 게임 묶음과 아이콘. 지우면 올린 묶음이 사라진다 (DB의 버전 행은 남아 내려받기가 실패한다)
+  # 앱 묶음과 아이콘. 지우면 올린 묶음이 사라진다 (DB의 버전 행은 남아 내려받기가 실패한다)
   data:
   caddy-data:
   caddy-config:

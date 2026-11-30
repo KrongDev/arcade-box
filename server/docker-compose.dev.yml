@@ -35,7 +35,7 @@ services:
       AUTH_DEV: "1"
       # 앱의 origin 둘과 브라우저 개발 서버(vite) — 개발 compose에서만
       ALLOWED_ORIGINS: https://localhost,capacitor://localhost,http://localhost:5173
-      # 게임 묶음을 올려 보려면 서명에 쓴 키의 공개 키를 넘긴다 (server/README.md)
+      # 앱 묶음을 올려 보려면 서명에 쓴 키의 공개 키를 넘긴다 (server/README.md의 "앱 묶음 올리기")
       BUNDLE_PUBLIC_KEY: ${BUNDLE_PUBLIC_KEY:-}
     volumes:
       - data-dev:/data

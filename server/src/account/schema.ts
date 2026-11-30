@@ -17,6 +17,8 @@ export const users = app.table(
       .default('active'),
     createdAt: at('created_at').notNull().defaultNow(),
     deletedAt: at('deleted_at'),
+    /** 테스터: 올리기만 한(내보내기 전) 앱 묶음을 먼저 받는다 (앱 설계 5.9). 운영자가 `user tester`로 켜고 끈다 */
+    isTester: boolean('is_tester').notNull().default(false),
   },
   (t) => [check('users_status_check', sql`${t.status} in ('active', 'deleted')`)],
 );

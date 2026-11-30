@@ -44,7 +44,7 @@ function make(extra: { clientIpHeader?: string | null; withFallback?: boolean; m
     route({ method: 'GET', path: '/v2/open', auth: 'none', handle: async () => ({ hello: '세계' }) }),
     route({ method: 'GET', path: '/v2/me', auth: 'required', handle: async (ctx) => ({ session: ctx.session }) }),
     route({ method: 'GET', path: '/v2/maybe', auth: 'optional', handle: async (ctx) => ({ session: ctx.session }) }),
-    route({ method: 'GET', path: '/v2/games/:id/versions/:version', auth: 'none', handle: async (ctx) => ({ params: ctx.params, q: ctx.query.get('q') }) }),
+    route({ method: 'GET', path: '/v2/things/:id/parts/:version', auth: 'none', handle: async (ctx) => ({ params: ctx.params, q: ctx.query.get('q') }) }),
     route({ method: 'POST', path: '/v2/echo', auth: 'none', handle: async (ctx) => ({ got: await ctx.json() }) }),
     route({
       method: 'POST',
@@ -115,7 +115,7 @@ test('없는 경로는 404 not_found', async () => {
   for (const [method, path] of [
     ['GET', '/v2/nowhere'],
     ['GET', '/v2/open/'],
-    ['GET', '/v2/games/pinball/versions'],
+    ['GET', '/v2/things/pinball/parts'],
   ]) {
     const r = await call(handler, method, path);
     assert.equal(r.status, 404, `${method} ${path}`);
@@ -127,7 +127,7 @@ test('없는 경로는 404 not_found', async () => {
 test('이상하게 생긴 요청 주소도 500이 아니라 4xx로 답한다', async (t) => {
   const logged = t.mock.method(console, 'error', () => {});
   const { handler, hits } = make();
-  for (const path of ['//', '///', '//evil.example.com/v2/open', '/v2//open', '/%', '/v2/open%00', '/v2/open/../open', '/v2/games/%2e%2e/versions/1/..']) {
+  for (const path of ['//', '///', '//evil.example.com/v2/open', '/v2//open', '/%', '/v2/open%00', '/v2/open/../open', '/v2/things/%2e%2e/parts/1/..']) {
     const r = await call(handler, 'GET', path);
     assert.equal(r.status, 404, path);
     assert.equal(errorOf(r.body).code, 'not_found', path);
@@ -255,27 +255,27 @@ test('로그인한 요청의 ctx에는 토큰의 해시가 들어 있다 (원문
 
 test('경로 변수(:id, :version)를 읽는다', async () => {
   const { handler, seen } = make();
-  const r = await call(handler, 'GET', '/v2/games/pinball/versions/12?q=%ED%95%9C');
+  const r = await call(handler, 'GET', '/v2/things/pinball/parts/12?q=%ED%95%9C');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { params: { id: 'pinball', version: '12' }, q: '한' });
   assert.equal(seen[0].method, 'GET');
-  assert.equal(seen[0].path, '/v2/games/pinball/versions/12');
+  assert.equal(seen[0].path, '/v2/things/pinball/parts/12');
   assert.equal(seen[0].now.toISOString(), '2026-11-26T03:00:00.000Z');
 
   // %로 적은 글자는 풀어서 준다. 그래서 처리기는 받은 값을 그대로 검사하면 된다
-  const encoded = await call(handler, 'GET', '/v2/games/..%2F..%2Fetc/versions/1');
+  const encoded = await call(handler, 'GET', '/v2/things/..%2F..%2Fetc/parts/1');
   assert.deepEqual((encoded.body as { params: unknown }).params, { id: '../../etc', version: '1' });
   // 풀 수 없는 %는 없는 경로로 본다
-  assert.equal((await call(handler, 'GET', '/v2/games/%E0%A4%A/versions/1')).status, 404);
+  assert.equal((await call(handler, 'GET', '/v2/things/%E0%A4%A/parts/1')).status, 404);
   // 풀었더니 제어 문자(NUL, 줄바꿈 등)가 나오는 것도 없는 경로다. DB에 넣으면 오류가 나는 값이 처리기까지 가지 않는다
   const before = seen.length;
   for (const bad of ['%00', 'pin%00ball', '%0A', 'a%0D%0Ab', '%09', '%1F', '%7F']) {
-    const r = await call(handler, 'GET', `/v2/games/${bad}/versions/1`);
+    const r = await call(handler, 'GET', `/v2/things/${bad}/parts/1`);
     assert.equal(r.status, 404, bad);
     assert.equal(errorOf(r.body).code, 'not_found', bad);
   }
   assert.equal(seen.length, before);
-  assert.equal((await call(handler, 'GET', '/v2/games/%ED%95%9C%20%EA%B8%80/versions/1')).status, 200);
+  assert.equal((await call(handler, 'GET', '/v2/things/%ED%95%9C%20%EA%B8%80/parts/1')).status, 200);
 });
 
 test('처리기가 돌려준 객체는 200 JSON으로 나간다', async () => {

@@ -10,7 +10,7 @@ RUN npm ci --omit=dev --omit=optional && npm cache clean --force
 COPY src ./src
 # 마이그레이션 SQL — 서버가 뜰 때 적용한다 (src/shared/db의 MIGRATIONS_DIR)
 COPY drizzle ./drizzle
-# 게임 묶음과 아이콘을 두는 곳(DATA_DIR). 여기에 붙는 새 볼륨이 이 디렉토리의 주인(node)을 물려받아, 서버가 root가 아니어도 쓸 수 있다
+# 앱 묶음과 아이콘을 두는 곳(DATA_DIR). 여기에 붙는 새 볼륨이 이 디렉토리의 주인(node)을 물려받아, 서버가 root가 아니어도 쓸 수 있다
 RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 8080

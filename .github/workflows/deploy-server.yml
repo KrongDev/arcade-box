@@ -122,7 +122,7 @@ jobs:
           esac
           # 없어도 서버는 뜬다. 다만 그 기능이 막히니 알려 준다
           if [ -z "$GOOGLE_CLIENT_IDS" ]; then echo "::warning::variable GOOGLE_CLIENT_IDS가 없어요. 구글 계정 연결이 모두 거절돼요"; fi
-          if [ -z "$BUNDLE_PUBLIC_KEY" ]; then echo "::warning::variable BUNDLE_PUBLIC_KEY가 없어요. 게임 묶음을 올릴 수 없어요 (game add-version)"; fi
+          if [ -z "$BUNDLE_PUBLIC_KEY" ]; then echo "::warning::variable BUNDLE_PUBLIC_KEY가 없어요. 앱 묶음을 올릴 수 없어요 (app add-version)"; fi
 
       - name: GCP 인증 (Workload Identity)
         if: env.GCP_WORKLOAD_IDENTITY_PROVIDER != ''

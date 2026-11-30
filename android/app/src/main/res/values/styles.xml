@@ -13,16 +13,17 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <!-- 웹 화면이 그려지기 전 잠깐 보이는 바탕: 홈 화면 바탕색(흰 오락기) -->
-        <item name="android:windowBackground">@color/page_background</item>
+        <!-- 웹 화면이 그려지기 전 잠깐 보이는 바탕: 시작 화면과 같은 남색 (희게 번쩍이지 않게) -->
+        <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
 
-    <!-- 시작 화면: 노란 바탕에 픽셀 오락기 (Android 12 이상은 시스템 시작 화면, 그 아래는 splash 그림) -->
+    <!-- 첫 화면 (스펙 5.2 ①): 남색 바탕 가운데에 픽셀 오락기 160dp. 웹의 첫 그림과 같은 자리·크기라 이어져 보인다
+         (Android 12 이상은 시스템 시작 화면, 그 아래는 splash 그림) -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

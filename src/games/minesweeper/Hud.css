@@ -1,0 +1,86 @@
+/* 지뢰찾기 위쪽 표시 (Hud.tsx) — 예전 pages/Minesweeper.css에서 규칙을 그대로 옮겼다 */
+
+.ms-hud {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+/* 일시정지 — 흰 오락기 버튼 */
+.ms-hud-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 3px var(--line-strong),
+    0 4px 0 3px #a9aebb,
+    0 0 16px 4px var(--led-glow);
+  color: var(--color-text-strong);
+  cursor: pointer;
+}
+
+.ms-hud-button:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.ms-hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ms-hud-label {
+  font-family: var(--font-pixel);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--ms-ink-sub);
+}
+
+/* 시간 — 검은 액정에 빨간 픽셀 숫자(옛 지뢰찾기 계수기처럼) */
+.ms-hud-time {
+  margin-top: 2px;
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: var(--bezel);
+  box-shadow: inset 0 2px 0 #000000;
+  color: #ff4d5a;
+  font-family: var(--font-pixel);
+  font-size: var(--font-size-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.ms-hud-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  font-family: var(--font-pixel);
+  font-size: var(--font-size-body-small);
+  font-weight: 700;
+  color: var(--ms-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-hud-coins {
+  color: var(--ms-coin-ink);
+}
+
+/* 플레이 — 남은 지뢰 보호 */
+.ms-hud-shield {
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-hud-shield.is-used {
+  opacity: 0.4;
+}

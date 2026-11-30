@@ -33,7 +33,7 @@ export interface Ctx {
 
 export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  /** 예: `/v2/games/:id/versions/:version/bundle` */
+  /** 예: `/v2/app/bundles/:file` */
   path: string;
   /** none: 세션을 보지 않는다 · optional: 있으면 쓰고 틀리면 없는 것으로 본다 · required: 없거나 틀리면 401 */
   auth: 'none' | 'optional' | 'required';
@@ -61,7 +61,7 @@ interface JsonReply {
   cacheControl: string;
 }
 
-/** 파일로 답하기 (게임 묶음, 아이콘). 파일을 메모리에 올리지 않고 흘려보낸다 */
+/** 파일로 답하기 (앱 묶음, 아이콘). 파일을 메모리에 올리지 않고 흘려보낸다 */
 export function file(path: string, contentType: string, cacheControl?: string): FileReply {
   return { [REPLY]: 'file', path, contentType, cacheControl };
 }
