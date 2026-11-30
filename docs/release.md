@@ -76,6 +76,8 @@ npm run release:keygen
    - 서버의 `GOOGLE_CLIENT_IDS`에 넣어요 (운영은 깃허브 variable, 로컬은 아래 '진짜 구글 로그인으로 해 보기').
 4. 같은 화면에서 **OAuth 클라이언트 ID → Android**를 두 번 만들어요. 패키지 이름은 둘 다 `com.geonbox.arcadebox`이고, SHA-1은 하나는 확인용 빌드의 값, 하나는 앱 서명 키의 값이에요. 이 둘의 클라이언트 ID는 앱과 서버 어디에도 넣지 않아요 (구글이 앱의 서명을 알아보는 데만 써요).
    - 앱 서명 키는 구글 플레이 콘솔에 AAB를 처음 올린 뒤에 생겨요. 그 전이면 확인용 빌드의 것만 먼저 만들어요.
+   - **Android 클라이언트가 없으면 로그인이 되지 않아요.** 웹 클라이언트만 있으면 로그인 창은 뜨지만 Google이 `[16] Account reauth failed`로 끝내고, 앱은 아무 글 없이 [Google로 로그인] 버튼으로 돌아와요 (서버에는 `POST /v2/auth/nonce`만 오고 `/v2/auth/link`는 오지 않아요). 이때는 이 프로젝트에 패키지 `com.geonbox.arcadebox`와 **그 폰에 깔린 앱을 서명한 키**의 SHA-1로 된 Android 클라이언트가 있는지 봐요: 확인용 빌드는 디버그 키, 구글 플레이에서 받은 앱은 앱 서명 키예요. 새로 만들면 구글에 적용되기까지 몇 분에서 몇 시간이 걸릴 수 있어요.
+   - 깔린 앱의 서명 지문은 `keytool -printcert -jarfile <apk>`나 `apksigner verify --print-certs <apk>`로 볼 수 있어요.
 
 ### 3. 업로드 키 (구글 플레이)
 
