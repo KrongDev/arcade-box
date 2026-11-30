@@ -15,7 +15,7 @@ import { cleanupBuilds, tempDir, viteBuildTo } from '../../helpers/vite-build.ts
 
 after(cleanupBuilds);
 const root = new URL('../../../', import.meta.url).pathname;
-const appConfig = JSON.parse(readFileSync(join(root, 'app.config.json'), 'utf8')) as { apiBase: string };
+const appConfig = JSON.parse(readFileSync(join(root, 'app.config.json'), 'utf8')) as { apiBase: string; googleWebClientId: string };
 function pair(): { pem: string; pub: string } {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   return { pem: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(), pub: publicKey.export({ format: 'der', type: 'spki' }).subarray(12).toString('base64') };
@@ -58,7 +58,7 @@ function storeBuilds() {
 
 test('readWebConfig: 빌드한 조각에서 설정 객체 하나를 읽는다', async () => {
   const { good } = await storeBuilds();
-  assert.deepEqual(readWebConfig(good), { apiBase: appConfig.apiBase, bundlePublicKey: STORE, googleWebClientId: '', minShellApi: 2, bundleVersion: 26112801, devLogin: false });
+  assert.deepEqual(readWebConfig(good), { apiBase: appConfig.apiBase, bundlePublicKey: STORE, googleWebClientId: appConfig.googleWebClientId, minShellApi: 2, bundleVersion: 26112801, devLogin: false });
 });
 
 test('readWebConfig: 설정 객체가 없거나 둘 이상이면 던진다', async () => {
