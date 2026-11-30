@@ -1,20 +1,23 @@
 # 안드로이드 앱 (구글 플레이)
 
-아케이드박스를 안드로이드 앱으로 구글 플레이에 내는 방법이에요. 목적은 **구글 플레이의 자체등급분류**를 받아 앱인토스 콘솔의 게임 등급분류에 "스토어 링크" 방식으로 내는 것이에요.
+아케이드박스 안드로이드 앱을 만들고 구글 플레이에 내는 방법이에요. 앱 v2(`2.0.0`)부터 안드로이드 앱이 아케이드박스의 본 앱이에요.
 
 ## 무엇이 들어가나
 
-- 핀볼 · 지뢰찾기 · 벽돌깨기, 상점(코인 아이템), 출석 보상, 효과음 · 진동, 안드로이드 뒤로가기 버튼
-- 코인과 기록은 **이 기기에만** 저장해요(서버 연결 없음)
-- 유료 아이템 · 광고 보상 · 점수 공유 · 순위표는 숨겨요(플랫폼 모듈에서 `null`)
+- 안드로이드 앱은 **껍데기**예요: Capacitor 8과 부품 셋(묶음 갈아 끼우기 `@capawesome/capacitor-live-update`, 구글 로그인 `@capawesome/capacitor-google-sign-in`, 비밀값 저장 `@aparajita/capacitor-secure-storage`). 폰 기능만 맡아요.
+- 화면·게임·규칙은 **웹 묶음**에 있어요. 앱에는 만들 때의 묶음이 하나 들어 있고, 켤 때 서버에서 새 묶음을 받아 갈아 끼워요. 묶음을 만들고 내보내는 법은 [`docs/release.md`](release.md)에 있어요.
+- 기록(코인, 산 게임과 아이템, 게임 기록)은 서버(`https://arcade-api.geonbox.com`)에 저장해요. 손님으로 시작하고, 구글 계정을 연결하면 다른 폰에서도 이어져요.
+- 권한은 인터넷과 진동뿐이에요. 비밀값 저장 부품이 끌어오는 생체 인증 권한 둘은 뺐어요. 안드로이드 백업과 기기 옮기기에 앱 자료를 넣지 않아요 (`allowBackup="false"`, `data_extraction_rules.xml`).
+- 결제, 광고, 점수 공유는 없어요 (3번 작업).
 
-토스 미니앱과 같은 게임 코드를 [Capacitor](https://capacitorjs.com)로 감싸요. 플랫폼마다 다른 기능은 `src/platform/`에 있고, 빌드할 때 하나만 들어가요.
+| 빌드 종류 | 웹 | 서버 | 서명 | 쓰는 곳 |
+|---|---|---|---|---|
+| `debug` | `npm run build:android:rehearsal` (확인용 웹) | 로컬 서버 (`adb reverse`, 평문 `localhost`·`10.0.2.2`만) | 디버그 키 | 에뮬레이터에서 고치며 보기. 크롬 `chrome://inspect`로 웹뷰를 볼 수 있어요 |
+| `rehearsal` | 위와 같음 | 위와 같음 | 디버그 키 | 확인용: `release`와 같은 설정(R8 코드 줄이기 포함). 스토어에 올리지 않아요 |
+| `release` | `npm run build:android` (스토어용 웹) | 운영 서버 (평문 허용 없음) | 업로드 키 | 구글 플레이에 올리는 AAB |
 
-| | 토스 미니앱 | 안드로이드 앱 |
-|---|---|---|
-| 플랫폼 구현 | `src/platform/toss` (앱인토스 SDK) | `src/platform/android` (Capacitor) |
-| 웹 빌드 | `npm run build` → `dist/` → `.ait` | `npm run build:android` → `dist-android/` → `android/` |
-| 저장 | 토스 저장소 + 게임 서버 | 기기(SharedPreferences) |
+- `rehearsal`과 `release`는 앱 ID(`com.geonbox.arcadebox`)가 같아서 한 폰에 함께 깔리지 않아요.
+- 웹은 빌드 종류마다 따로가 아니라 `android/app/src/main/assets/public` 하나예요. 마지막에 넣은 웹이 들어가요. 그래서 Gradle의 `release`는 시작 전에 그 웹이 스토어용인지(운영 서버 주소, 개발용 로그인 꺼짐, 운영 키의 공개 키) 묶음 도구로 확인하고, 아니면 멈춰요.
 
 ## 빌드 준비 (한 번만)
 
@@ -44,21 +47,33 @@ chmod 600 ~/dev/secrit/arcade-box-android/keystore.properties; unset P
 
 비밀번호에 `\`는 쓰지 않아요(properties 파일에서 이스케이프 문자로 읽혀요).
 
-## 출시용 빌드
+## 확인용 빌드 (debug · rehearsal)
 
 ```bash
-npm run build:android                       # 웹 빌드 + android/에 복사
+ARCADE_LOCAL_API_BASE=http://localhost:8080 ARCADE_DEV_LOGIN=1 npm run build:android:rehearsal   # 확인용 웹 + android/에 복사
+cd android && ./gradlew :app:assembleDebug :app:assembleRehearsal
+adb -s <기기> install -r app/build/outputs/apk/rehearsal/app-rehearsal.apk
+adb -s <기기> reverse tcp:8080 tcp:8080
+```
+
+로컬 서버를 띄우고 묶음을 올려 보는 순서는 [`docs/release.md`](release.md)의 '로컬에서 처음부터 끝까지'예요.
+
+## 출시용 빌드 (release)
+
+운영 묶음 서명 키(`~/dev/secrit/arcade-box-bundle/private.pem`)가 있는 맥에서만 만들어져요. 차례(같은 버전의 묶음을 서버에도 내보내기 포함)는 [`docs/release.md`](release.md)의 '스토어용 앱 만들기'를 따라요.
+
+```bash
+ARCADE_BUNDLE_VERSION=<서버에 내보낸 묶음 버전> npm run build:android   # 공개 키 확인 + 스토어용 웹 + android/에 복사
 cd android
 ARCADE_KEYSTORE_PROPERTIES=~/dev/secrit/arcade-box-android/keystore.properties \
-ANDROID_VERSION_CODE=1 ./gradlew bundleRelease
+ANDROID_VERSION_CODE=5 ./gradlew :app:bundleRelease
 # → android/app/build/outputs/bundle/release/app-release.aab
 ```
 
-- 올릴 때마다 `ANDROID_VERSION_CODE`를 1씩 올려요(마지막으로 만든 값: 4, 버전 이름 1.0.2).
-- 출시 빌드는 R8(코드·리소스 줄이기, 최적화)이 켜져 있어요. 난독화 매핑 파일은 AAB 안에 함께 들어가서 구글 플레이가 비정상 종료 기록을 풀 때 써요. Capacitor 플러그인은 Capacitor가 주는 보호 규칙으로 지켜져요.
-- 구글 플레이 'R8 구성'의 리소스 축소 최적화(`android/gradle.properties`의 `android.r8.optimizedResourceShrinking`)와 클래스 리패키징(`android/app/proguard-rules.pro`의 `-repackageclasses`)도 켜 두었어요. 남은 최적화 비율은 Capacitor 플러그인·WebView 연결부·AndroidX처럼 이름으로 찾아 쓰는 클래스를 지키는 규칙 몫이라 더 줄이면 앱이 깨져요.
-- 폰·에뮬레이터에서 먼저 보려면 `./gradlew assembleDebug` 후 `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-- 브라우저에서 안드로이드 화면을 보려면 `npm run dev:android`(Capacitor 플러그인의 웹 대체 동작을 써요).
+- 올릴 때마다 `ANDROID_VERSION_CODE`를 1씩 올려요(마지막으로 만든 값: 5, 버전 이름 2.0.0). 버전 이름의 첫 자리는 껍데기 번호예요: 묶음이 새 폰 기능을 꼭 써야 할 때만 올리고(`3.0.0`), 부품만 고친 업데이트는 뒤 자리만 올려요(`2.0.1`).
+- Gradle은 시작 전에 `node tools/release/cli.ts store-check --web …`을 불러요. `node`가 PATH에 있어야 해요.
+- 출시 빌드는 R8(코드·리소스 줄이기, 최적화)이 켜져 있어요. 난독화 매핑 파일은 AAB 안에 함께 들어가서 구글 플레이가 비정상 종료 기록을 풀 때 써요. Capacitor와 부품 클래스는 그 라이브러리가 주는 보호 규칙으로 지켜져요. 코드 줄이기 뒤에도 부품이 도는지는 `rehearsal`로 확인해요.
+- 구글 플레이 'R8 구성'의 리소스 축소 최적화(`android/gradle.properties`의 `android.r8.optimizedResourceShrinking`)와 클래스 리패키징(`android/app/proguard-rules.pro`의 `-repackageclasses`)도 켜 두었어요.
 
 ## 구글 플레이 콘솔에 올리기
 
@@ -71,7 +86,7 @@ ANDROID_VERSION_CODE=1 ./gradlew bundleRelease
    - 앱 액세스: 모든 기능을 제한 없이 쓸 수 있음
    - 콘텐츠 등급(IARC 설문): 아래 답변 참고
    - 타겟층: 13세 이상 (13세 미만을 고르면 가족 정책 요건이 추가돼요)
-   - 데이터 보안: 수집·공유하는 데이터 없음 (기기에만 저장, 서버 통신 없음)
+   - 데이터 보안: `2.0.0`부터 서버에 저장해요. 수집하는 것: 사용자 ID(구글 계정의 고유값, 기기를 알아보는 값), 앱 활동(게임 기록), 구매 기록(게임 안 코인으로 산 것). 공유 없음, 전송 중 암호화, 앱 안에서 삭제 가능(설정 → 계정 삭제). 이메일·이름·위치·광고 ID는 수집하지 않아요 ([`docs/release.md`](release.md)의 '처음 한 번 하는 준비' 4)
 5. **테스트·출시**
    - 2023년 11월 13일 이후 만든 **개인** 개발자 계정은 테스터 12명이 14일 연속 비공개 테스트를 해야 프로덕션에 낼 수 있어요. 그 전에 만든 계정이나 조직 계정은 바로 프로덕션 출시를 신청할 수 있어요.
 
@@ -79,7 +94,7 @@ ANDROID_VERSION_CODE=1 ./gradlew bundleRelease
 
 - **앱 이름** (30자): 아케이드박스
 - **간단한 설명** (80자): 핀볼, 지뢰찾기, 벽돌깨기를 한곳에 모은 픽셀 오락실 게임 모음
-- **자세한 설명**:
+- **자세한 설명** (1.0 때 문구예요. 게임을 코인으로 여는 v2 규칙과 서버 저장에 맞게 고치는 일은 3번 작업의 스토어 등록 정보에서 해요):
 
 ```
 아케이드박스는 가볍게 즐기는 게임을 한곳에 모은 픽셀 오락실 게임 모음이에요.
@@ -97,7 +112,7 @@ ANDROID_VERSION_CODE=1 ./gradlew bundleRelease
 
 - **카테고리**: 게임 › 아케이드
 - **연락처 이메일**: leegeondev@gmail.com
-- **그래픽** (`assets/google-play/`): 앱 아이콘 `icon-512.png`(512×512, 32비트), 그래픽 이미지 `feature-1024x500.png`, 휴대전화 스크린샷 `screenshot-1~5.png`(1080×1920, 홈·핀볼·지뢰찾기·벽돌깨기·상점). 스크린샷은 안드로이드 모드 화면이라 광고 칸·순위표가 없어요
+- **그래픽** (`assets/google-play/`): 앱 아이콘 `icon-512.png`(512×512, 32비트), 그래픽 이미지 `feature-1024x500.png`, 휴대전화 스크린샷 `screenshot-1~5.png`(1080×1920, 홈·핀볼·지뢰찾기·벽돌깨기·상점). 1.0 화면이에요 (v2 화면으로 바꾸는 일은 3번 작업)
 
 ### 콘텐츠 등급 설문 답변 (IARC)
 
@@ -111,7 +126,7 @@ ANDROID_VERSION_CODE=1 ./gradlew bundleRelease
 | 위치 공유 | 없음 |
 | 디지털 상품 구매 | 없음 |
 
-## 출시 뒤 앱인토스 콘솔에 등급 넣기
+## 출시 뒤 앱인토스 콘솔에 등급 넣기 (토스용, 지금은 쓰지 않음)
 
 1. 게임물관리위원회 '자체등급분류 게임물 조회'에서 아케이드박스를 찾아요(구글 플레이 출시 뒤 등록돼요).
 2. 앱인토스 콘솔 › 앱 정보 › 게임 등급분류에서 **스토어 링크**를 골라요.

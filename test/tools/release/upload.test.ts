@@ -54,7 +54,7 @@ for (const where of ['upload', 'cli'] as const) {
     const s = setup();
     try {
       const { t } = fake(where);
-      assert.throws(() => uploadRelease(t, { dir: s.dir, zip: s.zip, info: INFO, dryRun: false, reason: '까닭', yes: false }), /등록되지 않았어요[\s\S]*새 버전 번호/);
+      assert.throws(() => uploadRelease(t, { dir: s.dir, zip: s.zip, info: INFO, dryRun: false, reason: '까닭', yes: false }), /등록되지 않았어요[\s\S]*다시 올려요 \(번호는 서버 목록으로 다시 정해요\)/);
       assert.equal(s.json('26112801.json').uploaded, false);
     } finally {
       rmSync(s.dir, { recursive: true, force: true });

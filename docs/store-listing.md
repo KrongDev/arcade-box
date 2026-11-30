@@ -1,3 +1,5 @@
+> 토스용, 지금은 쓰지 않음 — 앱인토스 미니앱으로 내던 때의 문서예요. 앱 v2(안드로이드)는 [`docs/release.md`](release.md)와 [`docs/android.md`](android.md)를 봐요.
+
 # 콘솔 앱 정보 (최초 검토 요청용)
 
 앱인토스 콘솔의 미니앱 `arcade-box`(miniAppId 103066)에 첫 번들과 함께 낼 앱 정보예요. 최초 등록 전에는 앱 정보를 따로 저장할 수 없어서, 첫 검토 요청(`initial_review_submit`) 때 아래 내용을 한꺼번에 내요.

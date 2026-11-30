@@ -16,7 +16,7 @@ android {
         applicationId "com.geonbox.arcadebox"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 준다. 스토어에 올린 마지막은 3)
+        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 준다. 1.0.2를 4로 만들었고 2.0.0은 5)
         versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1') as int)
         // 첫 자리가 껍데기 번호(shell API)다 (스펙 5.4). 부품만 고친 스토어 업데이트는 뒤 자리만 올린다
         versionName "2.0.0"
@@ -60,7 +60,7 @@ android {
     }
 }
 
-// 스토어용 결과물(release)의 마지막 관문 (스펙 5.3: 공개 키가 비었거나 개발용 키이면 스토어용 앱이 만들어지지 않는다).
+// 스토어용 결과물(release)의 마지막 관문 (스펙 5.3: 공개 키가 운영 키의 공개 키가 아니면 스토어용 앱이 만들어지지 않는다).
 // 웹은 빌드 종류마다 따로가 아니라 src/main/assets/public 하나라서, 마지막에 넣은 것이 확인용 웹이면 release에 들어간다.
 // 판정은 묶음 도구가 한다 (tools/release/store-web.ts의 assertStoreWeb, 테스트가 실제 빌드로 본다): 서버 주소가 app.config.json의 것,
 // 개발용 로그인 꺼짐, 공개 키가 운영 키(~/dev/secrit/arcade-box-bundle/private.pem)의 것, connect-src가 서버 주소 하나, 로컬 주소 없음.

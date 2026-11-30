@@ -54,7 +54,7 @@ export function uploadRelease(t: Target, opts: { dir: string; zip: string; info:
   try {
     t.cli(add(t.upload(zip)));
   } catch (err) {
-    throw new Error(`서버에 등록되지 않았어요 (${err instanceof Error ? err.message : '알 수 없는 오류'}). 다시 올리면 새 버전 번호를 써요`);
+    throw new Error(`서버에 등록되지 않았어요 (${err instanceof Error ? err.message : '알 수 없는 오류'}). 다시 올려요 (번호는 서버 목록으로 다시 정해요)`);
   }
   write(dir, name, { ...record, uploaded: true, uploadedTo: t.label, uploadedAt: new Date().toISOString() });
 }

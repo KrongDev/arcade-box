@@ -1,34 +1,24 @@
 # 배포와 비밀값 관리
 
-> **⚠️ 서버 v2는 앱이 `/v2`를 부르게 바뀐 뒤에 배포해요.**
-> 지금 저장소의 서버는 v2예요 (`/v2`만 받아요). 지금 나가 있는 앱은 `/v1`을 불러서, **앱이 `/v2`를 부르게 바뀌기 전에(2번 작업) `서버 배포` 워크플로를 실행하면 앱이 부르는 `/v1`이 모두 사라져요.**
+> **⚠️ 서버 v2의 운영 배포는 운영자가 때를 정해요** (앱 설계 9절 "운영에 올릴 때").
+> 앱은 v2(안드로이드 `2.0.0`)부터 `/v2`를 불러요. 서버 v2를 배포하면 `/v1`이 없어져서 예전 토스 미니앱은 서버를 쓸 수 없게 돼요. 지금 테스트 중인 안드로이드 1.0.x는 서버를 쓰지 않아서 그대로 돌아요.
 > 운영 서버 배포는 사용자가 하라고 할 때만 해요.
 >
-> 실수로 누른 배포를 막는 잠금이 있어요: `서버 배포` 워크플로는 저장소 variable **`ALLOW_SERVER_V2_DEPLOY`가 `yes`일 때만** 진행하고, 아니면 이미지를 올리기 전에 실패해요. **앱이 `/v2`를 부르는 버전으로 나간 뒤에** 이 값을 넣어요 (`gh variable set ALLOW_SERVER_V2_DEPLOY --body yes`).
+> 실수로 누른 배포를 막는 잠금이 있어요: `서버 배포` 워크플로는 저장소 variable **`ALLOW_SERVER_V2_DEPLOY`가 `yes`일 때만** 진행하고, 아니면 이미지를 올리기 전에 실패해요. 배포하기로 정했을 때 이 값을 넣어요 (`gh variable set ALLOW_SERVER_V2_DEPLOY --body yes`).
 
 ## 로컬 개발
 
 ```bash
-npm install
+npm install && (cd server && npm ci)
 (cd server && docker compose -f docker-compose.dev.yml up -d --build)   # 로컬 서버 v2 (개발용 가짜 로그인)
 npm run dev                                                             # http://localhost:5173
 ```
 
-서버가 꺼져 있어도 앱은 기기 저장만으로 동작해요. 앱은 아직 `/v1`을 불러서 로컬 서버 v2와는 이어지지 않아요 (2번 작업에서 바뀌어요). 포트를 바꿔 띄우는 법과 서버의 자세한 내용은 [`server/README.md`](../server/README.md)를 보세요.
+서버가 꺼져 있어도 앱은 들어 있던 목록과 가진 게임으로 동작하고, 연결되면 모아 둔 판을 보내요. 에뮬레이터로 묶음을 올려 보는 순서는 [`docs/release.md`](release.md)의 '로컬에서 처음부터 끝까지'에, 포트를 바꿔 띄우는 법과 서버의 자세한 내용은 [`server/README.md`](../server/README.md)에 있어요.
 
 ## 비밀값 관리
 
 저장소에는 비밀값을 넣지 않아요. 아래 값은 GitHub 저장소의 **Settings → Secrets and variables → Actions**에 등록하면 배포 워크플로가 채워 써요. `.env`, `.env.production`, `*.local`, 인증서·키 파일(`*.crt`, `*.key`, `*.pem`)은 `.gitignore`로 막혀 있어요.
-
-### 미니앱 배포에 쓰는 secret
-
-| Secret | 내용 |
-|---|---|
-| `AIT_API_KEY` | 앱인토스 콘솔 → 워크스페이스 → 왼쪽 메뉴 '키'에서 발급한 API 키 |
-| `VITE_API_BASE` | 운영 게임 서버 주소 (https만) |
-| `VITE_REWARDED_AD_GROUP_ID` | 콘솔에서 발급한 보상형 광고 그룹 ID. `ads=real`로 배포할 때만 들어가요 |
-
-`VITE_`로 시작하는 값은 빌드된 앱 안에 그대로 들어가요. 앱을 받은 사람은 볼 수 있는 값이라 진짜 비밀은 아니지만, 저장소에 남기지 않으려고 secret으로 둬요.
 
 ### 서버 배포에 쓰는 secret
 
@@ -53,14 +43,15 @@ npm run dev                                                             # http:/
 | `GOOGLE_CLIENT_IDS` | 구글 로그인에서 받아들이는 우리 앱의 클라이언트 ID. 여러 개면 쉼표로 이어요 (빈칸 없이). 없으면 구글 계정 연결이 모두 거절돼요 |
 | `BUNDLE_PUBLIC_KEY` | 앱 묶음 서명을 확인하는 Ed25519 **공개 키**의 base64 한 줄. 공개 키라 비밀값이 아니에요. 없으면 앱 묶음을 올릴 수 없어요 (`app add-version`) |
 | `ALLOWED_ORIGINS` | (선택) 앱의 origin을 쉼표로. 비우면 `https://localhost,capacitor://localhost` (안드로이드와 아이폰 앱) |
-| `ALLOW_SERVER_V2_DEPLOY` | 배포 잠금. `yes`가 아니면 `서버 배포`가 맨 앞에서 실패해요. 앱이 `/v2`를 부르는 버전으로 나간 뒤에 `yes`를 넣어요. 그 전에 배포하면 앱이 부르는 `/v1`이 사라져요 |
+| `ALLOW_SERVER_V2_DEPLOY` | 배포 잠금. `yes`가 아니면 `서버 배포`가 맨 앞에서 실패해요. 운영자가 서버 v2를 배포하기로 정했을 때 `yes`를 넣어요 (배포하면 `/v1`이 없어져요) |
+
+`BUNDLE_PUBLIC_KEY`와 `GOOGLE_CLIENT_IDS`의 값은 `app.config.json`의 `bundlePublicKey`, `googleWebClientId`와 같아요 ([`docs/release.md`](release.md)의 '처음 한 번 하는 준비').
 
 **묶음 서명의 개인 키는 운영자 컴퓨터에만 있어요.** 저장소, GitHub(secret·variable), CI, 서버 어디에도 두지 않아요. 서버가 뚫려도 서명 없는 코드는 앱이 받지 않게 하려는 거예요.
 
 `gh` CLI로 등록하는 예:
 
 ```bash
-gh secret set AIT_API_KEY                                   # 붙여 넣기 프롬프트가 떠요
 openssl rand -hex 32 | gh secret set POSTGRES_PASSWORD
 gh variable set GOOGLE_CLIENT_IDS --body "<클라이언트 ID>"
 gh variable set BUNDLE_PUBLIC_KEY --body "<공개 키 base64>"
@@ -76,25 +67,10 @@ gh variable set BUNDLE_PUBLIC_KEY --body "<공개 키 base64>"
 
 | 워크플로 | 언제 | 하는 일 |
 |---|---|---|
-| `CI` | push·PR마다 | 미니앱 lint·타입 검사·빌드, 서버 타입 검사·테스트, PostgreSQL 컨테이너를 붙인 서버 동시 요청 테스트. secret을 쓰지 않아요 |
-| `미니앱 배포` | 직접 실행 (Actions → Run workflow, main만) | secret으로 릴리즈 빌드를 만들어 `ait deploy`로 콘솔에 올려요. 올린 뒤 테스트·검수 요청은 콘솔에서 해요. 광고는 `ads`로 골라요(아래) |
-| `서버 배포` | 직접 실행 (main만) | 서버 이미지를 GHCR에 올리고, SSH로 서버에 `.env`(와 Cloudflare Origin 인증서)를 쓴 뒤 `docker compose`로 다시 띄워요. **앱이 `/v2`를 부르기 전에는 실행하지 않아요** (variable `ALLOW_SERVER_V2_DEPLOY`가 `yes`가 아니면 맨 앞에서 실패해요) |
+| `CI` | push·PR마다 | 앱 lint·테스트(서버를 프로세스 안에서 띄운 왕복 포함)·빌드, 서버 타입 검사·테스트, PostgreSQL 컨테이너를 붙인 서버 동시 요청 테스트. secret을 쓰지 않아요 |
+| `서버 배포` | 직접 실행 (main만) | 서버 이미지를 GHCR에 올리고, SSH로 서버에 `.env`(와 Cloudflare Origin 인증서)를 쓴 뒤 `docker compose`로 다시 띄워요. variable `ALLOW_SERVER_V2_DEPLOY`가 `yes`가 아니면 맨 앞에서 실패해요 |
 
-#### 미니앱 배포의 광고(`ads`)
-
-광고 문서에 "개발 단계에서는 반드시 테스트용 광고 ID를 사용해요. 실제 광고 ID로 테스트하면 정책 위반으로 간주해 불이익을 받을 수 있어요"라고 돼 있어요. 그래서 배포를 두 갈래로 나눴어요.
-
-| `ads` | 광고 ID | 언제 |
-|---|---|---|
-| `test` (기본) | 테스트 광고 ID(`ait-ad-test-rewarded-id`) | 폰에서 테스트할 번들 |
-| `real` | `VITE_REWARDED_AD_GROUP_ID` | 검수에 낼 번들만. 이 번들로는 광고를 테스트하지 않아요 |
-
-콘솔 버전 내역의 메모 앞에 `[테스트 광고]`·`[실제 광고]`가 붙어서 어느 번들인지 구분돼요. 검수 요청은 `[실제 광고]` 번들로 해요.
-
-```bash
-gh workflow run deploy-miniapp.yml --ref main -f ads=test -f memo="폰 테스트"
-gh workflow run deploy-miniapp.yml --ref main -f ads=real -f memo="검수용"
-```
+앱 묶음은 깃허브에서 내보내지 않아요. 서명 개인 키를 깃허브에 두지 않기로 해서, 운영자 맥에서 `npm run release`로 내보내요 ([`docs/release.md`](release.md)).
 
 ## GCP 무료 VM에 띄우기
 
@@ -184,7 +160,7 @@ done; echo   # 200 200 200 200 200 200 200 200 200 200 429
 
 위 표의 secret과 variable을 등록해요. `DEPLOY_USER`는 `deploy`예요.
 
-**먼저 확인해요: 앱이 `/v2`를 부르는 버전으로 나갔나요?** 아니면 여기서 멈춰요 (맨 위의 경고). 맞으면 variable `ALLOW_SERVER_V2_DEPLOY`에 `yes`를 넣어요. 이 값이 없으면 워크플로가 맨 앞에서 실패해요.
+**먼저 확인해요: 운영자가 서버 v2를 배포하기로 정했나요?** 아니면 여기서 멈춰요 (맨 위의 경고). 맞으면 variable `ALLOW_SERVER_V2_DEPLOY`에 `yes`를 넣어요. 이 값이 없으면 워크플로가 맨 앞에서 실패해요.
 
 1. Actions → `서버 배포` → Run workflow. 마지막 단계가 `https://<도메인>/healthz` 응답까지 확인해요. 서버는 뜰 때 테이블을 만들어요 (스키마 `app`. v1의 `public` 테이블은 건드리지 않아요). 배포 뒤에 위 '요청한 쪽의 IP'의 확인(11번째에 429)을 한 번 해 봐요.
 2. **새 DB라면 그다음에 처음 자료를 넣어요.** 순서가 중요해요: 서버를 먼저 한 번 띄워 테이블을 만든 뒤에 `seed`를 돌려요.
@@ -192,7 +168,7 @@ done; echo   # 200 200 200 200 200 200 200 200 200 200 429
    server/scripts/admin.sh seed --reason "처음 자료"
    ```
    이미 있는 게임·순위표·상품은 건드리지 않아서 두 번 돌려도 돼요.
-3. 앱 묶음을 올리고 내보내요 ([`server/README.md`](../server/README.md)의 '앱 묶음 올리기'). 내보내기 전에 받아 볼 운영자 폰의 사용자를 테스터로 정해 둬요: `server/scripts/admin.sh user tester <사용자 ID> on --reason "운영자 폰"`.
+3. 앱 묶음을 올리고 내보내요 ([`docs/release.md`](release.md)의 '묶음 내보내기'). 내보내기 전에 받아 볼 운영자 폰의 사용자를 테스터로 정해 둬요: `server/scripts/admin.sh user tester <사용자 번호> on --reason "운영자 폰"`.
 
 앱 묶음과 아이콘은 VM의 docker 볼륨 `data`에 있어요. DB(`pgdata`)와 함께 지켜야 하는 자료예요.
 
@@ -224,7 +200,3 @@ server/scripts/admin.sh wallet verify
 - 서버가 진짜인지는 ssh가 `known_hosts`로 확인해요. 처음이라면 `setup-gcp.sh`가 출력한 `DEPLOY_KNOWN_HOSTS` 한 줄을 `~/.ssh/known_hosts`에 더해 둬요.
 - 바꾸는 명령은 `--reason`이 꼭 있어야 하고, 실행 전에 요약을 보여 주고 확인을 받아요. 누가·무엇을·왜 했는지 `admin_actions`에 남아요.
 - 명령의 목록과 앱 묶음을 올리는 순서는 [`server/README.md`](../server/README.md)에 있어요. v1 테이블을 지우는 SQL도 거기에 있어요 (사용자가 정한 때에만 실행해요).
-
-## 미니앱(토스) 배포
-
-`VITE_API_BASE`를 `https://<도메인>`으로 등록하고 Actions → `미니앱 배포`를 실행해요. 토스 미니앱은 v1 서버(`/v1`)를 쓰던 앱이에요: 서버를 v2로 바꾼 뒤에는 서버에 연결되지 않아요.
