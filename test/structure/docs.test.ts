@@ -101,3 +101,17 @@ test('CI: 앱 작업 이름에 "미니앱"이 없고, 안드로이드 모드 빌
   assert.doesNotMatch(ci, /--mode android/);
   assert.match(ci, /npm ci\n\s+working-directory: server/);
 });
+
+test('문서의 npm run 명령은 스크립트 다음 깃발 앞에 --를 둔다 (없으면 npm이 깃발을 가져가고 값만 넘긴다)', () => {
+  const bad: string[] = [];
+  for (const path of ['docs/release.md', 'docs/deploy.md', 'docs/android.md', 'README.md', 'AGENTS.md', 'server/README.md']) {
+    for (const [i, line] of read(path).split('\n').entries()) {
+      for (const m of line.matchAll(/npm run [\w:.-]+((?: +[^\s`|;&)]+)*)/g)) {
+        const args = m[1].trim().split(/ +/).filter(Boolean);
+        const firstFlag = args.findIndex((a) => a.startsWith('-'));
+        if (firstFlag !== -1 && args[firstFlag] !== '--') bad.push(`${path}:${i + 1}: ${m[0]}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
