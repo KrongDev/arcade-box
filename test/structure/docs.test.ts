@@ -120,3 +120,57 @@ test('문서의 npm run 명령은 스크립트 다음 깃발 앞에 --를 둔다
   }
   assert.deepEqual(bad, []);
 });
+
+/** 문서 첫머리의 시행일 (한 줄) */
+const effectiveDates = (doc: string) => [...doc.matchAll(/^시행일: (.+)$/gm)].map((m) => m[1]);
+
+test('개인정보처리방침: 카카오(사용자 고유값만, 닉네임·이메일 저장 안 함)와 구글 애드몹(광고 ID, 구글 방침, 동의)이 있고 시행일이 하나다', () => {
+  const doc = read('docs/privacy-policy.md');
+  assert.deepEqual(effectiveDates(doc), ['2026년 12월 9일']);
+  for (const want of ['카카오', '회원번호', '닉네임', '연결 끊기', '5번', 'Google AdMob', '광고 ID', 'https://policies.google.com/privacy', '광고 개인정보 설정', '주식회사 카카오', 'AD_ID']) {
+    assert.ok(doc.includes(want), want);
+  }
+  // 처리 위탁·국외 이전 표에 카카오(한국)와 구글 애드몹이 있다
+  const table = doc.slice(doc.indexOf('## 4.'), doc.indexOf('\n## 5.'));
+  assert.match(table, /\| 주식회사 카카오[^\n]*\| 대한민국 \|/);
+  assert.match(table, /\| Google LLC \(Google AdMob\)[^\n]*\| 미국 \|/);
+  // 광고가 없다는 옛 글이 남지 않는다
+  assert.doesNotMatch(doc, /광고 · 유료 결제 · 사용 통계 \| 없어요/);
+  assert.doesNotMatch(doc, /광고 ID를 수집하지 않으며/);
+  // 바뀐 것과 이전 방침
+  const changes = doc.slice(doc.indexOf('## 11.'));
+  assert.match(changes, /이번에 바뀐 것: [^\n]*카카오[^\n]*광고/);
+  assert.match(changes, /2026년 12월 8일 방침/);
+});
+
+test('이용약관: 광고 보상(끝까지 본 뒤, 하루 횟수, 코인은 앱 안에서만)과 카카오 계정 연결이 있고 시행일이 방침과 같다', () => {
+  const doc = read('docs/terms.md');
+  assert.deepEqual(effectiveDates(doc), ['2026년 12월 9일']);
+  assert.match(doc, /이 약관은 2026년 12월 9일부터 적용해요/);
+  for (const want of ['카카오 계정', '광고 보상', '끝까지', '하루']) assert.ok(doc.includes(want), want);
+  assert.doesNotMatch(doc, /광고와 유료 결제가 없어요/);
+});
+
+test('계정 삭제 안내: 카카오 계정을 이었으면 서버가 카카오와의 연결도 끊는다', () => {
+  const doc = read('docs/delete-account.md');
+  assert.match(doc, /카카오/);
+  assert.match(doc, /연결[도을]? 끊/);
+});
+
+test('docs/release.md: 카카오 앱(키 해시 셋, 네이티브 앱 키, 어드민 키)과 애드몹(보상형 단위, 동의 메시지, 테스트 기기, app-ads.txt), 스위치 켜는 때, 데이터 보안·광고 포함', () => {
+  const doc = read('docs/release.md');
+  for (const want of ['kakaoNativeAppKey', 'KAKAO_ADMIN_KEY', 'KAKAO_APP_KEYS', 'OpenID Connect', '키 해시', 'admobAppId', 'admobRewardedUnitId', '동의 메시지', '테스트 기기', 'app-ads.txt', 'kakao_login_enabled', 'ads_enabled', '광고 포함']) {
+    assert.ok(doc.includes(want), want);
+  }
+  assert.doesNotMatch(doc, /이메일·이름·위치·광고 ID는 수집하지 않아요/);
+});
+
+test('docs/android.md: 앱 콘텐츠의 광고는 "예"(보상형)이고, AGENTS.md는 구글·카카오 로그인과 애드몹 말고는 통신하지 않는다고 적는다', () => {
+  const android = read('docs/android.md');
+  assert.doesNotMatch(android, /- 광고: 없음/);
+  assert.match(android, /광고: 예/);
+  const agents = read('AGENTS.md');
+  assert.doesNotMatch(agents, /서버 주소와 구글 로그인 말고는 통신하지 않는다/);
+  assert.match(agents, /카카오 로그인/);
+  assert.match(agents, /애드몹/);
+});

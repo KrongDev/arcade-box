@@ -37,9 +37,9 @@ describe('약관 문서 → HTML', () => {
     const section = (markdown: string, start: string) => markdown.slice(markdown.indexOf(start), markdown.indexOf('\n## ', markdown.indexOf(start) + 1));
     assert.match(section(read('privacy-policy.md'), '## 6.'), /\]\(delete-account\.md\)/);
     assert.match(section(read('terms.md'), '## 제10조'), /\]\(delete-account\.md\)/);
-    // 시행일은 바꾸지 않는다
-    assert.match(read('privacy-policy.md'), /^시행일: 2026년 12월 8일$/m);
-    assert.match(read('terms.md'), /^시행일: 2026년 12월 8일$/m);
+    // 광고·카카오를 더한 방침의 시행일 (두 문서가 같다)
+    assert.match(read('privacy-policy.md'), /^시행일: 2026년 12월 9일$/m);
+    assert.match(read('terms.md'), /^시행일: 2026년 12월 9일$/m);
   });
 
   it('HTML을 이스케이프하고, 맨 주소와 이메일은 링크로 만든다', () => {
@@ -98,6 +98,8 @@ describe('약관 페이지 경로', () => {
     assert.match(html, /<a href="mailto:leegeondev@gmail\.com">leegeondev@gmail\.com<\/a>/);
     assert.match(html, /사용자 번호/);
     assert.match(html, /연결한 Google 계정/);
+    assert.match(html, /카카오 계정/);
+    assert.match(html, /카카오와의 연결/, '카카오를 이었으면 서버가 카카오와의 연결도 끊는다');
     // 지워지는 것과 남는 것·기간 (개인정보처리방침 5절과 같게)
     assert.match(html, /<h2>지워지는 것<\/h2>/);
     assert.match(html, /<h2>남는 것과 기간<\/h2>/);
