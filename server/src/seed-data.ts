@@ -74,13 +74,13 @@ const BOARDS: NewBoard[] = [
   },
 ];
 
-/** 게임 가격(임시). 출시 전에 운영자가 `price set`으로 정한다 */
-const GAME_PRICE = 3000;
+/** 처음 세 게임(핀볼, 지뢰찾기, 벽돌깨기)은 기본 게임이라 누구나 처음부터 가진다 (운영자 결정, 2026-12-01).
+ * 그 뒤에 더하는 게임은 코인으로 사며 값은 3,000코인으로 한다 (`product add … --access purchase` → `price set … COIN 3000`) */
 
 const GAME_PRODUCTS: SeedProduct[] = [
   { id: 'game.pinball', kind: 'game', name: '핀볼', gameId: 'pinball', access: 'everyone', status: 'on_sale', sortOrder: 1, prices: {} },
-  { id: 'game.minesweeper', kind: 'game', name: '지뢰찾기', gameId: 'minesweeper', access: 'purchase', status: 'on_sale', sortOrder: 2, prices: { COIN: GAME_PRICE } },
-  { id: 'game.breakout', kind: 'game', name: '벽돌깨기', gameId: 'breakout', access: 'purchase', status: 'on_sale', sortOrder: 3, prices: { COIN: GAME_PRICE } },
+  { id: 'game.minesweeper', kind: 'game', name: '지뢰찾기', gameId: 'minesweeper', access: 'everyone', status: 'on_sale', sortOrder: 2, prices: {} },
+  { id: 'game.breakout', kind: 'game', name: '벽돌깨기', gameId: 'breakout', access: 'everyone', status: 'on_sale', sortOrder: 3, prices: {} },
 ];
 
 type ItemPrice = { free: true } | { coin: number } | { krw: number; description: string };

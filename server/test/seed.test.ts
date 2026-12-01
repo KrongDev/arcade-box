@@ -104,14 +104,14 @@ test('seed 뒤: 게임 3, 순위표 5, 유료 아이템 8개는 hidden이고 KRW
       ],
     );
 
-    // 게임 상품: 핀볼은 누구나, 나머지 둘은 임시 가격 3000코인
+    // 게임 상품: 처음 세 게임은 기본 게임이라 누구나 가진다 (값 없음)
     const gameProduct = async (id: string) => {
       const p = await getProduct(db, id);
       return [p?.kind, p?.gameId, p?.access, p?.status, await prices(db, id)];
     };
     assert.deepEqual(await gameProduct('game.pinball'), ['game', 'pinball', 'everyone', 'on_sale', { coin: null, krw: null }]);
-    assert.deepEqual(await gameProduct('game.minesweeper'), ['game', 'minesweeper', 'purchase', 'on_sale', { coin: 3000, krw: null }]);
-    assert.deepEqual(await gameProduct('game.breakout'), ['game', 'breakout', 'purchase', 'on_sale', { coin: 3000, krw: null }]);
+    assert.deepEqual(await gameProduct('game.minesweeper'), ['game', 'minesweeper', 'everyone', 'on_sale', { coin: null, krw: null }]);
+    assert.deepEqual(await gameProduct('game.breakout'), ['game', 'breakout', 'everyone', 'on_sale', { coin: null, krw: null }]);
 
     // 아이템: 무료는 everyone·on_sale, 코인 아이템은 purchase·on_sale, 유료 8개는 purchase·hidden에 KRW 가격
     let paid = 0;

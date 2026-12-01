@@ -12,6 +12,17 @@ import { world, type World } from './world.ts';
 
 /** 왕복: 코인으로 사기를 진짜 서버에 (스펙 5.8). 답을 못 받고 같은 키로 다시 눌러도 한 번만 산다 */
 
+/**
+ * 처음 세 게임은 누구나 가진 기본 게임이라, 사야 하는 게임의 왕복은 운영 명령으로 지뢰찾기를 3,000코인짜리로 바꿔서 본다
+ * (뒤에 더하는 게임은 이렇게 판다)
+ */
+async function makeMinesweeperPaid(w: World): Promise<void> {
+  const access = await w.admin(['product', 'update', 'game.minesweeper', '--access', 'purchase', '--reason', '시험: 사야 하는 게임', '--yes']);
+  assert.equal(access.code, 0, access.text);
+  const price = await w.admin(['price', 'set', 'game.minesweeper', 'COIN', '3000', '--reason', '시험: 사야 하는 게임', '--yes']);
+  assert.equal(price.code, 0, price.text);
+}
+
 async function serverMe(w: World): Promise<Me> {
   const res = await w.ask('GET', '/v2/me');
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -48,6 +59,7 @@ test('purchase: 연결 실패면 offline이고, 같은 키로 다시 부르면 �
     assert.equal(walletStore.get().confirmed, 200);
 
     // 코인이 모자라면 short (다시 받은 잔액으로 셈한다)
+    await makeMinesweeperPaid(w);
     assert.deepEqual(await purchase({ productId: 'game.minesweeper', price: 3000, key: 'buy-ms-1' }, deps), { kind: 'short', shortBy: 2800 });
     // 이미 가진 것은 산 것으로 본다
     assert.deepEqual(await purchase({ productId: 'pinball.ball.gold', price: 1000, key: 'buy-gold-ball-2' }, deps), { kind: 'done', balance: 200 });
@@ -61,6 +73,7 @@ test('왕복: 지뢰찾기를 산 뒤 운영자가 그 상품을 숨겨도(판�
   try {
     assert.equal(await w.session.ensure(), true);
     const id = w.session.userId()!;
+    await makeMinesweeperPaid(w);
     const coins = await w.admin(['coins', 'adjust', id, '3000', '--reason', '시험', '--yes']);
     assert.equal(coins.code, 0, coins.text);
     const deps = { api: w.api, queue: w.queue, refreshMe: () => refreshMe({ api: w.api, storage: w.storage, queue: w.queue }), balance: () => walletStore.get().confirmed };

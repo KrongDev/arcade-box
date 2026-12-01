@@ -30,11 +30,8 @@
       "productId": "game.minesweeper",
       "product": {
         "id": "game.minesweeper",
-        "access": "purchase",
-        "price": {
-          "currency": "COIN",
-          "amount": 3000
-        }
+        "access": "everyone",
+        "price": null
       },
       "boards": [
         {
@@ -63,11 +60,8 @@
       "productId": "game.breakout",
       "product": {
         "id": "game.breakout",
-        "access": "purchase",
-        "price": {
-          "currency": "COIN",
-          "amount": 3000
-        }
+        "access": "everyone",
+        "price": null
       },
       "boards": [
         {
@@ -98,13 +92,8 @@
       "iconUrl": null,
       "gameId": "minesweeper",
       "slot": null,
-      "access": "purchase",
-      "prices": [
-        {
-          "currency": "COIN",
-          "amount": 3000
-        }
-      ]
+      "access": "everyone",
+      "prices": []
     },
     {
       "id": "game.breakout",
@@ -114,13 +103,8 @@
       "iconUrl": null,
       "gameId": "breakout",
       "slot": null,
-      "access": "purchase",
-      "prices": [
-        {
-          "currency": "COIN",
-          "amount": 3000
-        }
-      ]
+      "access": "everyone",
+      "prices": []
     },
     {
       "id": "pinball.table.classic",
