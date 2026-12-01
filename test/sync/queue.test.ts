@@ -675,6 +675,43 @@ test('저장된 대기열을 읽지 못하면 덮어쓰지 않는다. 그사이 
   assert.deepEqual(readQueue(saved), []);
 });
 
+test('늦게 읽은 대기열과 그사이 넣은 광고 보상의 키가 같으면 하나만 남긴다 (연결되면 코인이 두 배로 보이지 않게)', async () => {
+  let saved: string | null = JSON.stringify([ad('key-ad-late1'), run('key-late-run')]);
+  let readBroken = true;
+  const queue = new SyncQueue({
+    send: async () => {
+      throw offline();
+    },
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => {
+      if (readBroken) throw new Error('읽기 실패');
+      return saved;
+    },
+    save: async (ops) => {
+      saved = JSON.stringify(ops);
+    },
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  // 읽지 못한 동안 같은 키의 광고 보상과 새 광고 보상이 들어온다
+  queue.enqueue(ad('key-ad-late1'));
+  queue.enqueue(ad('key-ad-late2'));
+  await queue.flush();
+  // 다음 flush에서 읽기가 되면 저장된 것과 합친다
+  readBroken = false;
+  await queue.flush();
+  assert.deepEqual(
+    readQueue(saved).map((o) => (o.kind === 'run' || o.kind === 'ad_reward' ? `${o.kind}:${o.key}` : o.kind)),
+    // 저장된 것 가운데 겹친 것은 빼고 앞에, 이번 실행에서 넣은 것은 뒤에
+    ['run:key-late-run', 'ad_reward:key-ad-late1', 'ad_reward:key-ad-late2'],
+  );
+  assert.equal(queue.state().pendingCoins, 210, '판 10 + 광고 보상 둘(100씩)');
+});
+
 test('읽지 못한 채 clear하면 지우는 것이 뜻이라 빈 대기열을 저장한다', async () => {
   let saved: string | null = JSON.stringify([run('key-uuuu1')]);
   const queue = new SyncQueue({

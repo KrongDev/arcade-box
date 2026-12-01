@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteAccount, linkAccount, logout, signInChoices, type LinkDeps } from '../account/index.ts';
-import { canPlayGame, catalogStore, everyoneSet, featureOn } from '../catalog/index.ts';
+import { canPlayGame, catalogStore, everyoneSet, featureOn, markFeatureOff } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
 import { fetchLeaderboard } from '../play/index.ts';
 import { LeaderboardScreen, type BoardTab } from '../play/LeaderboardScreen.tsx';
-import { claimAttendance, rewardStore, watchAdForCoins } from '../reward/index.ts';
+import { AD_OFF_NOTICE, claimAttendance, rewardStore, watchAdForCoins } from '../reward/index.ts';
 import { platform } from '../platform';
 import { settingsStore } from '../settings/index.ts';
 import { syncStatusOf } from '../settings/index.ts';
@@ -213,6 +213,12 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
     if (!ads) return null;
     return async () => {
       const result = await watchAdForCoins({ ads, queue: services.queue, newKey: services.newKey, coins: rewardStore.get().adRewardCoins });
+      if (result.kind === 'off') {
+        // 쓰는 도중 서버 스위치를 껐다: 카드를 바로 숨기고 서버의 글을 잠깐 보여 준다
+        markFeatureOff('ads');
+        setNotice(AD_OFF_NOTICE);
+        return result;
+      }
       void ads.prepare().catch(() => undefined);
       return result;
     };
@@ -244,12 +250,19 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
   const account = useMemo<AccountActions>(
     () => ({
       canSignIn: signInChoices({ googleSignIn: linkDeps.googleSignIn, kakao: linkDeps.kakao, kakaoOn }),
-      link: (provider, progress) => linkAccount(linkDeps, provider, progress),
+      link: async (provider, progress) => {
+        const result = await linkAccount(linkDeps, provider, progress);
+        // 쓰는 도중 서버가 카카오 스위치를 껐다: 버튼을 바로 숨긴다 (글은 계정 묶음이 보여 준다)
+        if (result.kind === 'off' && provider === 'kakao') markFeatureOff('kakaoLogin');
+        return result;
+      },
       logout: (progress) => logout(linkDeps, progress),
     }),
     [linkDeps, kakaoOn],
   );
   const erase = useCallback(() => deleteAccount(linkDeps), [linkDeps]);
+  // 광고 개인정보 설정: 광고를 쓰는 동안(스위치 켜짐, 2.1.0 부품)만. 설정은 동의가 필요한 곳(유럽 등)에서만 줄을 보인다
+  const adPrivacy = featureOn(catalog, 'ads') ? (platform.ads?.privacyOptions ?? null) : null;
   // 지운 뒤에는 처음 화면 (맨 위, 첫 게임)
   const onErased = useCallback((message?: string) => {
     window.scrollTo(0, 0);
@@ -285,7 +298,9 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
               enqueue={enqueue}
             />
           )}
-          {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} />}
+          {screen.kind === 'settings' && (
+            <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} adPrivacy={adPrivacy} />
+          )}
           {screen.kind === 'leaderboard' && <LeaderboardScreen boards={boards} initialBoard={firstBoardOfGame} load={loadBoard} onExit={goHome} />}
           {screen.kind === 'home' && (
             <HomeScreen

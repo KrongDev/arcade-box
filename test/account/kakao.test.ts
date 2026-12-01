@@ -94,9 +94,13 @@ test('linkAccount(kakao): 카카오 로그인이 없으면(null: 키가 비었�
   assert.equal(linkNotice('unavailable', 'kakao'), '이 앱에서는 아직 카카오 로그인을 쓸 수 없어요');
 });
 
-test('linkAccount(kakao): 스위치가 꺼져 서버가 받지 않으면(403 feature_off) error, 다른 기록에 붙은 카카오 계정이면 elsewhere', async () => {
+test('linkAccount(kakao): 쓰는 도중 스위치가 꺼져 서버가 받지 않으면(403 feature_off) off이고 서버와 같은 글, 다른 기록에 붙은 카카오 계정이면 elsewhere', async () => {
   const off = kakaoSetup({ answers: { 'POST /v2/auth/link': new ApiError(403, 'feature_off', '지금은 카카오 로그인을 쓸 수 없어요') } });
-  assert.deepEqual(await linkAccount(off.deps, 'kakao'), { kind: 'error' });
+  assert.deepEqual(await linkAccount(off.deps, 'kakao'), { kind: 'off' });
+  assert.equal(linkNotice('off', 'kakao'), '지금은 카카오 로그인을 쓸 수 없어요', '서버가 주는 글과 같다');
+  // 다른 403은 스위치가 아니다
+  const forbidden = kakaoSetup({ answers: { 'POST /v2/auth/link': new ApiError(403, 'forbidden', 'x') } });
+  assert.deepEqual(await linkAccount(forbidden.deps, 'kakao'), { kind: 'error' });
   const elsewhere = kakaoSetup({ answers: { 'POST /v2/auth/link': new ApiError(409, 'linked_elsewhere', 'x') } });
   assert.deepEqual(await linkAccount(elsewhere.deps, 'kakao'), { kind: 'elsewhere' });
   assert.equal(linkNotice('elsewhere', 'kakao'), '이 카카오 계정은 다른 기록에 연결돼 있어요.');

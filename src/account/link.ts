@@ -49,6 +49,8 @@ export type LinkResult =
   | { kind: 'kakaoFailed' }
   /** 못 보낸 판을 판 사이 3초 규칙에 맞춰 보내다가 30초가 지났다. 잠시 뒤 다시 하면 된다 */
   | { kind: 'slow' }
+  /** 쓰는 도중 서버가 그 로그인을 꺼 두었다 (403 feature_off, 카카오 스위치). 화면은 목록을 다시 받아 버튼을 숨긴다 */
+  | { kind: 'off' }
   | { kind: 'error' };
 
 /** 로그아웃·삭제의 결과. offline이면 연결된 뒤에 다시 하라고 알리고, error면 서버가 거절했다. 둘 다 아무것도 지우지 않았다 */
@@ -291,6 +293,7 @@ export async function linkAccount(deps: LinkDeps, provider: LinkProvider, progre
     }
     idToken = null;
     if (error instanceof ApiError && error.status === 409 && error.code === 'linked_elsewhere') return { kind: 'elsewhere' };
+    if (error instanceof ApiError && error.status === 403 && error.code === 'feature_off') return { kind: 'off' };
     return { kind: unreachable(error) ? 'offline' : 'error' };
   }
 }

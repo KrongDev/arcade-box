@@ -17,8 +17,10 @@ export type AdRewardResult =
   | { kind: 'queued'; coins: number }
   /** 끝까지 안 보고 닫았다 (아무 말 없이 돌아간다) */
   | { kind: 'dismissed' }
-  /** 광고를 불러오지 못했다. 스위치를 꺼 서버가 받지 않은 것(403 feature_off)도 여기다 */
+  /** 광고를 불러오지 못했다 */
   | { kind: 'unavailable' }
+  /** 쓰는 도중 서버 스위치를 꺼서 서버가 받지 않았다 (403 feature_off). 화면은 카드를 숨기고 AD_OFF_NOTICE를 잠깐 보여 준다 */
+  | { kind: 'off' }
   /** 오늘은 다 받았다 (429 daily_limit) */
   | { kind: 'limit' };
 
@@ -89,10 +91,15 @@ export async function watchAdForCoins(deps: AdRewardDeps): Promise<AdRewardResul
   }
   if (seen.gone) {
     const error = seen.dropped;
-    return error instanceof ApiError && error.code === 'daily_limit' ? { kind: 'limit' } : { kind: 'unavailable' };
+    if (error instanceof ApiError && error.code === 'daily_limit') return { kind: 'limit' };
+    if (error instanceof ApiError && error.status === 403 && error.code === 'feature_off') return { kind: 'off' };
+    return { kind: 'unavailable' };
   }
   return { kind: 'queued', coins: deps.coins };
 }
+
+/** 쓰는 도중 서버 스위치를 꺼 광고 보상을 받지 못했을 때의 글 (서버의 403 feature_off 글과 같다) */
+export const AD_OFF_NOTICE = '지금은 광고 보상을 받을 수 없어요';
 
 /** 오늘 남은 횟수와 광고 한 번의 코인 (rewardStore) */
 export interface AdCounts {

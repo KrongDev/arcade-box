@@ -4,8 +4,10 @@ import type { RewardedAds } from './types.ts';
  * 폰의 보상형 광고를 애드몹 부품(`@capacitor-community/admob` 8.4.1)에 잇는 틀 (광고·카카오 설계 5.1).
  * 부품은 `native/ads.ts`가 넣어 준다 (부품을 가져오는 곳은 그 파일 하나다). 여기는 부품을 모르고 모양만 안다 (node --test로 확인한다).
  *
- * - 처음 준비할 때 한 번 부품을 켜고(initialize) 동의(UMP)를 확인한다. 동의가 필요한 곳(유럽 등)이면 구글의 동의 창을 띄우고,
- *   그 뒤에도 광고를 부를 수 없으면(canRequestAds false) 광고를 불러오지 않는다. 한국은 동의가 필요 없어 창이 뜨지 않는다
+ * - 처음 준비할 때 한 번 동의(UMP)를 먼저 확인한다. 동의가 필요한 곳(유럽 등)이면 구글의 동의 창을 띄우고,
+ *   광고를 불러도 될 때(canRequestAds)만 부품을 켜고(initialize) 광고를 불러온다 (구글 UMP 안내의 차례). 한국은 동의가 필요 없어 창이 뜨지 않는다
+ * - 광고 개인정보 설정(privacyOptions): UMP가 개인정보 옵션을 요구하는 곳(REQUIRED)에서만 설정에 입구를 둔다. 동의를 거절했어도 보인다(바꿀 수 있게).
+ *   옵션 창을 닫은 뒤에는 동의를 다시 확인하고 광고를 새로 불러온다
  * - 광고는 미리 하나 불러 둔다. 한 광고는 한 번만 보여 주고, 불러 둔 지 50분이 넘었으면 다시 불러온다 (보상형 광고는 한 시간 뒤 쓸 수 없다)
  * - 결과는 부품이 알린 것만 따른다: 보상 이벤트(earned reward)가 왔거나 보여 주기의 약속이 풀리면 earned,
  *   끝까지 안 보고 닫으면(REWARDED_AD_CANCELLED, 또는 보상 없이 닫힘 이벤트) dismissed, 불러오기·보여 주기 실패는 unavailable
@@ -21,6 +23,8 @@ export interface ConsentInfo {
   isConsentFormAvailable?: boolean;
   /** 광고를 불러도 되는지 (동의를 받았거나 필요 없음) */
   canRequestAds: boolean;
+  /** 'REQUIRED' | 'NOT_REQUIRED' | 'UNKNOWN'. REQUIRED면 동의를 바꿀 입구(개인정보 옵션)를 보여 줘야 한다 */
+  privacyOptionsRequirementStatus?: string;
 }
 
 interface Handle {
@@ -32,6 +36,8 @@ export interface AdMobPlugin {
   initialize(): Promise<void>;
   requestConsentInfo(): Promise<ConsentInfo>;
   showConsentForm(): Promise<ConsentInfo>;
+  /** 개인정보 옵션 창 (동의를 바꾸거나 거둔다) */
+  showPrivacyOptionsForm(): Promise<void>;
   prepareRewardVideoAd(options: { adId: string }): Promise<unknown>;
   /** 보상을 받을 수 있게 되면 풀리고, 끝까지 안 보고 닫으면 code REWARDED_AD_CANCELLED로, 보여 주지 못하면 다른 code로 거절된다 */
   showRewardVideoAd(): Promise<unknown>;
@@ -67,17 +73,22 @@ const systemClock: AdClock = {
 export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, clock: AdClock = systemClock): RewardedAds | null {
   if (plugin === null || unitId.trim() === '') return null;
 
-  /** 켜고 동의를 확인한 결과: 광고를 불러도 되는지. 실패하면 다음에 다시 한다 */
+  /** 동의를 확인하고 (되면) 켠 결과: 광고를 불러도 되는지. 실패하면 다음에 다시 한다 */
   let started: Promise<boolean> | null = null;
+  /** 마지막으로 확인한 동의 상태가 개인정보 옵션을 요구하는지 */
+  let privacyRequired = false;
   /** 불러 둔 광고 (불러온 때). 실패하면 다음에 다시 부른다 */
   let loaded: Promise<number> | null = null;
 
   const start = () =>
     (started ??= (async () => {
+      const asked = await plugin.requestConsentInfo();
+      const info = asked.status === 'REQUIRED' && asked.isConsentFormAvailable ? await plugin.showConsentForm() : asked;
+      privacyRequired = (info.privacyOptionsRequirementStatus ?? asked.privacyOptionsRequirementStatus) === 'REQUIRED';
+      // 동의를 받기 전에는 광고 SDK를 켜지 않는다
+      if (!info.canRequestAds) return false;
       await plugin.initialize();
-      const info = await plugin.requestConsentInfo();
-      if (info.status === 'REQUIRED' && info.isConsentFormAvailable) return (await plugin.showConsentForm()).canRequestAds;
-      return info.canRequestAds;
+      return true;
     })().catch((error: unknown) => {
       started = null;
       throw error;
@@ -103,6 +114,19 @@ export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, cloc
 
   return {
     prepare: ready,
+
+    privacyOptions: {
+      async required() {
+        await start().catch(() => false);
+        return privacyRequired;
+      },
+      async show() {
+        await plugin.showPrivacyOptionsForm();
+        // 동의를 바꿨을 수 있다: 다음 준비 때 동의를 다시 확인하고, 불러 둔 광고는 버린다
+        started = null;
+        loaded = null;
+      },
+    },
 
     async showRewarded() {
       try {

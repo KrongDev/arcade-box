@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ApiError, type ApiClient } from '../../src/api/index.ts';
 import type { RewardedAds } from '../../src/platform/types.ts';
-import { adRewardLines, bindReward, canWatchAd, rewardStore, watchAdForCoins, type AdRewardResult } from '../../src/reward/index.ts';
+import { AD_OFF_NOTICE, adRewardLines, bindReward, canWatchAd, rewardStore, watchAdForCoins, type AdRewardResult } from '../../src/reward/index.ts';
 import { applyMe, createSyncQueue, emitLocalReset } from '../../src/sync/index.ts';
 import { bindWallet, walletStore } from '../../src/wallet/index.ts';
 import { memoryStore } from '../helpers/memory-store.ts';
@@ -137,7 +137,41 @@ test('watchAdForCoins: earned 뒤 연결이 끊기면 queued와 100이고, 항�
   assert.equal(walletStore.get().pending, 0);
 });
 
-test('watchAdForCoins: 하루 한도(429 daily_limit)면 limit이고 대기열에 남지 않는다. 스위치를 껐으면(403 feature_off) unavailable', async (t) => {
+test('rewardStore: 대기열이 광고 보상을 하루 한도(429 daily_limit)로 버리면, 내 상태를 다시 받지 못해도 남은 횟수가 0이다', async (t) => {
+  const offs = [bindReward(), bindWallet()];
+  t.after(() => offs.forEach((off) => off()));
+  applyMe(sampleMe({ rewards: { attendanceClaimedToday: false, adRewardsLeft: 3, adRewardCoins: 100 } }));
+  // 다른 기기에서 오늘 몫을 다 받은 뒤, 이 기기에 남아 있던 광고 보상이 거절된다 (내 상태 다시 받기는 연결이 끊겨 실패)
+  const limited = fakeServer(async () => {
+    throw new ApiError(429, 'daily_limit', '오늘 받을 수 있는 광고 보상을 다 받았어요');
+  });
+  await limited.queue.start();
+  limited.queue.enqueue({ kind: 'ad_reward', key: newKey(), coins: 100 });
+  await limited.queue.flush();
+  assert.equal(limited.queue.state().size, 0);
+  assert.equal(rewardStore.get().adRewardsLeft, 0, '카드가 "내일 다시 받을 수 있어요"로 바뀐다');
+});
+
+test('watchAdForCoins: 쓰는 도중 서버 스위치를 껐으면(403 feature_off) off이고 대기열에 남지 않는다', async (t) => {
+  const offs = [bindReward(), bindWallet()];
+  t.after(() => offs.forEach((off) => off()));
+  applyMe(sampleMe({ rewards: { attendanceClaimedToday: false, adRewardsLeft: 3, adRewardCoins: 100 } }));
+  const off = fakeServer(async () => {
+    throw new ApiError(403, 'feature_off', '지금은 광고 보상을 받을 수 없어요');
+  });
+  await off.queue.start();
+  assert.deepEqual(await watchAdForCoins({ ads: fakeAds('earned').ads, queue: off.queue, newKey, coins: 100 }), { kind: 'off' });
+  assert.equal(off.queue.state().size, 0);
+  assert.equal(walletStore.get().pending, 0, '받지 못한 코인은 "연결되면"에서도 빠진다');
+  // 다른 403은 스위치가 아니다: 못 불러온 것과 같은 글
+  const other = fakeServer(async () => {
+    throw new ApiError(403, 'forbidden', '안 돼요');
+  });
+  await other.queue.start();
+  assert.deepEqual(await watchAdForCoins({ ads: fakeAds('earned').ads, queue: other.queue, newKey, coins: 100 }), { kind: 'unavailable' });
+});
+
+test('watchAdForCoins: 하루 한도(429 daily_limit)면 limit이고 대기열에 남지 않는다', async (t) => {
   const offs = [bindReward(), bindWallet()];
   t.after(() => offs.forEach((off) => off()));
   applyMe(sampleMe({ rewards: { attendanceClaimedToday: false, adRewardsLeft: 1, adRewardCoins: 100 } }));
@@ -149,13 +183,6 @@ test('watchAdForCoins: 하루 한도(429 daily_limit)면 limit이고 대기열�
   assert.equal(limited.queue.state().size, 0);
   assert.equal(rewardStore.get().adRewardsLeft, 0);
   assert.equal(walletStore.get().pending, 0, '받지 못한 코인은 "연결되면"에서도 빠진다');
-
-  const off = fakeServer(async () => {
-    throw new ApiError(403, 'feature_off', '지금은 광고 보상을 받을 수 없어요');
-  });
-  await off.queue.start();
-  assert.deepEqual(await watchAdForCoins({ ads: fakeAds('earned').ads, queue: off.queue, newKey, coins: 100 }), { kind: 'unavailable' });
-  assert.equal(off.queue.state().size, 0);
 });
 
 test('adRewardLines: 카드의 글 (계획 Task 4의 화면 글 그대로)', () => {
@@ -169,6 +196,8 @@ test('adRewardLines: 카드의 글 (계획 Task 4의 화면 글 그대로)', () 
   assert.deepEqual(line('show', { kind: 'unavailable' }), { title: '광고 보고 100코인', desc: '지금은 광고를 불러올 수 없어요. 잠시 뒤 다시 해 주세요', alert: true });
   assert.deepEqual(line('done-today', { kind: 'limit' }), { title: '광고 보고 100코인', desc: '오늘은 다 받았어요', alert: true });
   assert.deepEqual(line('offline', { kind: 'queued', coins: 100 }), { title: '광고 보고 100코인', desc: '연결되면 100코인이 들어가요', alert: false });
+  // 쓰는 도중 서버 스위치를 껐다: 카드는 사라지고(App이 목록의 스위치를 끔) 메인 화면에 서버가 주는 글과 같은 글을 잠깐 보여 준다
+  assert.equal(AD_OFF_NOTICE, '지금은 광고 보상을 받을 수 없어요');
   // 끝까지 안 보고 닫았으면 아무 말도 없다. 받았으면 보상 창이 뜨고 카드는 평소 글이다
   assert.equal(line('show', { kind: 'dismissed' }).desc, '오늘 3번 남았어요');
   assert.equal(line('show', { kind: 'done', coins: 100 }).desc, '오늘 3번 남았어요');

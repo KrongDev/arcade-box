@@ -22,7 +22,7 @@ test('그 밖의 실패에도 저마다 글이 있다 (아무 말 없이 버튼�
   for (const kind of ['offline', 'elsewhere', 'unavailable', 'noAccount', 'error', 'slow', 'restart', 'googleFailed'] as const) {
     assert.ok((linkNotice(kind, 'google') ?? '').length > 0, kind);
   }
-  for (const kind of ['offline', 'elsewhere', 'unavailable', 'error', 'slow', 'restart', 'kakaoFailed'] as const) {
+  for (const kind of ['offline', 'elsewhere', 'unavailable', 'error', 'slow', 'restart', 'kakaoFailed', 'off'] as const) {
     const text = linkNotice(kind, 'kakao') ?? '';
     assert.ok(text.length > 0, kind);
     assert.ok(!text.includes('Google'), `카카오로 로그인할 때 Google을 말하지 않는다: ${kind}`);

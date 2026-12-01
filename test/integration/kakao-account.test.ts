@@ -40,12 +40,12 @@ async function earn(w: World, d: Device, coins: number) {
   assert.equal(await refreshMe({ api: d.api, storage: d.storage, queue: d.queue }), true);
 }
 
-test('왕복: 카카오 스위치가 꺼져 있으면 목록의 kakaoLogin이 거짓이고 연결은 error(403 feature_off), 켜면 이어진다', () =>
+test('왕복: 카카오 스위치가 꺼져 있으면 목록의 kakaoLogin이 거짓이고 연결은 off(403 feature_off), 켜면 이어진다', () =>
   withWorld(async (w) => {
     await w.session.ensure();
     await refreshCatalog({ api: w.api, storage: w.storage, now: () => w.clock().getTime() });
     assert.equal(featureOn(catalogStore.get().catalog, 'kakaoLogin'), false);
-    assert.deepEqual(await linkAccount(w.linkDeps('kim'), 'kakao'), { kind: 'error' });
+    assert.deepEqual(await linkAccount(w.linkDeps('kim'), 'kakao'), { kind: 'off' });
     assert.deepEqual((await serverMe(w)).providers, ['guest'], '서버도 받지 않았다');
 
     await switchKakao(w, true);

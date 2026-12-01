@@ -27,6 +27,9 @@ export function linkNotice(kind: LinkResult['kind'], provider: LinkProvider): st
       return '카카오 로그인을 하지 못했어요. 잠시 뒤 다시 해 주세요.';
     case 'error':
       return '지금은 로그인할 수 없어요. 잠시 뒤에 다시 시도해 주세요.';
+    case 'off':
+      // 서버의 403 feature_off 글과 같다 ("지금은 카카오 로그인을 쓸 수 없어요")
+      return `지금은 ${name} 로그인을 쓸 수 없어요`;
     case 'slow':
       return '아직 못 보낸 기록을 보내는 중이에요. 잠시 뒤에 다시 해 주세요.';
     case 'restart':

@@ -52,6 +52,11 @@ export interface RewardedAds {
   prepare(): Promise<void>;
   /** 보상형 광고를 보여 준다. 끝까지 봐서 보상을 받을 수 있으면 'earned', 끝까지 안 보고 닫으면 'dismissed', 못 불러오면 'unavailable' */
   showRewarded(): Promise<'earned' | 'dismissed' | 'unavailable'>;
+  /**
+   * 광고 개인정보 설정 (UMP의 개인정보 옵션). 동의가 필요한 곳(유럽 등)에서만 required가 참이고, 그때만 설정에 입구를 둔다.
+   * 한국은 거짓이다. 없으면(개발용 가짜 광고) 입구가 없다. required는 던지지 않는다
+   */
+  privacyOptions?: { required(): Promise<boolean>; show(): Promise<void> };
 }
 
 /**

@@ -112,7 +112,7 @@ export function AccountSection({
       )}
       {buttons.map(({ provider, label }) => (
         <button key={provider} type="button" className={provider === 'kakao' ? 'acct-kakao' : 'acct-google'} onClick={() => void link(provider)} disabled={linking} aria-busy={linking}>
-          <img src={provider === 'kakao' ? kakaoSymbol : googleG} alt="" width={20} height={20} />
+          {provider === 'kakao' ? <img src={kakaoSymbol} alt="" width={15} height={15} /> : <img src={googleG} alt="" width={20} height={20} />}
           {label}
         </button>
       ))}

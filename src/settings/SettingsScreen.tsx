@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight } from '../ui/icons/icons';
 import { playSfx } from '../ui/sound/engine';
 import { useStore } from '../ui/useStore';
 import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
+import { AdPrivacyRow, type AdPrivacyOptions } from './AdPrivacyRow.tsx';
 import { EraseDialog } from './EraseDialog.tsx';
 import { settingsStore, updateSettings } from './store.ts';
 import { SYNC_LABEL, type SyncStatus } from './sync-status.ts';
@@ -49,6 +50,7 @@ export function SettingsScreen({
   account,
   erase,
   onErased,
+  adPrivacy,
 }: {
   onExit: () => void;
   enqueue: (op: QueueOp) => void;
@@ -58,6 +60,8 @@ export function SettingsScreen({
   erase: () => Promise<AccountResult>;
   /** 계정이 바뀐 뒤(지움, 로그아웃, 다른 계정으로 이어 하기) 처음 화면으로. notice는 처음 화면에 잠깐 보여 줄 글 */
   onErased: (notice?: string) => void;
+  /** 광고 개인정보 설정 (광고를 쓰는 동안만, 없으면 null). 줄은 동의가 필요한 곳에서만 보인다 */
+  adPrivacy: AdPrivacyOptions | null;
 }) {
   const insets = useSafeArea();
   const settings = useStore(settingsStore);
@@ -146,6 +150,7 @@ export function SettingsScreen({
             <span className="settings-row-desc">{SYNC_LABEL[syncStatus]}</span>
           </span>
         </div>
+        {adPrivacy && <AdPrivacyRow options={adPrivacy} />}
         <div className="settings-info">
           <p className="settings-info-title">데이터 저장 안내</p>
           <ul className="settings-info-list">

@@ -12,7 +12,7 @@ const UNIT = 'ca-app-pub-3940256099942544/5224354917';
 
 type Show = 'reward' | 'reward-stay' | 'cancel' | 'fail-show' | 'not-ready' | 'dismiss-only' | 'reward-then-dismiss-only';
 
-function fakeAdMob(opts: { consent?: ConsentInfo; afterForm?: ConsentInfo; load?: Array<'ok' | 'fail'>; show?: Show[]; init?: Array<'ok' | 'fail'> } = {}) {
+function fakeAdMob(opts: { consent?: ConsentInfo | (() => ConsentInfo); afterForm?: ConsentInfo; load?: Array<'ok' | 'fail'>; show?: Show[]; init?: Array<'ok' | 'fail'>; consentFails?: boolean } = {}) {
   const calls: string[] = [];
   const listeners = { rewarded: new Set<() => void>(), dismissed: new Set<() => void>() };
   const load = [...(opts.load ?? [])];
@@ -32,11 +32,16 @@ function fakeAdMob(opts: { consent?: ConsentInfo; afterForm?: ConsentInfo; load?
     },
     async requestConsentInfo() {
       calls.push('requestConsentInfo');
-      return opts.consent ?? { status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true };
+      if (opts.consentFails) throw new Error('UMP 실패');
+      const consent = typeof opts.consent === 'function' ? opts.consent() : opts.consent;
+      return consent ?? { status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true, privacyOptionsRequirementStatus: 'NOT_REQUIRED' };
     },
     async showConsentForm() {
       calls.push('showConsentForm');
-      return opts.afterForm ?? { status: 'OBTAINED', canRequestAds: true };
+      return opts.afterForm ?? { status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' };
+    },
+    async showPrivacyOptionsForm() {
+      calls.push('showPrivacyOptionsForm');
     },
     async prepareRewardVideoAd(options) {
       calls.push(`prepare ${options.adId}`);
@@ -111,20 +116,20 @@ test('nativeAds: 부품이 없거나(2.0.0 껍데기) 보상형 단위 ID가 비
   assert.notEqual(rewardedAdsWith(fakeAdMob().plugin, UNIT), null);
 });
 
-test('prepare: 부품을 켜고 동의(UMP)를 확인한 뒤 그 단위로 광고를 불러 둔다. 동의가 필요 없는 곳(한국)은 창을 띄우지 않는다', async () => {
+test('prepare: 동의(UMP)를 먼저 확인하고, 광고를 불러도 되면(canRequestAds) 부품을 켠 뒤 그 단위로 광고를 불러 둔다. 동의가 필요 없는 곳(한국)은 창을 띄우지 않는다', async () => {
   const { plugin, calls } = fakeAdMob();
   const ads = rewardedAdsWith(plugin, UNIT)!;
   await ads.prepare();
-  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', `prepare ${UNIT}`]);
+  assert.deepEqual(calls, ['requestConsentInfo', 'initialize', `prepare ${UNIT}`]);
   // 이미 불러 둔 광고가 있으면 다시 부르지 않는다 (메인 화면이 여러 번 불러도)
   await ads.prepare();
-  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', `prepare ${UNIT}`]);
+  assert.deepEqual(calls, ['requestConsentInfo', 'initialize', `prepare ${UNIT}`]);
 });
 
-test('prepare: 동의가 필요하고 창이 있으면 동의 창을 띄운 뒤 광고를 불러 둔다', async () => {
+test('prepare: 동의가 필요하고 창이 있으면 동의 창을 띄우고, 동의를 받은 뒤에 부품을 켜고 광고를 불러 둔다', async () => {
   const { plugin, calls } = fakeAdMob({ consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false } });
   await rewardedAdsWith(plugin, UNIT)!.prepare();
-  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', 'showConsentForm', `prepare ${UNIT}`]);
+  assert.deepEqual(calls, ['requestConsentInfo', 'showConsentForm', 'initialize', `prepare ${UNIT}`]);
 });
 
 test('동의 창 뒤에도 광고를 부를 수 없으면(canRequestAds false) 광고를 불러오지 않는다: prepare는 실패하고 showRewarded는 unavailable', async () => {
@@ -135,7 +140,7 @@ test('동의 창 뒤에도 광고를 부를 수 없으면(canRequestAds false) �
   const ads = rewardedAdsWith(plugin, UNIT)!;
   await assert.rejects(ads.prepare());
   assert.equal(await ads.showRewarded(), 'unavailable');
-  assert.ok(!calls.some((c) => c.startsWith('prepare ') || c === 'show'), calls.join(', '));
+  assert.ok(!calls.some((c) => c.startsWith('prepare ') || c === 'show' || c === 'initialize'), `동의 없이는 부품도 켜지 않는다: ${calls.join(', ')}`);
 });
 
 test('showRewarded: 보상 이벤트가 오고 부품의 약속이 풀리면 earned', async () => {
@@ -202,7 +207,7 @@ test('한 광고는 한 번만 보여 준다: 본 뒤에는 다시 불러오고,
   const ads = rewardedAdsWith(plugin, UNIT)!;
   assert.equal(await ads.showRewarded(), 'earned');
   assert.equal(await ads.showRewarded(), 'dismissed');
-  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', `prepare ${UNIT}`, 'show', `prepare ${UNIT}`, 'show']);
+  assert.deepEqual(calls, ['requestConsentInfo', 'initialize', `prepare ${UNIT}`, 'show', `prepare ${UNIT}`, 'show']);
 });
 
 test('불러 둔 지 50분이 넘은 광고는 보여 주기 전에 다시 불러온다 (보상형 광고는 한 시간 뒤 쓸 수 없다)', async () => {
@@ -220,7 +225,48 @@ test('부품을 켜는 데 실패하면 다음 prepare에서 다시 켠다', asy
   const ads = rewardedAdsWith(plugin, UNIT)!;
   await assert.rejects(ads.prepare());
   await ads.prepare();
-  assert.deepEqual(calls, ['initialize', 'initialize', 'requestConsentInfo', `prepare ${UNIT}`]);
+  assert.deepEqual(calls, ['requestConsentInfo', 'initialize', 'requestConsentInfo', 'initialize', `prepare ${UNIT}`]);
+});
+
+test('광고 개인정보 설정: 개인정보 옵션이 필요한 곳(UMP의 REQUIRED, 유럽 등)에서만 required가 참이고, 한국(NOT_REQUIRED)은 거짓이다', async () => {
+  const korea = rewardedAdsWith(fakeAdMob().plugin, UNIT)!;
+  assert.ok(korea.privacyOptions, '2.1.0 부품이 있으면 자리가 있다');
+  assert.equal(await korea.privacyOptions.required(), false);
+
+  const europe = fakeAdMob({ consent: { status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' } });
+  const ads = rewardedAdsWith(europe.plugin, UNIT)!;
+  assert.equal(await ads.privacyOptions?.required(), true);
+  // 동의를 확인하는 것은 한 번이다 (광고 준비와 함께 쓴다)
+  await ads.prepare();
+  assert.equal(europe.calls.filter((c) => c === 'requestConsentInfo').length, 1);
+});
+
+test('광고 개인정보 설정: 동의 창에서 거절해 광고를 부를 수 없어도 입구는 보인다 (동의를 바꿀 수 있게)', async () => {
+  const { plugin } = fakeAdMob({
+    consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' },
+    afterForm: { status: 'OBTAINED', canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' },
+  });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await assert.rejects(ads.prepare());
+  assert.equal(await ads.privacyOptions?.required(), true);
+});
+
+test('광고 개인정보 설정: show는 개인정보 옵션 창을 띄우고, 그 뒤에는 동의를 다시 확인해 광고를 새로 불러온다', async () => {
+  let consent: ConsentInfo = { status: 'OBTAINED', canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' };
+  const { plugin, calls } = fakeAdMob({ consent: () => consent, show: ['reward'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await ads.prepare();
+  await ads.privacyOptions?.show();
+  assert.equal(calls.at(-1), 'showPrivacyOptionsForm');
+  // 사용자가 동의를 거뒀다: 다음 광고는 부르지 않는다
+  consent = { status: 'OBTAINED', canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' };
+  assert.equal(await ads.showRewarded(), 'unavailable');
+  assert.deepEqual(calls.slice(-1), ['requestConsentInfo'], '동의를 다시 확인했고 광고를 보여 주지 않았다');
+});
+
+test('광고 개인정보 설정: 동의 상태를 받지 못하면 required는 거짓이다 (던지지 않는다)', async () => {
+  const ads = rewardedAdsWith(fakeAdMob({ consentFails: true }).plugin, UNIT)!;
+  assert.equal(await ads.privacyOptions?.required(), false);
 });
 
 test('광고 하나를 보는 동안만 이벤트를 듣고, 끝나면 지운다', async () => {
