@@ -36,8 +36,8 @@ test('광고 보상을 동시에 10번 보내면 정확히 3번만 성공한다'
       assert.equal(out.ok.length, 3, `${round}번째: ${JSON.stringify(out.failed)}`);
       assert.deepEqual(out.failed, Array.from({ length: 7 }, () => '429 daily_limit'), `${round}번째: 500이 아니라 한도라는 거절이다`);
       assert.deepEqual(out.ok.map((r) => r.left).sort(), [0, 1, 2], `${round}번째: 남은 횟수가 겹치지 않는다`);
-      assert.deepEqual(out.ok.map((r) => r.balance).sort((a, b) => a - b), [50, 100, 150]);
-      assert.deepEqual(await counts(db, me.userId), { claims: 3, ledger: 3, balance: 150 });
+      assert.deepEqual(out.ok.map((r) => r.balance).sort((a, b) => a - b), [100, 200, 300]);
+      assert.deepEqual(await counts(db, me.userId), { claims: 3, ledger: 3, balance: 300 });
       assert.deepEqual((await claimsOf(db, me.userId)).map((c) => c.seq), [1, 2, 3]);
       assert.equal((await rewardStatus(db, me.userId, NOON)).adRewardsLeft, 0);
     }
@@ -73,7 +73,7 @@ test('광고 보상이 두 번 남았을 때 동시에 온 두 요청은 둘 다
       const out = await together(times(2, () => claimAdReward(db, me.userId, NOON)));
       assert.deepEqual(out.failed, [], `${round}번째: 둘 다 받는다`);
       assert.deepEqual(out.ok.map((r) => r.left).sort(), [0, 1]);
-      assert.equal(await getBalance(db, me.userId), 150);
+      assert.equal(await getBalance(db, me.userId), 300);
     }
   } finally {
     await close();
@@ -111,9 +111,9 @@ test('판 결과와 출석·광고 보상이 같은 순간에 겹쳐도 모두 �
         () => claimAdReward(db, me.userId, NOON),
       ]);
       assert.deepEqual(out.failed, [], `${round}번째`);
-      // 40 + 50 + 50×3
-      assert.equal(await getBalance(db, me.userId), 240, `${round}번째`);
-      assert.deepEqual(await counts(db, me.userId), { claims: 4, ledger: 5, balance: 240 });
+      // 40 + 50 + 100×3
+      assert.equal(await getBalance(db, me.userId), 390, `${round}번째`);
+      assert.deepEqual(await counts(db, me.userId), { claims: 4, ledger: 5, balance: 390 });
     }
     assert.deepEqual(await verifyWallets(db), []);
   } finally {
@@ -158,8 +158,8 @@ test('같은 키의 광고 보상을 동시에 5번 보내면 한 번만 반영�
       const out = await together(times(5, () => claimAdReward(db, me.userId, NOON, { idempotencyKey: `same-ad-key-${round}` })));
       assert.deepEqual(out.failed, [], `${round}번째: 다시 보낸 요청은 거절되지 않는다`);
       assert.equal(out.ok.filter((r) => !r.replayed).length, 1, `${round}번째: 처음 반영된 것은 하나다`);
-      for (const r of out.ok) assert.deepEqual({ ...r, replayed: false }, { coins: 50, balance: 50 * (already + 1), left: 2 - already, replayed: false }, `${round}번째: 모두 같은 답이다`);
-      assert.deepEqual(await counts(db, me.userId), { claims: already + 1, ledger: already + 1, balance: 50 * (already + 1) }, `${round}번째`);
+      for (const r of out.ok) assert.deepEqual({ ...r, replayed: false }, { coins: 100, balance: 100 * (already + 1), left: 2 - already, replayed: false }, `${round}번째: 모두 같은 답이다`);
+      assert.deepEqual(await counts(db, me.userId), { claims: already + 1, ledger: already + 1, balance: 100 * (already + 1) }, `${round}번째`);
       assert.equal((await rewardStatus(db, me.userId, NOON)).adRewardsLeft, 2 - already);
     }
     // 출석도 같다

@@ -208,6 +208,11 @@ const ATTENDANCE_KEYS = { coins: 1, balance: 1, replayed: 1 } satisfies Record<k
 const SESSION_KEYS = { userId: 1, token: 1, expiresAt: 1 } satisfies Record<keyof SessionGrant, 1>;
 const keys = (o: object) => Object.keys(o).sort();
 const typeKeys = (o: object) => Object.keys(o).sort();
+/**
+ * 서버가 먼저 주기 시작한 키 (광고·카카오 계획 Task 1): 목록의 스위치(`features`)와 광고 한 번의 코인(`rewards.adRewardCoins`).
+ * 앱이 읽게 되면(같은 계획 Task 3) 앱 타입과 위의 키 목록에 더하고 여기서 뺀다. 빼지 않으면 키가 두 번 들어가 아래 테스트가 실패한다
+ */
+const SERVER_AHEAD = { catalog: ['features'], rewards: ['adRewardCoins'] };
 
 test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다', () =>
   withWorld(async (w) => {
@@ -215,7 +220,7 @@ test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다',
     const me = await serverMe(w);
     assert.deepEqual(keys(me), typeKeys(ME_KEYS));
     assert.deepEqual(keys(me.settings), ['haptic', 'sound']);
-    assert.deepEqual(keys(me.rewards), ['adRewardsLeft', 'attendanceClaimedToday']);
+    assert.deepEqual(keys(me.rewards), ['adRewardsLeft', 'attendanceClaimedToday', ...SERVER_AHEAD.rewards].sort());
     assert.deepEqual(keys(me.runCoins), ['earnedToday', 'limit']);
     assert.match(me.serverDate, /^\d{4}-\d{2}-\d{2}$/);
 
@@ -226,7 +231,7 @@ test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다',
     assert.deepEqual(keys(after.boards.pinball), ['best', 'bestSeconds', 'cleared']);
 
     const catalog = (await w.ask('GET', '/v2/catalog')).body as Catalog;
-    assert.deepEqual(keys(catalog), typeKeys(CATALOG_KEYS));
+    assert.deepEqual(keys(catalog), [...typeKeys(CATALOG_KEYS), ...SERVER_AHEAD.catalog].sort());
     for (const g of catalog.games) {
       assert.deepEqual(keys(g), typeKeys(GAME_KEYS));
       for (const b of g.boards) assert.deepEqual(keys(b), ['id', 'label', 'ordering']);

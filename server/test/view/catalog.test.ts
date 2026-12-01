@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { commands as adminCommands } from '../../src/admin/index.ts';
 import { commands as gameCommands } from '../../src/game/index.ts';
 import { commands as productCommands } from '../../src/product/index.ts';
 import { runCli } from '../../src/shared/cli/index.ts';
@@ -148,6 +149,33 @@ test('게임마다 game 상품 ID(productId)는 상품의 상태와 상관없이
     assert.equal(await runCli(['game', 'update', 'golf', '--status', 'live', '--reason', '시험', '--yes'], gameCommands(kit.db, 'ops-kim', kit.env), gio), 0, gio.text());
     const golf = (await games()).find((g) => g.id === 'golf');
     assert.deepEqual([golf?.productId, golf?.product], [null, null]);
+  } finally {
+    await kit.close();
+  }
+});
+
+test('목록: features는 처음에 둘 다 false이고, config set ads_enabled 1 뒤에는 ads가 true', async () => {
+  const kit = await gameKit();
+  try {
+    await seedView(kit);
+    const handler = viewHandler(kit.db, fakeClock(NOW.toISOString()));
+    const features = async () => ((await call(handler, 'GET', '/v2/catalog')).body as { features: unknown }).features;
+    assert.deepEqual(await features(), { ads: false, kakaoLogin: false });
+
+    const set = async (key: string, value: string) => {
+      const io = fakeIo();
+      assert.equal(await runCli(['config', 'set', key, value, '--reason', '시험', '--yes'], adminCommands(kit.db, 'ops-kim'), io), 0, io.text());
+    };
+    await set('ads_enabled', '1');
+    assert.deepEqual(await features(), { ads: true, kakaoLogin: false });
+    await set('kakao_login_enabled', '1');
+    assert.deepEqual(await features(), { ads: true, kakaoLogin: true });
+    await set('ads_enabled', '0');
+    assert.deepEqual(await features(), { ads: false, kakaoLogin: true });
+
+    // 누구에게나 같은 답이라 60초 캐시는 그대로다 (스위치를 바꾸면 1분 안에 퍼진다)
+    const res = await call(handler, 'GET', '/v2/catalog');
+    assert.equal(res.headers['cache-control'], 'public, max-age=60');
   } finally {
     await kit.close();
   }

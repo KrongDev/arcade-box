@@ -3,4 +3,4 @@
  * 다른 도메인은 이 파일로만 가져온다 (테이블에 외래 키를 걸 때만 `schema.ts`).
  */
 export { commands } from './commands.ts';
-export { audit, CONFIG_DEFAULTS, getNumber, mutation, setNumber, type ConfigKey } from './service.ts';
+export { audit, CONFIG_DEFAULTS, getNumber, isFeatureOn, mutation, requireFeature, setNumber, type ConfigKey, type Feature } from './service.ts';
