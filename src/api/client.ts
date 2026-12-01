@@ -31,6 +31,11 @@ export interface ApiClientDeps {
   renew: (staleToken: string | null) => Promise<boolean>;
   /** 요청 하나의 시간 제한. 기본 8초 */
   timeoutMs?: number;
+  /**
+   * 요청마다 서버에 닿았는지 알린다 (설정의 '기록 저장'이 본다). 서버의 답이면 오류 답이어도 참,
+   * 연결 실패·시간 넘김·서버가 아닌 답(공용 와이파이의 로그인 페이지, 앞단의 HTML 오류 페이지)이면 거짓
+   */
+  onReach?: (reached: boolean) => void;
 }
 
 export const DEFAULT_TIMEOUT_MS = 8000;
@@ -64,6 +69,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       text = await res.text();
     } catch {
       // 연결 실패, 시간 넘김, 답을 받다 끊김. 원래 오류의 글은 버린다 (주소나 요청 값이 들어 있을 수 있다)
+      deps.onReach?.(false);
       throw networkError();
     } finally {
       clearTimeout(timer);
@@ -73,9 +79,16 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     try {
       parsed = JSON.parse(text);
     } catch {
+      deps.onReach?.(false);
       throw badResponse(res.status);
     }
-    if (!res.ok) throw errorOf(res.status, parsed);
+    if (!res.ok) {
+      const error = errorOf(res.status, parsed);
+      // 오류의 모양이 아닌 JSON(bad_response)은 우리 서버의 답으로 보지 않는다 (link.ts의 unreachable과 같은 기준)
+      deps.onReach?.(error.code !== 'bad_response');
+      throw error;
+    }
+    deps.onReach?.(true);
     return parsed;
   }
 

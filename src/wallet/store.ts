@@ -1,5 +1,5 @@
 import type { RunAnswer } from '../api/index.ts';
-import { markMeStale, onLocalReset, onMe, onQueueChange, onSent, type QueueOp, type QueueState } from '../sync/index.ts';
+import { markMeStale, onLocalReset, onMe, onQueueChange, onReach, onSent, type QueueOp, type QueueState } from '../sync/index.ts';
 import { createStore, type Store } from '../ui/store.ts';
 
 /**
@@ -16,12 +16,17 @@ export interface WalletState {
   pending: number;
   /** 못 보낸 판을 지금 보내는 중 ("+65 보내는 중") */
   sending: boolean;
-  /** 연결 문제로 기다리는 중이 아님 (거짓이면 "연결되면 +65") */
+  /** 연결 문제로 기다리는 중이 아님 (대기열의 waiting. 거짓이면 "연결되면 +65") */
   online: boolean;
+  /**
+   * 마지막 요청이 서버에 닿았음 (sync의 onReach). 거짓이면 연결 실패나 서버가 아닌 답이었다.
+   * 보낼 것이 없을 때도 알 수 있어서 설정의 '기록 저장'이 본다. 처음(아직 아무것도 묻지 않음)에는 참이다
+   */
+  reached: boolean;
   today: { earned: number; limit: number | null; date: string | null; known: boolean };
 }
 
-export const INITIAL_WALLET: WalletState = { confirmed: 0, pending: 0, sending: false, online: true, today: { earned: 0, limit: null, date: null, known: false } };
+export const INITIAL_WALLET: WalletState = { confirmed: 0, pending: 0, sending: false, online: true, reached: true, today: { earned: 0, limit: null, date: null, known: false } };
 
 export const walletStore: Store<WalletState> = createStore<WalletState>(INITIAL_WALLET);
 
@@ -72,6 +77,7 @@ export function bindWallet(): () => void {
       })),
     ),
     onQueueChange(applyQueue),
+    onReach((reached) => walletStore.set((w) => (w.reached === reached ? w : { ...w, reached }))),
     onSent((op, answer, meta) => {
       if (op.kind === 'run') applyRunAnswer(op, answer as Partial<RunAnswer> | null, meta?.fresh !== false);
     }),

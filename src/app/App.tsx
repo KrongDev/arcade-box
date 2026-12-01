@@ -9,7 +9,8 @@ import { LeaderboardScreen, type BoardTab } from '../play/LeaderboardScreen.tsx'
 import { claimAttendance } from '../reward/index.ts';
 import { platform } from '../platform';
 import { settingsStore } from '../settings/index.ts';
-import { SettingsScreen, type AccountActions, type SyncStatus } from '../settings/SettingsScreen.tsx';
+import { syncStatusOf } from '../settings/index.ts';
+import { SettingsScreen, type AccountActions } from '../settings/SettingsScreen.tsx';
 import { ShopScreen } from '../shop/ShopScreen.tsx';
 import { resetLocal, type QueueOp } from '../sync/index.ts';
 import { setHapticEnabled } from '../ui/haptic';
@@ -17,7 +18,7 @@ import { setSoundEnabled } from '../ui/sound/engine';
 import { useStore } from '../ui/useStore';
 import { backOnStart, shouldRestartOnResume, type FlowState, type StartupResult } from '../update/index.ts';
 import { StartScreen } from '../update/StartScreen.tsx';
-import { walletStore, type WalletState } from '../wallet/index.ts';
+import { walletStore } from '../wallet/index.ts';
 import type { AppServices } from './boot.ts';
 import { GameScreen } from './GameScreen';
 
@@ -43,7 +44,6 @@ function useSettingsEffect(): void {
   }, []);
 }
 
-const syncStatusOf = (w: WalletState): SyncStatus => (!w.online ? 'offline' : w.pending > 0 || w.sending ? 'sending' : 'synced');
 
 /** 켤 때의 흐름 하나를 돌린다 (main.tsx가 update의 runStartup으로 만든다. 개발에서는 ?start=로 상태를 띄워 볼 수 있다) */
 export type Startup = (opts: { resumed: boolean; onState: (state: FlowState) => void }) => Promise<StartupResult>;

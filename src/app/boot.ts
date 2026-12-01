@@ -6,7 +6,7 @@ import type { KeyValueStore } from '../platform/types.ts';
 import { startPlay } from '../play/index.ts';
 import { bindReward } from '../reward/index.ts';
 import { bindSettings } from '../settings/index.ts';
-import { createSyncQueue, loadCachedMe, markMeStale, onSent, refreshMe, resetLocal, type SyncQueue } from '../sync/index.ts';
+import { createSyncQueue, emitReach, loadCachedMe, markMeStale, onSent, refreshMe, resetLocal, type SyncQueue } from '../sync/index.ts';
 import { bindWallet } from '../wallet/index.ts';
 
 /**
@@ -88,7 +88,8 @@ export async function startApp(deps: BootDeps): Promise<AppServices> {
   // 다시 받기의 약속도 track한다 (whenSettled가 그것까지 기다리게). queue는 부를 때 읽는다 (아래에서 만든다)
   const doRefreshMe = (): Promise<boolean> => refreshMe({ api, storage, queue, retryLater: () => deps.schedule(() => void track(doRefreshMe()), RETRY_ME_MS) });
   let session!: Session;
-  const api = createApiClient({ base: deps.apiBase, fetch: deps.fetch, token: () => session.token(), renew: (stale) => session.renew(stale) });
+  // 요청마다 서버에 닿았는지 지갑에 알린다 (설정의 '기록 저장')
+  const api = createApiClient({ base: deps.apiBase, fetch: deps.fetch, token: () => session.token(), renew: (stale) => session.renew(stale), onReach: emitReach });
   const switchListeners = new Set<() => void>();
   session = createSession({
     secrets: deps.secrets,

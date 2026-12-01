@@ -185,3 +185,21 @@ test('오류 답의 code·message 밖의 값은 detail로 실린다 (link_confli
   const elsewhere = await caught(api.post('/v2/auth/link', { provider: 'google', idToken: 'x' }, { auth: true }));
   assert.equal(elsewhere.detail, undefined);
 });
+
+test('요청마다 서버에 닿았는지 알린다: 서버의 답(오류 답 포함)이면 참, 연결 실패·시간 넘김·서버가 아닌 답(HTML)이면 거짓', async () => {
+  const seen: boolean[] = [];
+  const f = fakeFetch([
+    json(200, { ok: true }),
+    new TypeError('fetch failed'),
+    new Response('<html>공용 와이파이 로그인</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+    fail(409, 'insufficient_coins'),
+    new Response('<html>502 Bad Gateway</html>', { status: 502 }),
+  ]);
+  const api = createApiClient({ base: 'https://api.example.test', fetch: f.fetch, token: () => null, renew: async () => false, onReach: (reached) => seen.push(reached) });
+  await api.get('/v2/catalog');
+  await api.get('/v2/catalog').catch(() => undefined);
+  await api.get('/v2/catalog').catch(() => undefined);
+  await api.get('/v2/catalog').catch(() => undefined);
+  await api.get('/v2/catalog').catch(() => undefined);
+  assert.deepEqual(seen, [true, false, false, true, false]);
+});

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RunAnswer } from '../../src/api/index.ts';
-import { applyMe, emitQueueChange, emitSent, type QueueOp } from '../../src/sync/index.ts';
-import { bindWallet, walletStore } from '../../src/wallet/index.ts';
+import { applyMe, emitQueueChange, emitReach, emitSent, type QueueOp } from '../../src/sync/index.ts';
+import { bindWallet, INITIAL_WALLET, walletStore } from '../../src/wallet/index.ts';
 import { sampleMe } from '../helpers/sample-me.ts';
 
 const runOp: QueueOp = { kind: 'run', key: 'key-wallet1', report: { boardId: 'pinball', coins: 65, score: 100 }, expected: 65, day: '2026-11-27', gameVersion: null, value: 100 };
@@ -13,7 +13,7 @@ test('지갑: 보이는 숫자는 서버가 확인한 잔액이고, 못 보낸 �
   t.after(off);
   applyMe(sampleMe({ balance: 1000, runCoins: { earnedToday: 0, limit: 1500 } }));
   emitQueueChange({ size: 1, pendingCoins: 65, sending: true, waiting: false });
-  assert.deepEqual(walletStore.get(), { confirmed: 1000, pending: 65, sending: true, online: true, today: { earned: 0, limit: 1500, date: '2026-11-27', known: true } });
+  assert.deepEqual(walletStore.get(), { confirmed: 1000, pending: 65, sending: true, online: true, reached: true, today: { earned: 0, limit: 1500, date: '2026-11-27', known: true } });
   emitQueueChange({ size: 1, pendingCoins: 65, sending: false, waiting: true });
   assert.equal(walletStore.get().online, false);
   assert.equal(walletStore.get().confirmed, 1000, '못 보낸 코인을 미리 더하지 않는다');
@@ -77,4 +77,16 @@ test('지갑: 판의 답에서 남은 양이 지갑이 아는 것보다 많으�
   assert.equal(walletStore.get().confirmed, 1565);
   assert.equal(takeMeStale(), true, '다시 받을 때라고 알린다');
   assert.equal(takeMeStale(), false, '한 번 가져가면 지운다');
+});
+
+test('지갑: 마지막 요청이 서버에 닿았는지(reached)는 서버 부르기의 알림에서 온다. 처음에는 닿은 것으로 본다', (t) => {
+  const off = bindWallet();
+  t.after(off);
+  assert.equal(INITIAL_WALLET.reached, true);
+  emitQueueChange({ size: 0, pendingCoins: 0, sending: false, waiting: false });
+  emitReach(false);
+  assert.equal(walletStore.get().reached, false);
+  assert.equal(walletStore.get().online, true, '대기열의 연결 없음(메인 화면의 "연결되면 +N")은 따로 둔다');
+  emitReach(true);
+  assert.equal(walletStore.get().reached, true);
 });
