@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { rewardedAdsWith, type AdMobPlugin, type ConsentInfo } from '../../src/platform/admob.ts';
+
+/**
+ * 폰의 보상형 광고 (광고·카카오 설계 5.1, 계획 Task 6). 애드몹 부품(`@capacitor-community/admob`)은 `native/ads.ts`가 이 틀에 넣어 준다.
+ * 여기는 가짜 부품으로 본다: 동의(UMP) → 광고 준비 → 보여 주기, 그리고 부품이 알린 것을 earned·dismissed·unavailable로 옮기기.
+ * 보상은 부품이 "보상을 줘도 된다"(earned reward)고 알린 때만 earned다.
+ */
+
+const UNIT = 'ca-app-pub-3940256099942544/5224354917';
+
+type Show = 'reward' | 'cancel' | 'fail-show' | 'not-ready' | 'dismiss-only' | 'reward-then-dismiss-only';
+
+function fakeAdMob(opts: { consent?: ConsentInfo; afterForm?: ConsentInfo; load?: Array<'ok' | 'fail'>; show?: Show[]; init?: Array<'ok' | 'fail'> } = {}) {
+  const calls: string[] = [];
+  const listeners = { rewarded: new Set<() => void>(), dismissed: new Set<() => void>() };
+  const load = [...(opts.load ?? [])];
+  const show = [...(opts.show ?? [])];
+  const init = [...(opts.init ?? [])];
+  const handle = (set: Set<() => void>, fn: () => void) => {
+    set.add(fn);
+    return Promise.resolve({ remove: async () => void set.delete(fn) });
+  };
+  const fire = (set: Set<() => void>) => {
+    for (const fn of [...set]) fn();
+  };
+  const plugin: AdMobPlugin = {
+    async initialize() {
+      calls.push('initialize');
+      if ((init.shift() ?? 'ok') === 'fail') throw new Error('잠깐 실패');
+    },
+    async requestConsentInfo() {
+      calls.push('requestConsentInfo');
+      return opts.consent ?? { status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true };
+    },
+    async showConsentForm() {
+      calls.push('showConsentForm');
+      return opts.afterForm ?? { status: 'OBTAINED', canRequestAds: true };
+    },
+    async prepareRewardVideoAd(options) {
+      calls.push(`prepare ${options.adId}`);
+      if ((load.shift() ?? 'ok') === 'fail') throw Object.assign(new Error('No fill.'), { code: '3' });
+      return { adUnitId: options.adId };
+    },
+    showRewardVideoAd() {
+      calls.push('show');
+      const kind = show.shift() ?? 'reward';
+      // 8.4.1의 순서: 보상이면 보상 이벤트 → 약속이 풀림. 끝까지 안 보고 닫으면 약속이 REWARDED_AD_CANCELLED로 거절 → 닫힘 이벤트
+      if (kind === 'reward') {
+        fire(listeners.rewarded);
+        return Promise.resolve({ type: 'coins', amount: 1 });
+      }
+      if (kind === 'cancel') {
+        const p = Promise.reject(Object.assign(new Error('Rewarded ad dismissed before earning a reward.'), { code: 'REWARDED_AD_CANCELLED' }));
+        void p.catch(() => undefined).then(() => fire(listeners.dismissed));
+        return p;
+      }
+      if (kind === 'fail-show') return Promise.reject(Object.assign(new Error('The ad has already been shown.'), { code: '1' }));
+      if (kind === 'not-ready') return Promise.reject(new Error('No Reward Video Ad can be shown. It was not prepared or maybe it failed to be prepared.'));
+      // 약속이 풀리지 않고 이벤트만 오는 부품 (8.3.x처럼): 닫힘 이벤트로 끝을 안다
+      if (kind === 'reward-then-dismiss-only') fire(listeners.rewarded);
+      queueMicrotask(() => fire(listeners.dismissed));
+      return new Promise(() => undefined);
+    },
+    onRewarded: (fn) => handle(listeners.rewarded, fn),
+    onDismissed: (fn) => handle(listeners.dismissed, fn),
+  };
+  return { plugin, calls, listeners };
+}
+
+test('nativeAds: 부품이 없거나(2.0.0 껍데기) 보상형 단위 ID가 비면 null', () => {
+  assert.equal(rewardedAdsWith(null, UNIT), null);
+  assert.equal(rewardedAdsWith(fakeAdMob().plugin, ''), null);
+  assert.equal(rewardedAdsWith(fakeAdMob().plugin, '  '), null);
+  assert.notEqual(rewardedAdsWith(fakeAdMob().plugin, UNIT), null);
+});
+
+test('prepare: 부품을 켜고 동의(UMP)를 확인한 뒤 그 단위로 광고를 불러 둔다. 동의가 필요 없는 곳(한국)은 창을 띄우지 않는다', async () => {
+  const { plugin, calls } = fakeAdMob();
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await ads.prepare();
+  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', `prepare ${UNIT}`]);
+  // 이미 불러 둔 광고가 있으면 다시 부르지 않는다 (메인 화면이 여러 번 불러도)
+  await ads.prepare();
+  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', `prepare ${UNIT}`]);
+});
+
+test('prepare: 동의가 필요하고 창이 있으면 동의 창을 띄운 뒤 광고를 불러 둔다', async () => {
+  const { plugin, calls } = fakeAdMob({ consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false } });
+  await rewardedAdsWith(plugin, UNIT)!.prepare();
+  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', 'showConsentForm', `prepare ${UNIT}`]);
+});
+
+test('동의 창 뒤에도 광고를 부를 수 없으면(canRequestAds false) 광고를 불러오지 않는다: prepare는 실패하고 showRewarded는 unavailable', async () => {
+  const { plugin, calls } = fakeAdMob({
+    consent: { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false },
+    afterForm: { status: 'REQUIRED', canRequestAds: false },
+  });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await assert.rejects(ads.prepare());
+  assert.equal(await ads.showRewarded(), 'unavailable');
+  assert.ok(!calls.some((c) => c.startsWith('prepare ') || c === 'show'), calls.join(', '));
+});
+
+test('showRewarded: 보상 이벤트가 오고 부품의 약속이 풀리면 earned', async () => {
+  const { plugin } = fakeAdMob({ show: ['reward'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await ads.prepare();
+  assert.equal(await ads.showRewarded(), 'earned');
+});
+
+test('showRewarded: 끝까지 안 보고 닫으면(REWARDED_AD_CANCELLED) dismissed', async () => {
+  const { plugin } = fakeAdMob({ show: ['cancel'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await ads.prepare();
+  assert.equal(await ads.showRewarded(), 'dismissed');
+});
+
+test('showRewarded: 부품의 약속이 풀리지 않아도 닫힘 이벤트로 끝난다 (보상 이벤트가 먼저 왔으면 earned, 아니면 dismissed)', async () => {
+  const { plugin } = fakeAdMob({ show: ['dismiss-only', 'reward-then-dismiss-only'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  assert.equal(await ads.showRewarded(), 'dismissed');
+  assert.equal(await ads.showRewarded(), 'earned');
+});
+
+test('showRewarded: 불러오기 실패면 unavailable이고, 다음에 누르면 다시 불러온다', async () => {
+  const { plugin, calls } = fakeAdMob({ load: ['fail', 'fail', 'ok'], show: ['reward'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await assert.rejects(ads.prepare());
+  assert.equal(await ads.showRewarded(), 'unavailable');
+  assert.equal(await ads.showRewarded(), 'earned');
+  assert.equal(calls.filter((c) => c.startsWith('prepare ')).length, 3);
+  assert.equal(calls.filter((c) => c === 'show').length, 1, '불러오지 못한 광고는 보여 주려 하지 않는다');
+});
+
+test('showRewarded: 보여 주기 실패(부품의 오류 코드, 준비 안 됨)는 unavailable이다', async () => {
+  const { plugin } = fakeAdMob({ show: ['fail-show', 'not-ready'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  assert.equal(await ads.showRewarded(), 'unavailable');
+  assert.equal(await ads.showRewarded(), 'unavailable');
+});
+
+test('한 광고는 한 번만 보여 준다: 본 뒤에는 다시 불러오고, 준비 전에 눌러도 동의·준비부터 한다', async () => {
+  const { plugin, calls } = fakeAdMob({ show: ['reward', 'cancel'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  assert.equal(await ads.showRewarded(), 'earned');
+  assert.equal(await ads.showRewarded(), 'dismissed');
+  assert.deepEqual(calls, ['initialize', 'requestConsentInfo', `prepare ${UNIT}`, 'show', `prepare ${UNIT}`, 'show']);
+});
+
+test('불러 둔 지 50분이 넘은 광고는 보여 주기 전에 다시 불러온다 (보상형 광고는 한 시간 뒤 쓸 수 없다)', async () => {
+  let now = 0;
+  const { plugin, calls } = fakeAdMob({ show: ['reward'] });
+  const ads = rewardedAdsWith(plugin, UNIT, () => now)!;
+  await ads.prepare();
+  now = 50 * 60_000 + 1;
+  assert.equal(await ads.showRewarded(), 'earned');
+  assert.deepEqual(calls.slice(-3), [`prepare ${UNIT}`, `prepare ${UNIT}`, 'show']);
+});
+
+test('부품을 켜는 데 실패하면 다음 prepare에서 다시 켠다', async () => {
+  const { plugin, calls } = fakeAdMob({ init: ['fail', 'ok'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  await assert.rejects(ads.prepare());
+  await ads.prepare();
+  assert.deepEqual(calls, ['initialize', 'initialize', 'requestConsentInfo', `prepare ${UNIT}`]);
+});
+
+test('광고 하나를 보는 동안만 이벤트를 듣고, 끝나면 지운다', async () => {
+  const { plugin, listeners } = fakeAdMob({ show: ['reward', 'cancel', 'fail-show'] });
+  const ads = rewardedAdsWith(plugin, UNIT)!;
+  for (let i = 0; i < 3; i++) await ads.showRewarded();
+  // 닫힘 이벤트는 거절 뒤에 온다: 한 바퀴 기다린 뒤 센다
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(listeners.rewarded.size, 0);
+  assert.equal(listeners.dismissed.size, 0);
+});

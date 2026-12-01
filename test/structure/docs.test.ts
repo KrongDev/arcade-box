@@ -72,9 +72,14 @@ test('토스용 문서는 맨 위에 "토스용, 지금은 쓰지 않음" 한 �
   }
 });
 
-test('docs/android.md는 2.0.0과 버전 코드 5를 적고, "기기에만 저장"하던 1.x 설명이 없다', () => {
+test('docs/android.md는 2.1.0과 버전 코드 6(2.0.0은 5)을 적고, "기기에만 저장"하던 1.x 설명이 없다', () => {
   const doc = read('docs/android.md');
-  assert.match(doc, /마지막으로 만든 값: 5, 버전 이름 2\.0\.0/);
+  assert.match(doc, /2\.1\.0은 6, 2\.0\.0은 5/);
+  assert.doesNotMatch(doc, /ANDROID_VERSION_CODE=5/);
+  // 부품이 다섯이고(애드몹·카카오를 더함), 광고가 없다는 1.x·2.0.0 설명이 없다
+  assert.match(doc, /@capacitor-community\/admob/);
+  assert.match(doc, /KakaoLogin/);
+  assert.doesNotMatch(doc, /결제, 광고, 점수 공유는 없어요/);
   assert.doesNotMatch(doc, /이 기기에만\*\* 저장/);
   assert.doesNotMatch(doc, /dist-android/);
   assert.match(doc, /docs\/release\.md|release\.md/);
@@ -89,10 +94,10 @@ test('docs/deploy.md와 server/README.md에 없어진 미니앱 배포와 "앱�
   }
 });
 
-test('android/app/build.gradle의 버전 코드 주석이 사실과 같다 (4까지 만들었고 2.0.0은 5)', () => {
+test('android/app/build.gradle의 버전 코드 주석이 사실과 같다 (4까지 만들었고 2.0.0은 5, 2.1.0은 6)', () => {
   const gradle = read('android/app/build.gradle');
   assert.doesNotMatch(gradle, /마지막은 3/);
-  assert.match(gradle, /2\.0\.0은 5/);
+  assert.match(gradle, /2\.0\.0은 5, 2\.1\.0은 6/);
 });
 
 test('CI: 앱 작업 이름에 "미니앱"이 없고, 안드로이드 모드 빌드가 없으며, 서버 의존성을 설치한다', () => {

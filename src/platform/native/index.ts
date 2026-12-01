@@ -4,24 +4,13 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Preferences } from '@capacitor/preferences';
 import { appInfoOnce } from '../app-info.ts';
 import { cssSafeArea, onWindowOnline, STORE_URL } from '../common.ts';
-import type { HapticKind, KakaoAccountFns, KeyValueStore, Platform, RewardedAds } from '../types.ts';
+import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
 import { secureSecrets } from './secrets.ts';
 import { nativeUpdater } from './updater.ts';
 
+export { nativeAds } from './ads.ts';
 export { nativeGoogleSignIn, nativeGoogleSignOut } from './google.ts';
-
-/**
- * 폰의 보상형 광고 자리 (광고·카카오 계획 Task 6에서 애드몹 부품 `native/ads.ts`로 채운다).
- * 부품이 없는 껍데기(2.0.0)처럼 지금은 늘 null이라 광고 카드가 그려지지 않는다
- */
-export function nativeAds(_unitId: string): RewardedAds | null {
-  return null;
-}
-
-/** 폰의 카카오 로그인 자리 (같은 계획 Task 6에서 우리 부품 `KakaoLogin`의 `native/kakao.ts`로 채운다). 지금은 늘 null */
-export function nativeKakao(_appKey: string): KakaoAccountFns | null {
-  return null;
-}
+export { nativeKakao } from './kakao.ts';
 
 /**
  * 폰 앱 플랫폼(Capacitor) — @capacitor/*를 쓰는 유일한 곳.
