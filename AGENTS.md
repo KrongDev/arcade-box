@@ -16,7 +16,7 @@ npm run release -- --notes "<메모>"    # 묶음을 테스트·빌드·서명�
 npm run build:android                  # 스토어용 앱의 웹 (운영 키가 있는 맥에서만)
 npm run build:android:rehearsal        # 확인용 앱의 웹 (로컬 서버, 개발용 키)
 npm run catalog:snapshot               # 묶음에 넣는 처음 목록(src/catalog/builtin-catalog.json)을 서버 처음 자료에서 다시 만듦
-(cd server && npm run legal)           # docs/privacy-policy.md·terms.md를 고쳤으면 서버 페이지를 다시 만듦
+(cd server && npm run legal)           # docs/privacy-policy.md·terms.md·delete-account.md를 고쳤으면 서버 페이지를 다시 만듦
 ```
 
 매 작업의 끝: `npm test`, `npx tsc -b`, `npm run lint`가 통과한다. 서버를 고쳤으면 `cd server && npm test && npm run typecheck`도.

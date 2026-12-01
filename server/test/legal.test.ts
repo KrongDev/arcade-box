@@ -28,6 +28,18 @@ describe('약관 문서 → HTML', () => {
     assert.match(html, /<th>가<\/th><th>나<\/th>/);
     assert.match(html, /<td>A<br>B<\/td>/);
     assert.match(html, /<a href="\/privacy">방침<\/a>을 보세요/);
+    assert.match(renderInline('[계정 삭제 안내](delete-account.md)'), /^<a href="\/delete-account">계정 삭제 안내<\/a>$/);
+  });
+
+  it('계정 삭제 안내의 원본이 있고, 개인정보처리방침 6절과 이용약관 제10조가 그 페이지로 이어 준다', () => {
+    assert.ok(LEGAL_SOURCES.some((p) => p.path === '/delete-account'), 'LEGAL_SOURCES에 /delete-account');
+    const read = (doc: string) => readFileSync(new URL(`../../docs/${doc}`, import.meta.url), 'utf8');
+    const section = (markdown: string, start: string) => markdown.slice(markdown.indexOf(start), markdown.indexOf('\n## ', markdown.indexOf(start) + 1));
+    assert.match(section(read('privacy-policy.md'), '## 6.'), /\]\(delete-account\.md\)/);
+    assert.match(section(read('terms.md'), '## 제10조'), /\]\(delete-account\.md\)/);
+    // 시행일은 바꾸지 않는다
+    assert.match(read('privacy-policy.md'), /^시행일: 2026년 12월 8일$/m);
+    assert.match(read('terms.md'), /^시행일: 2026년 12월 8일$/m);
   });
 
   it('HTML을 이스케이프하고, 맨 주소와 이메일은 링크로 만든다', () => {
@@ -71,6 +83,32 @@ describe('약관 페이지 경로', () => {
     }
   });
 
+  it('GET /delete-account는 계정 삭제 안내를 준다: 앱·개발자 이름, 앱에서 지우는 법, 이메일로 요청하는 법, 지워지는 것과 남는 것·기간 (구글 플레이 요건)', async () => {
+    const res = await fetch(base + '/delete-account');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /text\/html; charset=utf-8/);
+    const html = await res.text();
+    assert.match(html, /<title>아케이드박스 계정 삭제 안내<\/title>/);
+    assert.match(html, /<h1>아케이드박스 계정 삭제 안내<\/h1>/, '스토어에 보이는 앱 이름');
+    assert.match(html, /geon/, '스토어에 보이는 개발자 이름');
+    // 요청하는 단계: 앱에서 (연결한 사람, 손님)
+    assert.match(html, /<strong>설정 › 계정 삭제<\/strong>/);
+    assert.match(html, /<strong>설정 › 내 기록 지우기<\/strong>/);
+    // 앱으로 지울 수 없을 때: 이메일과 함께 알려 줄 것
+    assert.match(html, /<a href="mailto:leegeondev@gmail\.com">leegeondev@gmail\.com<\/a>/);
+    assert.match(html, /사용자 번호/);
+    assert.match(html, /연결한 Google 계정/);
+    // 지워지는 것과 남는 것·기간 (개인정보처리방침 5절과 같게)
+    assert.match(html, /<h2>지워지는 것<\/h2>/);
+    assert.match(html, /<h2>남는 것과 기간<\/h2>/);
+    for (const want of ['로그인 수단', '접속 토큰', '코인', '산 게임과 아이템', '게임 기록', '순위표 기록', '보상 기록', '설정', '운영 기록', '무작위 사용자 번호', '현금 결제', '5년']) assert.ok(html.includes(want), want);
+    // 페이지끼리의 링크
+    assert.match(html, /<a href="\/privacy">/);
+    assert.match(html, /<a href="\/terms">/);
+    assert.match(html, /<nav>.*<a href="\/delete-account" aria-current="page">계정 삭제<\/a><\/nav>/);
+    for (const path of ['/privacy', '/terms']) assert.match(await (await fetch(base + path)).text(), /<a href="\/delete-account">/, path);
+  });
+
   it('테스터 모집 페이지(/test)는 그룹 가입·테스터 참여·설치 링크와 공유 미리보기 이미지를 준다', async () => {
     for (const path of ['/test', '/test/']) {
       const res = await fetch(base + path);
@@ -105,7 +143,7 @@ describe('약관 페이지 경로', () => {
       assert.equal(res.status, 200, path);
       assert.equal(res.headers.get('content-type'), 'image/png');
     }
-    for (const path of ['/test', '/privacy', '/terms']) {
+    for (const path of ['/test', '/privacy', '/terms', '/delete-account']) {
       const html = await (await fetch(base + path)).text();
       assert.match(html, /<link rel="icon" type="image\/png" sizes="32x32" href="\/favicon-32\.png">/, path);
       assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/, path);
@@ -117,6 +155,7 @@ describe('약관 페이지 경로', () => {
     for (const [path, type, maxAge] of [
       ['/privacy', 'text/html; charset=utf-8', 600],
       ['/terms', 'text/html; charset=utf-8', 600],
+      ['/delete-account', 'text/html; charset=utf-8', 600],
       ['/test', 'text/html; charset=utf-8', 600],
       ['/test/og.png', 'image/png', 86400],
       ['/favicon.ico', 'image/png', 604800],
