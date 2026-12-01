@@ -91,7 +91,7 @@ npm run release:keygen
 2. **깃허브 variable**: `BUNDLE_PUBLIC_KEY`(1의 공개 키), `GOOGLE_CLIENT_IDS`(2의 웹 클라이언트 ID), 필요하면 `ALLOWED_ORIGINS`, 배포 잠금을 푸는 `ALLOW_SERVER_V2_DEPLOY=yes` ([`docs/deploy.md`](deploy.md)).
 3. **개인정보처리방침·이용약관의 시행일**: 새 방침은 서버 v2를 배포해야 `/privacy`·`/terms`에 올라가고, 문서에는 "시행 7일 전부터 알려요"라고 적혀 있어요. 배포하는 날이 두 문서의 시행일보다 7일 넘게 앞서지 않으면 `docs/privacy-policy.md`·`docs/terms.md`의 시행일(과 약관 부칙)을 배포일 + 7일 뒤로 고치고 `cd server && npm run legal`을 돌려 커밋해요.
 4. **서버 v2 배포**: Actions → `서버 배포`. 새 DB면 `server/scripts/admin.sh seed --reason "처음 자료"`.
-5. **게임 가격**: 처음 자료는 임시로 3,000코인이에요. `server/scripts/admin.sh product list`로 보고 `price set …`으로 고쳐요 ([`server/README.md`](../server/README.md)).
+5. **게임 가격**: 처음 세 게임(핀볼, 지뢰찾기, 벽돌깨기)은 기본 게임이라 누구나 가져요 (값 없음). 뒤에 더하는 게임은 3,000코인에 팔아요 (`product add … --access purchase` 뒤 `price set <상품ID> COIN 3000`). 지금 값은 `server/scripts/admin.sh product list`로 봐요 ([`server/README.md`](../server/README.md)).
 6. **처음 묶음 N을 올리고 바로 내보내요**: `npm run release -- --notes "2.0.0 첫 묶음"` → `npm run release:publish -- <N> --reason "2.0.0 첫 묶음"`. 아직 v2 앱을 가진 사람이 없어서 테스터만 먼저 받게 할 까닭이 없어요.
 7. **스토어용 앱**: `ARCADE_BUNDLE_VERSION=<N>`으로 아래 '스토어용 앱 만들기'의 2·3을 해서 AAB를 만들고, 구글 플레이 콘솔의 비공개 테스트(또는 내부 테스트)에 올려요.
 8. **구글 로그인의 스토어 앱 클라이언트**: 처음 올리면 구글 플레이가 앱 서명 키를 만들어요. 그 SHA-1로 Android 클라이언트를 하나 더 만들어요 (준비 2의 4). 이것이 없으면 스토어에서 받은 앱의 구글 로그인이 되지 않아요.

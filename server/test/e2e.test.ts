@@ -114,16 +114,16 @@ test('묶음 받기 → 손님 등록 → 판 결과로 코인 벌기 → 출석
     assert.ok(dl.raw.equals(w.bundle));
     assert.equal(createHash('sha256').update(dl.raw).digest('hex'), live.sha256);
 
-    // 5. 코인으로 게임 사기. 답에는 게임의 버전이 없다
+    // 5. 처음 세 게임은 누구나 가진 기본 게임이라 값이 없다. 코인으로는 아이템을 산다. 답에는 게임의 버전이 없다
     const catalog = (await call(w.handler, 'GET', '/v2/catalog')).body as { games: Array<{ id: string; product: { id: string; price: { amount: number } | null } }> };
     const minesweeper = catalog.games.find((g) => g.id === 'minesweeper');
-    assert.deepEqual(minesweeper?.product.price, { currency: 'COIN', amount: 3000 });
-    const purchase = await call(w.handler, 'POST', '/v2/shop/purchase', { token: phone.token, body: { productId: 'game.minesweeper', idempotencyKey: key() } });
+    assert.equal(minesweeper?.product.price, null);
+    const purchase = await call(w.handler, 'POST', '/v2/shop/purchase', { token: phone.token, body: { productId: 'pinball.table.candy', idempotencyKey: key() } });
     assert.equal(purchase.status, 200, JSON.stringify(purchase.body));
     const bought = purchase.body as { balance: number; productId: string };
     assert.deepEqual(Object.keys(bought).sort(), ['balance', 'orderId', 'productId', 'replayed']);
     assert.equal(bought.balance, 3050 - 3000);
-    assert.equal(bought.productId, 'game.minesweeper');
+    assert.equal(bought.productId, 'pinball.table.candy');
 
     // 6. 개발용 로그인으로 연결
     const link = async (token: string, path = '/v2/auth/link') => {
@@ -142,13 +142,13 @@ test('묶음 받기 → 손님 등록 → 판 결과로 코인 벌기 → 출석
     const conflict = await link(tablet.token);
     assert.equal(conflict.status, 409);
     assert.equal(errorCode(conflict.body), 'link_conflict');
-    assert.deepEqual((conflict.body as { error: { account: unknown } }).error.account, { coins: 50, games: 1 });
+    assert.deepEqual((conflict.body as { error: { account: unknown } }).error.account, { coins: 50, games: 0 });
     const resolved = await link(tablet.token, '/v2/auth/link/resolve');
     assert.equal(resolved.status, 200);
     const tabletLogin = resolved.body as { userId: string; token: string };
     assert.equal(tabletLogin.userId, phone.userId);
     const meOnTablet = (await call(w.handler, 'GET', '/v2/me', { token: tabletLogin.token })).body as { userId: string; balance: number; owned: string[]; providers: string[] };
-    assert.deepEqual([meOnTablet.userId, meOnTablet.balance, meOnTablet.owned, meOnTablet.providers], [phone.userId, 50, ['game.minesweeper'], ['guest', 'google']]);
+    assert.deepEqual([meOnTablet.userId, meOnTablet.balance, meOnTablet.owned, meOnTablet.providers], [phone.userId, 50, ['pinball.table.candy'], ['guest', 'google']]);
     // 세션이 끝나도 기기 비밀값만으로 같은 계정에 다시 들어간다
     const again = (await call(w.handler, 'POST', '/v2/auth/guest', { body: { deviceSecret: tabletSecret } })).body as { userId: string; created: boolean };
     assert.deepEqual([again.userId, again.created], [phone.userId, false]);
