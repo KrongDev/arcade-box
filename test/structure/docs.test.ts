@@ -191,3 +191,17 @@ test('국외 이전: 방침은 기록을 두는 나라(미국, Google Cloud)와 
   assert.doesNotMatch(terms, /제13조의 이메일/);
   assert.match(terms.slice(terms.indexOf('## 부칙')), /개인정보/);
 });
+
+test('검토 1차: 공개 출시 날 애드몹 앱을 스토어와 잇고, 어드민 키가 이 앱의 것인지 보며, 끊을 수 없는 기다림을 빼는 명령과 국외 이전 근거가 표 전체에 닿는다', () => {
+  const release = read('docs/release.md');
+  const when = release.slice(release.indexOf('**스위치를 켜는 때**'));
+  // 광고 스위치를 켜기 전에 애드몹 앱을 구글 플레이 스토어 정보와 잇고 app-ads.txt 확인
+  assert.ok(when.indexOf('앱 스토어 세부정보') > -1 && when.indexOf('앱 스토어 세부정보') < when.indexOf('ads_enabled 1'), '스토어 연결이 광고 스위치보다 앞');
+  assert.match(release, /1674589[^\n]*어드민 키|어드민 키[^\n]*1674589/);
+  for (const path of ['docs/deploy.md', 'server/README.md']) assert.match(read(path), /account kakao-unlink-forget/, path);
+  const policy = read('docs/privacy-policy.md');
+  assert.match(policy, /4번 표의 국외 이전은 모두/);
+  assert.match(policy, /기다림에서 빼요/);
+  const terms = read('docs/terms.md');
+  assert.doesNotMatch(terms, /손님과 Google 계정은 따로 동의 화면 없이/);
+});

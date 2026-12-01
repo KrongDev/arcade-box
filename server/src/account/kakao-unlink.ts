@@ -116,6 +116,18 @@ export async function forgetKakaoUnlink(tx: Tx, subject: string): Promise<void> 
   await tx.delete(kakaoUnlinks).where(eq(kakaoUnlinks.subject, subject));
 }
 
+/**
+ * 운영자가 끊을 수 없는 기다림을 뺀다 (카카오 계정을 탈퇴해 카카오가 계속 오류로 답하는 것 등). 운영 기록의 해시(회원번호의 SHA-256)로 고른다.
+ * 뺐으면 참, 그 해시의 기다림이 없으면 거짓. 운영 기록과 같은 트랜잭션에서 부른다 (명령 `account kakao-unlink-forget`)
+ */
+export async function forgetKakaoUnlinkByHash(tx: Tx, subjectHash: string): Promise<boolean> {
+  const rows = await tx.select({ subject: kakaoUnlinks.subject }).from(kakaoUnlinks);
+  const match = rows.find((r) => sha256Hex(r.subject) === subjectHash);
+  if (!match) return false;
+  await tx.delete(kakaoUnlinks).where(eq(kakaoUnlinks.subject, match.subject));
+  return true;
+}
+
 /** 기다리는 끊기의 수: 모두, 그 가운데 5번 실패해 멈춘 것 */
 export async function countKakaoUnlinks(q: Q): Promise<{ waiting: number; gaveUp: number }> {
   const [row] = await q

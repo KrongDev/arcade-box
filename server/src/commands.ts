@@ -6,7 +6,7 @@ import { commands as adminCommands } from './admin/index.ts';
 import { commands as bundleCommands } from './bundle/index.ts';
 import { commands as entitlementCommands } from './entitlement/index.ts';
 import { commands as gameCommands } from './game/index.ts';
-import { kakaoUnlinkRetryCommand, kakaoUnlinks } from './kakao.ts';
+import { kakaoUnlinkForgetCommand, kakaoUnlinkRetryCommand, kakaoUnlinks } from './kakao.ts';
 import { commands as orderCommands } from './order/index.ts';
 import { commands as playCommands } from './play/index.ts';
 import { commands as productCommands } from './product/index.ts';
@@ -32,6 +32,7 @@ export function allCommands(db: Db, actor: string, env: Pick<Config, 'dataDir' |
     ...orderCommands(db, actor),
     ...viewCommands(db),
     kakaoUnlinkRetryCommand(db, actor, kakaoUnlinks(db, { kakaoAdminKey: env.kakaoAdminKey ?? null })),
+    kakaoUnlinkForgetCommand(db, actor),
     seedCommand(db, actor),
   ];
 }

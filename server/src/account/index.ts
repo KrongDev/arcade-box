@@ -3,7 +3,7 @@
  * 다른 도메인은 이 파일로만 가져온다 (테이블에 외래 키를 걸 때만 `schema.ts`).
  */
 export { deleteAccount, listDeletedUsers, removeDeletedUser, type DeletionPolicy } from './deletion.ts';
-export { countKakaoUnlinks, kakaoUnlinkApi, kakaoUnlinker, MAX_UNLINK_ATTEMPTS, type KakaoUnlink, type KakaoUnlinker, type UnlinkNote, type UnlinkRecorder, type UnlinkSummary } from './kakao-unlink.ts';
+export { countKakaoUnlinks, forgetKakaoUnlinkByHash, kakaoUnlinkApi, kakaoUnlinker, MAX_UNLINK_ATTEMPTS, type KakaoUnlink, type KakaoUnlinker, type UnlinkNote, type UnlinkRecorder, type UnlinkSummary } from './kakao-unlink.ts';
 export { issueNonce, linkIdentity, resolveLink, type Summarize } from './link.ts';
 export { routes, type AccountDeps } from './routes.ts';
 export type { AccountProvider, Provider, Settings } from './rules.ts';

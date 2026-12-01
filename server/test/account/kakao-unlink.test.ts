@@ -5,7 +5,7 @@ import { devVerifier, kakaoUnlinkApi, MAX_UNLINK_ATTEMPTS, type KakaoUnlink } fr
 import { kakaoUnlinks as kakaoUnlinksTable } from '../../src/account/schema.ts';
 import { setNumber } from '../../src/admin/index.ts';
 import { adminActions } from '../../src/admin/schema.ts';
-import { kakaoUnlinkRetryCommand, kakaoUnlinks } from '../../src/kakao.ts';
+import { kakaoUnlinkForgetCommand, kakaoUnlinkRetryCommand, kakaoUnlinks } from '../../src/kakao.ts';
 import { buildServer } from '../../src/server.ts';
 import { runCli } from '../../src/shared/cli/index.ts';
 import { sha256Hex } from '../../src/shared/crypto.ts';
@@ -423,6 +423,45 @@ test('어드민 키는 로그·응답·DB·운영 기록·명령 출력 어디�
     assert.ok(!result.includes(ADMIN_KEY), '응답과 명령 출력');
     assert.ok(!logged.includes(ADMIN_KEY), '로그');
     assert.ok(!JSON.stringify(await dumpAppSchema(db)).includes(ADMIN_KEY), 'DB (운영 기록 포함)');
+  } finally {
+    await close();
+  }
+});
+
+test('account kakao-unlink-forget: 끊을 수 없는 기다림(카카오 계정을 탈퇴함 등)을 운영 기록의 해시로 골라 빼고 운영 기록을 남긴다', async () => {
+  const { db, close } = await testDb();
+  try {
+    const failing = fakeUnlink(() => 'failed');
+    const { handler, unlinks } = await world(db, failing.unlink);
+    for (const sub of ['1000000001', '1000000002']) {
+      const u = await userWith(db, handler, [['kakao', sub]]);
+      await call(handler, 'DELETE', '/v2/me', { token: u.token });
+      await unlinks.settled();
+    }
+    // 어드민 키가 없어도 쓸 수 있다 (카카오를 부르지 않는다)
+    const command = [kakaoUnlinkForgetCommand(db, 'ops-kim')];
+    const hash = sha256Hex('1000000001');
+
+    // 까닭이나 해시가 없으면, 모르는 해시면 거절하고 아무것도 바꾸지 않는다
+    assert.equal(await runCli(['account', 'kakao-unlink-forget', '--hash', hash, '--yes'], command, fakeIo()), 1);
+    assert.equal(await runCli(['account', 'kakao-unlink-forget', '--reason', '카카오 탈퇴', '--yes'], command, fakeIo()), 1);
+    const unknown = fakeIo();
+    assert.equal(await runCli(['account', 'kakao-unlink-forget', '--hash', sha256Hex('9999999999'), '--reason', '카카오 탈퇴', '--yes'], command, unknown), 1);
+    assert.match(unknown.text(), /기다리는 끊기가 없어요/);
+    // 확인에 아니오라고 하면 그대로다
+    assert.equal(await runCli(['account', 'kakao-unlink-forget', '--hash', hash, '--reason', '카카오 탈퇴'], command, fakeIo(false)), 1);
+    assert.equal((await waiting(db)).length, 2);
+
+    const io = fakeIo();
+    assert.equal(await runCli(['account', 'kakao-unlink-forget', '--hash', hash, '--reason', '카카오 계정을 탈퇴해 끊을 수 없음', '--yes'], command, io), 0, io.text());
+    assert.deepEqual((await waiting(db)).map((r) => r.subject), ['1000000002'], '그 행만 빠진다');
+    const rows = await actions(db);
+    assert.deepEqual(
+      rows.map((r) => [r.actor, r.action, r.targetRef, r.reason]),
+      [['ops-kim', 'account.kakao_unlink_forget', hash, '카카오 계정을 탈퇴해 끊을 수 없음']],
+    );
+    assert.ok(!io.text().includes('1000000001') && !JSON.stringify(rows).includes('1000000001'), '회원번호는 출력·운영 기록에 없다');
+    assert.deepEqual(failing.calls, ['1000000001', '1000000002'], '카카오를 더 부르지 않는다');
   } finally {
     await close();
   }

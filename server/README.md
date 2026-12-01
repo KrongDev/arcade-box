@@ -87,7 +87,7 @@ server/scripts/admin.sh product list
 | 묶음 | 명령 |
 |---|---|
 | 상품 | `product add`, `product update`, `product list`, `product show`, `price set`, `price clear`, `sku set` |
-| 사용자 | `user find`, `user show` (잔액, 가진 것, 최근 코인 기록과 주문), `user tester <사용자> on\|off` (올리기만 한 앱 묶음을 먼저 받는 테스터), `account kakao-unlink-retry` (계정을 지울 때 끊지 못한 카카오 연결을 다시 끊기) |
+| 사용자 | `user find`, `user show` (잔액, 가진 것, 최근 코인 기록과 주문), `user tester <사용자> on\|off` (올리기만 한 앱 묶음을 먼저 받는 테스터), `account kakao-unlink-retry` (계정을 지울 때 끊지 못한 카카오 연결을 다시 끊기), `account kakao-unlink-forget --hash <해시>` (끊을 수 없는 기다림을 운영 기록의 해시로 골라 빼기) |
 | 지급 | `grant <사용자> <상품>`, `revoke <사용자> <상품>`, `coins adjust <사용자> <증감>` |
 | 게임 | `game add`, `game update`, `game list`, `board add`, `board update`, `board list` (게임을 보이게 하려면 `game update <게임> --status live`) |
 | 앱 묶음 | `app add-version`, `app publish`, `app withdraw`, `app rollback`, `app list` |
@@ -119,6 +119,7 @@ server/scripts/admin.sh product list
 node src/cli.ts config set ads_enabled 1 --reason "구글 플레이 공개 출시"
 node src/cli.ts config set kakao_login_enabled 1 --reason "새 개인정보처리방침 시행일"
 node src/cli.ts account kakao-unlink-retry --reason "어드민 키를 넣음"
+node src/cli.ts account kakao-unlink-forget --hash <운영 기록의 target_ref> --reason "카카오 계정을 탈퇴해 끊을 수 없음"
 ```
 
 ### 앱 묶음 올리기
