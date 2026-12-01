@@ -25,10 +25,12 @@ export const STORAGE_KEYS = {
  * - 401: 세션이 끝났는데 다시 받기도 실패했다 (연결이 잠깐 끊김 등). 판을 버리면 번 코인을 잃으니 남긴다
  * - JSON이 아닌 답(`bad_response`): 공용 와이파이 로그인 페이지 같은 것이라 서버의 거절이 아니다
  * - ApiError가 아닌 실패: 무엇인지 모르니 버리지 않는다
+ * - 광고 보상의 하루 한도(429 daily_limit)는 429여도 규칙 거절이다: 다시 보내도 오늘은 받지 않는다 (대기열을 막지 않게 버린다)
  */
 export function keepForRetry(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true;
   if (error.code === 'network' || error.code === 'bad_response') return true;
+  if (error.status === 429 && error.code === 'daily_limit') return false;
   if (error.status === 401 || error.status === 408 || error.status === 429) return true;
   return !(error.status >= 400 && error.status < 500);
 }
@@ -51,6 +53,8 @@ export function sendOp(api: ApiClient, op: QueueOp): Promise<unknown> {
       return api.put('/v2/me/settings', op.patch, auth);
     case 'equip':
       return api.put('/v2/me/equipped', { productId: op.productId }, auth);
+    case 'ad_reward':
+      return api.post('/v2/me/ad-reward', { idempotencyKey: op.key }, auth);
   }
 }
 

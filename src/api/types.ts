@@ -117,6 +117,14 @@ export interface AttendanceAnswer {
   replayed: boolean;
 }
 
+/** `POST /v2/me/ad-reward` — left는 받은 뒤 오늘 남은 횟수 */
+export interface AdRewardAnswer {
+  coins: number;
+  balance: number;
+  left: number;
+  replayed: boolean;
+}
+
 /** `PUT /v2/me/settings` */
 export interface SettingsAnswer {
   settings: { sound: boolean; haptic: boolean };

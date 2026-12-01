@@ -2,6 +2,7 @@ import type { RunReport } from '../games/contract.ts';
 
 /**
  * 보내기 대기열 (스펙 5.7, 표 K12). 판 결과·설정·장착은 기기에 먼저 반영하고 여기에 쌓아 서버로 차례로 보낸다.
+ * 끝까지 본 광고의 보상도 여기로 보낸다 (광고·카카오 설계 5.1: 끊겨도 같은 키로 남았다가 연결되면 한 번만).
  * 대기열은 기기에 저장돼서 앱을 껐다 켜거나 연결이 끊겨도 남는다.
  *
  * - 판에는 대기열에 넣을 때 한 번 만든 요청 키가 붙어 함께 저장된다. 다시 보낼 때도, 앱을 껐다 켠 뒤에도 같은 키라서
@@ -32,7 +33,14 @@ export type QueueOp =
       value: number | null;
     }
   | { kind: 'settings'; patch: { sound?: boolean; haptic?: boolean } }
-  | { kind: 'equip'; gameId: string; slot: string; productId: string };
+  | { kind: 'equip'; gameId: string; slot: string; productId: string }
+  | {
+      kind: 'ad_reward';
+      /** 다시 보내도 한 번만 받게 하는 요청 키. 광고를 끝까지 본 때 한 번 만든다 */
+      key: string;
+      /** 받을 것으로 보여 준 코인 (내 상태의 adRewardCoins). 서버에 보내지 않고 "연결되면 +100"에만 쓴다 */
+      coins: number;
+    };
 
 /** 연결 문제로 실패할 때마다 늘려 가는 다시 보내기 간격 (지금 앱과 같다) */
 export const RETRY_DELAYS: readonly number[] = [3000, 10000, 30000, 60000, 300000];
@@ -42,7 +50,7 @@ export const TOO_FAST_DELAY_MS = 3500;
 
 export interface QueueState {
   size: number;
-  /** 남은 판의 expected 합: 화면의 "아직 못 보낸 코인" */
+  /** 남은 판의 expected와 광고 보상의 coins 합: 화면의 "아직 못 보낸 코인" */
   pendingCoins: number;
   /** 지금 서버에 보내는 중 */
   sending: boolean;
@@ -124,6 +132,10 @@ function readOp(v: unknown): QueueOp | null {
       if (typeof gameId !== 'string' || typeof slot !== 'string' || typeof productId !== 'string' || !gameId || !slot || !ID.test(productId)) return null;
       return { kind: 'equip', gameId, slot, productId };
     }
+    case 'ad_reward': {
+      if (typeof v.key !== 'string' || !KEY.test(v.key) || !isCount(v.coins)) return null;
+      return { kind: 'ad_reward', key: v.key, coins: v.coins };
+    }
     default:
       return null;
   }
@@ -201,9 +213,16 @@ export class SyncQueue {
     } catch {
       return false;
     }
-    // 이번 실행에서 넣은 판과 키가 같은 것은 겹친 것이다
-    const keys = new Set(this.items.flatMap((o) => (o.kind === 'run' ? [o.key] : [])));
-    this.items = [...stored.filter((o) => o.kind !== 'run' || !keys.has(o.key)), ...this.items];
+    // 이번 실행에서 넣은 판·광고 보상과 키가 같은 것은 겹친 것이다
+    const keyOf = (o: QueueOp) => (o.kind === 'run' || o.kind === 'ad_reward' ? o.key : null);
+    const keys = new Set(this.items.map(keyOf).filter((k) => k !== null));
+    this.items = [
+      ...stored.filter((o) => {
+        const key = keyOf(o);
+        return key === null || !keys.has(key);
+      }),
+      ...this.items,
+    ];
     this.loaded = true;
     this.changed();
     return true;
@@ -315,7 +334,10 @@ export class SyncQueue {
 
   state(): QueueState {
     let pendingCoins = 0;
-    for (const op of this.items) if (op.kind === 'run') pendingCoins += op.expected;
+    for (const op of this.items) {
+      if (op.kind === 'run') pendingCoins += op.expected;
+      else if (op.kind === 'ad_reward') pendingCoins += op.coins;
+    }
     return { size: this.items.length, pendingCoins, sending: this.inflight !== null, waiting: this.waiting };
   }
 

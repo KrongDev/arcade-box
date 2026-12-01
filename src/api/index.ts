@@ -2,6 +2,7 @@ export { base64url, createApiClient, DEFAULT_TIMEOUT_MS, newKey, randomBytes } f
 export type { ApiClient, ApiClientDeps, RequestOpts } from './client.ts';
 export { ApiError } from './errors.ts';
 export type {
+  AdRewardAnswer,
   AttendanceAnswer,
   Catalog,
   CatalogGame,

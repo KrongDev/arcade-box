@@ -132,15 +132,21 @@ export function readMe(raw: unknown): Me | null {
 
 /**
  * 아직 못 보낸 설정과 장착을 내 상태 위에 얹는다 (기기에 먼저 반영한 것이 서버 값에 덮이지 않게).
- * 판은 얹지 않는다: 못 보낸 코인은 잔액에 미리 더하지 않고 따로 보여 주며 (스펙 5.7), 기록은 play가 기기 기록과 합친다.
+ * 못 보낸 광고 보상은 오늘 남은 횟수에서 뺀다 (끝까지 본 광고는 이미 쓴 몫이다).
+ * 판과 광고 보상의 코인은 잔액에 얹지 않는다: 못 보낸 코인은 잔액에 미리 더하지 않고 대기열의 pendingCoins로 따로 보여 주며 (스펙 5.7),
+ * 기록은 play가 기기 기록과 합친다.
  */
 export function overlayPending(me: Me, ops: readonly QueueOp[]): Me {
   let { settings, equipped } = me;
+  let ads = 0;
   for (const op of ops) {
     if (op.kind === 'settings') settings = { ...settings, ...op.patch };
     else if (op.kind === 'equip') equipped = [...equipped.filter((e) => !(e.gameId === op.gameId && e.slot === op.slot)), { gameId: op.gameId, slot: op.slot, productId: op.productId }];
+    else if (op.kind === 'ad_reward') ads++;
   }
-  return settings === me.settings && equipped === me.equipped ? me : { ...me, settings, equipped };
+  if (settings === me.settings && equipped === me.equipped && ads === 0) return me;
+  const rewards = ads === 0 ? me.rewards : { ...me.rewards, adRewardsLeft: Math.max(0, me.rewards.adRewardsLeft - ads) };
+  return { ...me, settings, equipped, rewards };
 }
 
 /** refreshMe가 대기열에서 보는 만큼 */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SECRET_KEYS } from '../../src/account/index.ts';
-import type { AttendanceAnswer, Catalog, CatalogGame, CatalogProduct, EquipAnswer, Me, RunAnswer, SessionGrant, SettingsAnswer } from '../../src/api/index.ts';
+import type { AdRewardAnswer, AttendanceAnswer, Catalog, CatalogGame, CatalogProduct, EquipAnswer, Me, RunAnswer, SessionGrant, SettingsAnswer } from '../../src/api/index.ts';
 import { recordOf, playStore } from '../../src/play/index.ts';
 import { refreshMe, STORAGE_KEYS, TOO_FAST_DELAY_MS } from '../../src/sync/index.ts';
 import { walletStore } from '../../src/wallet/index.ts';
@@ -205,6 +205,7 @@ const CATALOG_KEYS = { serverDate: 1, features: 1, games: 1, products: 1 } satis
 const GAME_KEYS = { id: 1, name: 1, description: 1, iconUrl: 1, sortOrder: 1, productId: 1, product: 1, boards: 1 } satisfies Record<keyof CatalogGame, 1>;
 const PRODUCT_KEYS = { id: 1, kind: 1, name: 1, description: 1, iconUrl: 1, gameId: 1, slot: 1, access: 1, prices: 1 } satisfies Record<keyof CatalogProduct, 1>;
 const ATTENDANCE_KEYS = { coins: 1, balance: 1, replayed: 1 } satisfies Record<keyof AttendanceAnswer, 1>;
+const AD_REWARD_KEYS = { coins: 1, balance: 1, left: 1, replayed: 1 } satisfies Record<keyof AdRewardAnswer, 1>;
 const SESSION_KEYS = { userId: 1, token: 1, expiresAt: 1 } satisfies Record<keyof SessionGrant, 1>;
 const keys = (o: object) => Object.keys(o).sort();
 const typeKeys = (o: object) => Object.keys(o).sort();
@@ -237,6 +238,9 @@ test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다',
 
     const attendance = (await w.ask('POST', '/v2/me/attendance', { idempotencyKey: 'shape-check-2' })).body as AttendanceAnswer;
     assert.deepEqual(keys(attendance), typeKeys(ATTENDANCE_KEYS));
+    assert.equal((await w.admin(['config', 'set', 'ads_enabled', '1', '--reason', '시험', '--yes'])).code, 0);
+    const adReward = (await w.ask('POST', '/v2/me/ad-reward', { idempotencyKey: 'shape-check-3' })).body as AdRewardAnswer;
+    assert.deepEqual(keys(adReward), typeKeys(AD_REWARD_KEYS));
     const settings = (await w.ask('PUT', '/v2/me/settings', { sound: false })).body as SettingsAnswer;
     assert.deepEqual(keys(settings), ['settings']);
     const equip = (await w.ask('PUT', '/v2/me/equipped', { productId: 'pinball.ball.silver' })).body as EquipAnswer;

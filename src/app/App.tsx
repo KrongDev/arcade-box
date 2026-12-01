@@ -6,7 +6,7 @@ import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
 import { fetchLeaderboard } from '../play/index.ts';
 import { LeaderboardScreen, type BoardTab } from '../play/LeaderboardScreen.tsx';
-import { claimAttendance } from '../reward/index.ts';
+import { claimAttendance, rewardStore, watchAdForCoins } from '../reward/index.ts';
 import { platform } from '../platform';
 import { settingsStore } from '../settings/index.ts';
 import { syncStatusOf } from '../settings/index.ts';
@@ -197,6 +197,26 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
     if (result.kind === 'done' || result.kind === 'already') void services.refreshMe();
     return result;
   }, [services]);
+  // 광고 보고 코인 받기 (광고·카카오 설계 5.1): 광고 부품이 없으면(브라우저, 2.0.0) null이라 카드가 없다.
+  // 광고는 카드가 처음 보일 때 한 번, 본 뒤에 다시 미리 불러 둔다 (실패하면 다음에 카드가 보일 때 다시)
+  const adsPrepared = useRef(false);
+  const prepareAds = useCallback(() => {
+    const ads = platform.ads;
+    if (!ads || adsPrepared.current) return;
+    adsPrepared.current = true;
+    void ads.prepare().catch(() => {
+      adsPrepared.current = false;
+    });
+  }, []);
+  const watchAd = useMemo(() => {
+    const ads = platform.ads;
+    if (!ads) return null;
+    return async () => {
+      const result = await watchAdForCoins({ ads, queue: services.queue, newKey: services.newKey, coins: rewardStore.get().adRewardCoins });
+      void ads.prepare().catch(() => undefined);
+      return result;
+    };
+  }, [services]);
   // 메인 화면이나 상점을 열 때: 목록을 받은 지 10분이 넘었으면 다시 받는다
   const onHomeShow = useCallback(() => void services.refreshCatalogIfStale(), [services]);
   const enqueue = useCallback((op: QueueOp) => services.queue.enqueue(op), [services]);
@@ -270,6 +290,8 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
               onOpenSettings={() => setScreen({ kind: 'settings' })}
               onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
               claimAttendance={claim}
+              watchAd={watchAd}
+              prepareAds={prepareAds}
               purchaseDeps={purchaseDeps}
               newKey={services.newKey}
               onShow={onHomeShow}
