@@ -174,3 +174,20 @@ test('docs/android.md: 앱 콘텐츠의 광고는 "예"(보상형)이고, AGENTS
   assert.match(agents, /카카오 로그인/);
   assert.match(agents, /애드몹/);
 });
+
+test('국외 이전: 방침은 기록을 두는 나라(미국, Google Cloud)와 근거(제28조의8 제1항 제3호), 카카오 동의 화면의 국외 이전 동의를 적고, 약관은 개인정보 조항에 같은 것을 적는다', () => {
+  const policy = read('docs/privacy-policy.md');
+  assert.match(policy, /\| 기록을 두는 곳 \| 운영자 서버 \(미국, Google Cloud\)/);
+  assert.match(policy, /제28조의8 제1항 제3호/);
+  assert.match(policy, /\(필수\) 개인정보 국외이전 제3자 제공 동의/);
+  // 닉네임은 묻지 않는다 (카카오 앱에서 '이용 중 동의'로 둠): "선택 동의" 설명이 없다
+  assert.doesNotMatch(policy, /선택 동의/);
+  const terms = read('docs/terms.md');
+  const article = terms.slice(terms.indexOf('## 제11조 (개인정보)'), terms.indexOf('\n## 제12조'));
+  assert.ok(article.length > 0, '제11조 (개인정보)가 있다');
+  for (const want of ['개인정보처리방침', '미국', 'Google Cloud', '국외 이전', '카카오 동의 화면']) assert.ok(article.includes(want), want);
+  // 조를 하나 더해 문의는 제14조가 됐다: 본문이 가리키는 조도 같다
+  assert.match(terms, /## 제14조 \(문의\)/);
+  assert.doesNotMatch(terms, /제13조의 이메일/);
+  assert.match(terms.slice(terms.indexOf('## 부칙')), /개인정보/);
+});

@@ -10,6 +10,7 @@ import { RuleError } from '../../src/shared/errors.ts';
 import { fakeClock } from '../helpers/clock.ts';
 import { testDb } from '../helpers/db.ts';
 import { call } from '../helpers/http.ts';
+import { dumpAppSchema } from '../helpers/scan.ts';
 import { googleKit, KAKAO_APP_KEY, kakaoKit, loginGuest, noPolicy, testConfig, TTL_DAYS } from './helpers.ts';
 
 const START = '2026-12-01T03:00:00.000Z';
@@ -177,5 +178,39 @@ test('chooseVerifier: 카카오는 KAKAO_APP_KEYS로 확인하고, 개발용 로
     } finally {
       await close();
     }
+  }
+});
+
+test('닉네임·이메일이 든 카카오 토큰으로 잇고 이어 해도 서버에는 회원번호만 남는다 (DB 전체와 로그에 닉네임·이메일이 없다)', async () => {
+  const { db, close } = await testDb();
+  const logged: string[] = [];
+  const saved = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+  const keep = (...args: unknown[]) => void logged.push(args.map(String).join(' '));
+  Object.assign(console, { log: keep, warn: keep, error: keep, info: keep });
+  try {
+    await db.transaction((tx) => setNumber(tx, 'kakao_login_enabled', 1));
+    const clock = fakeClock(START);
+    const handler = buildServer({ db, config: testConfig, now: clock, verify });
+    // 운영자의 카카오 앱은 닉네임을 '이용 중 동의'로 두어 묻지 않지만, 동의한 사람의 토큰에는 들어올 수 있다
+    const profile = { nickname: '라이언닉네임', picture: 'https://k.kakaocdn.net/ryan.jpg', email: 'ryan@kakao.example' };
+    const first = await loginGuest(db, new Date(START));
+    const linked = await call(handler, 'POST', '/v2/auth/link', { token: first.token, body: { provider: 'kakao', idToken: await kakaoToken(db, first.userId, new Date(START), '3141592653', profile) } });
+    assert.equal(linked.status, 200, JSON.stringify(linked.body));
+
+    // 다른 기기(새 손님)에서 같은 카카오로: 충돌 → 이어 하기
+    const second = await loginGuest(db, new Date(START));
+    const idToken = await kakaoToken(db, second.userId, new Date(START), '3141592653', profile);
+    assert.equal((await call(handler, 'POST', '/v2/auth/link', { token: second.token, body: { provider: 'kakao', idToken } })).status, 409);
+    assert.equal((await call(handler, 'POST', '/v2/auth/link/resolve', { token: second.token, body: { provider: 'kakao', idToken } })).status, 200);
+
+    const everything = JSON.stringify(await dumpAppSchema(db));
+    for (const secret of Object.values(profile)) {
+      assert.ok(!everything.includes(secret), `DB에 ${secret}이 남았다`);
+      assert.ok(!logged.join('\n').includes(secret), `로그에 ${secret}이 남았다`);
+    }
+    assert.ok(everything.includes('3141592653'), '회원번호는 남는다');
+  } finally {
+    Object.assign(console, saved);
+    await close();
   }
 });
