@@ -8,8 +8,8 @@ import { accountStore } from './store.ts';
  * - 연결: 대기열 비우기 → `POST /v2/auth/nonce` → 구글 로그인 창(받은 nonce로) → `POST /v2/auth/link`
  * - 이어 하기(충돌에서 "Google 계정 기록으로 이어 하기"): 대기열 멈춤 → `POST /v2/auth/link/resolve` → 새 세션 →
  *   기기의 보관 자료와 대기열 비우기 → 내 상태 다시 받기. 고르기 전에는 아무것도 바꾸지 않는다. 두 기록을 합치지 않는다
- * - 로그아웃: 대기열 비우기(못 보낸 판이 그 계정에 들어간 다음에) → 멈춤 → `POST /v2/auth/logout` → 세션과 비밀값 지움 →
- *   기기 비우기 → 새 손님
+ * - 로그아웃: 대기열 비우기(못 보낸 판이 그 계정에 들어간 다음에) → 멈춤 → `POST /v2/auth/logout` → 구글 로그아웃(기다리지 않음) →
+ *   세션과 비밀값 지움 → 기기 비우기 → 새 손님
  * - 삭제: 멈춤 → `DELETE /v2/me` → 같은 차례 (버리는 것이라 대기열을 비우지 않는다)
  *
  * 서버가 받았다고 답한 뒤에야 기기의 것을 지운다. 답을 못 받으면 아무것도 지우지 않는다 (c3).
@@ -41,6 +41,8 @@ export type LinkResult =
   | { kind: 'unavailable' }
   /** 이 폰에 Google 계정이 없다 (기다려도 안 된다: 폰 설정에서 계정을 더해야 한다) */
   | { kind: 'noAccount' }
+  /** 구글 로그인 창이 사용자가 닫지 않았는데 실패했다 (Google Play 서비스가 설정 오류를 취소로 알린 것 등) */
+  | { kind: 'googleFailed' }
   /** 못 보낸 판을 판 사이 3초 규칙에 맞춰 보내다가 30초가 지났다. 잠시 뒤 다시 하면 된다 */
   | { kind: 'slow' }
   | { kind: 'error' };
@@ -79,6 +81,8 @@ export interface LinkDeps {
   };
   /** 못 쓰는 곳이면 null (화면은 버튼을 숨긴다) */
   googleSignIn: GoogleSignIn | null;
+  /** 구글 로그인 부품이 기억한 로그인 상태를 지운다 (platform.googleSignOut). 부품을 쓰지 않는 곳이면 null */
+  googleSignOut: (() => Promise<void>) | null;
   /** 기기의 보관 자료와 대기열을 비운다 (sync의 resetLocal) */
   resetLocal(): Promise<void>;
   refreshMe(): Promise<boolean>;
@@ -144,8 +148,26 @@ async function drainAndPause(deps: LinkDeps, progress?: (p: AccountProgress) => 
   return 'offline';
 }
 
-/** 서버가 앞 계정을 끝냈다 (로그아웃, 삭제): 세션과 비밀값, 기기의 보관 자료와 대기열을 비우고 새 손님이 된다 */
+/**
+ * 구글 로그인 부품의 로그인 상태를 지운다: 다음 로그인에서 계정을 다시 고를 수 있게.
+ * 기다리지 않는다. 실패하거나 끝나지 않아도 로그아웃·삭제는 끝난다 (서버에서는 이미 끝났다)
+ */
+function forgetGoogle(deps: LinkDeps): void {
+  const signOut = deps.googleSignOut;
+  if (!signOut) return;
+  try {
+    void signOut().catch(() => undefined);
+  } catch {
+    // 부품이 곧바로 던져도 이어 간다
+  }
+}
+
+/**
+ * 서버가 앞 계정을 끝냈다 (로그아웃, 삭제): 구글 로그인 상태를 지우고, 세션과 비밀값, 기기의 보관 자료와 대기열을 비우고 새 손님이 된다.
+ * 삭제도 구글 로그인 상태를 지운다: 연결이 서버에서 지워졌으니 이 폰이 그 계정을 기억할 까닭이 없다 (손님의 "내 기록 지우기"에서는 지울 것이 없어 아무 일도 없다)
+ */
 async function becomeNewGuest(deps: LinkDeps, resume: () => void): Promise<void> {
+  forgetGoogle(deps);
   try {
     await deps.session.reset().catch(() => undefined);
     await deps.resetLocal();
@@ -176,9 +198,9 @@ export async function linkGoogle(deps: LinkDeps, progress?: (p: AccountProgress)
   try {
     signed = await signIn(nonce);
   } catch (error) {
-    // 오류의 글은 버린다 (부품이 넣은 글에 무엇이 들었는지 모른다). 설정이 빈 것만 가른다
+    // 오류의 글은 버린다 (부품이 넣은 글에 무엇이 들었는지 모른다). 설정이 빈 것과 계정이 없는 것만 가르고 나머지는 로그인 창의 실패다
     const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-    return { kind: code === 'not_configured' ? 'unavailable' : code === 'no_account' ? 'noAccount' : 'error' };
+    return { kind: code === 'not_configured' ? 'unavailable' : code === 'no_account' ? 'noAccount' : 'googleFailed' };
   }
   if (signed === 'canceled') return { kind: 'canceled' };
   // 이어 하기에 같은 토큰을 다시 보낸다. 끝나면(이어 하기가 되거나 이 결과를 버리면) 놓는다

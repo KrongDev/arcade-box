@@ -212,6 +212,7 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
       session: services.session,
       queue: services.queue,
       googleSignIn: platform.googleSignIn,
+      googleSignOut: platform.googleSignOut,
       resetLocal: () => resetLocal({ storage: services.storage, queue: services.queue }),
       refreshMe: () => services.refreshMe(),
     }),

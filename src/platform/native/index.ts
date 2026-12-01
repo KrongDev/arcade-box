@@ -8,7 +8,7 @@ import type { HapticKind, KeyValueStore, Platform } from '../types.ts';
 import { secureSecrets } from './secrets.ts';
 import { nativeUpdater } from './updater.ts';
 
-export { nativeGoogleSignIn } from './google.ts';
+export { nativeGoogleSignIn, nativeGoogleSignOut } from './google.ts';
 
 /**
  * 폰 앱 플랫폼(Capacitor) — @capacitor/*를 쓰는 유일한 곳.
@@ -122,6 +122,7 @@ export function createNativePlatform(kind: 'android' | 'ios'): Platform {
 
     // 켤 때 설정값을 받아 정한다 (platform/index.ts의 configureGoogleSignIn)
     googleSignIn: null,
+    googleSignOut: null,
 
     updater: nativeUpdater,
   };

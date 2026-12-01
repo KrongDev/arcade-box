@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { devGoogleSignIn } from '../../src/platform/dev-google.ts';
-import { googleSignInWith, type GooglePlugin } from '../../src/platform/google.ts';
+import { googleSignInWith, googleSignOutWith, type GooglePlugin } from '../../src/platform/google.ts';
 
 /**
  * 구글 로그인 창 (스펙 5.4·5.6). 폰은 `@capawesome/capacitor-google-sign-in`을 `native/google.ts`가 이 틀에 넣어 쓴다.
@@ -17,6 +17,9 @@ function fakePlugin(over: Partial<GooglePlugin> = {}) {
     async signIn(opts) {
       calls.push(`signIn ${opts?.nonce}`);
       return { idToken: 'header.payload.sig', userId: 'g-1', email: 'someone@example.com', displayName: '누군가', givenName: null, familyName: null, imageUrl: null };
+    },
+    async signOut() {
+      calls.push('signOut');
     },
     ...over,
   };
@@ -89,4 +92,46 @@ test('폰: 폰에 Google 계정이 없으면(NO_CREDENTIAL_AVAILABLE) code가 no
     },
   });
   await assert.rejects(googleSignInWith(none.plugin, 'id')('n'), (err: Error & { code?: string }) => err.code === 'no_account');
+});
+
+/** 부품이 SIGN_IN_CANCELED에 싣는 글로 창을 띄운다 */
+function canceledWith(message: string) {
+  return fakePlugin({
+    async signIn() {
+      throw Object.assign(new Error(message), { code: 'SIGN_IN_CANCELED' });
+    },
+  });
+}
+
+test('폰: 사용자가 직접 닫은 취소는 canceled다 (부품·Credential Manager가 그때 주는 글)', async () => {
+  // 부품 0.1.4 GoogleSignIn.java createSignInCanceledException: 글이 비면 "The user canceled the sign-in flow."
+  // credentials-play-services-auth 1.5.0 (안드로이드 14 아래): 창이 RESULT_CANCELED로 닫히면 "activity is cancelled by the user."
+  // 안드로이드 14 이상 Credential Manager: 고르는 창을 닫으면 "User cancelled the selector"
+  for (const message of ['The user canceled the sign-in flow.', 'activity is cancelled by the user.', 'User cancelled the selector', '']) {
+    assert.equal(await googleSignInWith(canceledWith(message).plugin, 'id')('n'), 'canceled', message);
+  }
+});
+
+test('폰: 설정 오류처럼 사용자가 닫지 않았는데 취소로 온 것은 sign_in_failed로 던지고 부품의 글은 버린다', async () => {
+  // 11-30 확인: Android OAuth 클라이언트가 없을 때 Google Play 서비스가 "[16] Account reauth failed."로 끝내고 부품은 SIGN_IN_CANCELED로 줬다
+  for (const message of ['[16] Account reauth failed.', '16: someone@example.com 계정을 다시 인증하지 못했어요']) {
+    await assert.rejects(googleSignInWith(canceledWith(message).plugin, 'id')('n'), (err: Error & { code?: string }) => {
+      assert.equal(err.code, 'sign_in_failed', message);
+      assert.ok(!err.message.includes('example.com') && !err.message.includes('reauth'), '부품의 글을 싣지 않는다');
+      return true;
+    });
+  }
+});
+
+test('폰: 구글 로그아웃은 부품의 signOut을 부른다. 실패하면 부품의 글을 버리고 던진다', async () => {
+  const { plugin, calls } = fakePlugin();
+  await googleSignOutWith(plugin)();
+  assert.deepEqual(calls, ['signOut']);
+
+  const broken = fakePlugin({
+    async signOut() {
+      throw new Error('someone@example.com 상태를 지우지 못함');
+    },
+  });
+  await assert.rejects(googleSignOutWith(broken.plugin)(), (err: Error) => !err.message.includes('example.com'));
 });
