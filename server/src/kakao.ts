@@ -14,7 +14,9 @@ import { RuleError } from './shared/errors.ts';
 const SERVER_ACTOR = 'server';
 
 /**
- * 끊기를 그만두거나 미룬 것을 운영 기록(`admin_actions`)에 남긴다. 회원번호 대신 그 SHA-256만 `target_ref`에 적는다.
+ * 끊기를 그만두거나 미룬 것을 운영 기록(`admin_actions`)에 남긴다. `target_ref`에는 회원번호 대신 그 SHA-256을 적는다.
+ * 이 해시는 가리는 값이 아니다: 회원번호는 자릿수가 적은 숫자라 모든 값을 해시해 보면 쉽게 되돌릴 수 있다.
+ * 기다림 표(`kakao_unlinks`)의 행과 맞춰 보려는 값이고, 운영 기록은 운영자만 본다.
  * 어드민 키와 카카오의 응답은 받지도 않는다.
  */
 export const recordKakaoUnlink: UnlinkRecorder = async (tx, note) => {

@@ -13,11 +13,16 @@ import { kakaoUnlinks, userIdentities } from './schema.ts';
  * 5번 실패하면 저절로는 더 하지 않고 운영 기록에 남긴다. 명령은 그것도 다시 해 본다.
  */
 
-/** 카카오 연결 끊기 한 번. 끊었으면 'done', 못 끊었으면(카카오의 오류, 연결 문제, 시간 초과) 'failed'. 던지지 않는다 */
+/** 카카오 연결 끊기 한 번. 끊었으면(이미 끊겨 있었으면) 'done', 못 끊었으면(카카오의 오류, 연결 문제, 시간 초과) 'failed'. 던지지 않는다 */
 export type KakaoUnlink = (sub: string) => Promise<'done' | 'failed'>;
 
 /** 카카오 개발자 문서 '연결 해제'의 서비스 앱 어드민 키 방식 */
 const KAKAO_UNLINK_URL = 'https://kapi.kakao.com/v1/user/unlink';
+/**
+ * 카카오 개발자 문서 '에러 코드'의 -101(HTTP 400): 해당 앱에 카카오계정 연결이 완료되지 않은 사용자.
+ * 사용자가 카카오 쪽에서 먼저 연결을 끊었으면 이 답이 온다. 끊을 것이 없으니 끊은 것으로 본다.
+ */
+const NOT_LINKED_CODE = -101;
 /** 카카오의 답을 기다리는 시간. 계정 삭제의 응답은 이것을 기다리지 않는다 */
 const UNLINK_TIMEOUT_MS = 5_000;
 /** 이만큼 실패하면 저절로는 더 해 보지 않는다 */
@@ -29,9 +34,22 @@ const BATCH = 20;
 /** 명령이 한 번에 해 보는 가장 많은 수 (보통은 몇 개뿐이다) */
 const MANUAL_LIMIT = 500;
 
+/** 카카오 오류 본문(`{"msg": …, "code": -101}`)의 숫자 `code`만 꺼낸다. 모양이 다르면 null. 본문의 다른 것은 보지 않는다 */
+function kakaoErrorCode(body: string): number | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const code = (parsed as { code?: unknown }).code;
+    return typeof code === 'number' ? code : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 운영 구현: 어드민 키로 카카오의 연결 해제 API를 부른다.
  * 어드민 키와 카카오의 응답 본문은 로그·오류 글에 남기지 않는다. 실패하면 HTTP 상태나 오류의 종류만 남긴다 (회원번호도 남기지 않는다).
+ * 이미 끊긴 사용자(HTTP 400, 오류 코드 -101)는 끊은 것으로 본다. 오류 본문에서는 숫자 `code`만 읽는다.
  * `fetch`와 `timeoutMs`는 테스트가 바꿔 넣는다.
  */
 export function kakaoUnlinkApi(adminKey: string, opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): KakaoUnlink {
@@ -45,9 +63,13 @@ export function kakaoUnlinkApi(adminKey: string, opts: { fetch?: typeof fetch; t
         body: new URLSearchParams({ target_id_type: 'user_id', target_id: sub }).toString(),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      // 본문은 읽어서 버린다 (연결을 놓아 주려고). 내용은 어디에도 쓰지 않는다
-      await res.arrayBuffer().catch(() => undefined);
+      // 본문은 끝까지 읽는다 (연결을 놓아 주려고). 오류의 숫자 코드 말고는 어디에도 쓰지 않는다
+      const body = await res.text().catch(() => '');
       if (res.ok) return 'done';
+      if (res.status === 400 && kakaoErrorCode(body) === NOT_LINKED_CODE) {
+        console.warn('[kakao] 카카오 쪽에서 이미 끊긴 사용자예요. 끊은 것으로 봐요');
+        return 'done';
+      }
       console.warn(`[kakao] 연결 끊기가 되지 않았어요: HTTP ${res.status}`);
       return 'failed';
     } catch (err) {
@@ -60,7 +82,8 @@ export function kakaoUnlinkApi(adminKey: string, opts: { fetch?: typeof fetch; t
 
 /**
  * 끊기를 그만두거나 미룬 것을 운영 기록에 남긴다. 조립이 admin의 운영 기록(`audit`)으로 넣어 준다 (account는 admin을 가져오지 못한다).
- * 회원번호 대신 그 SHA-256만 준다.
+ * 회원번호의 SHA-256을 준다. 회원번호는 자릿수가 적은 숫자라 해시를 되돌리기 쉽다: 가리는 값이 아니라 기다림 표의 행과 맞춰 보는 값이다
+ * (운영 기록은 운영자만 본다).
  * - `gave_up`: 5번 실패해서 저절로는 더 해 보지 않는다
  * - `no_admin_key`: 어드민 키가 없어 부르지 않고 미뤘다
  */
@@ -105,10 +128,29 @@ export async function countKakaoUnlinks(q: Q): Promise<{ waiting: number; gaveUp
 }
 
 /**
+ * 이 회원번호를 지금 끊어도 되는지: 아직 기다림 표에 있고, 이 카카오로 이어진 사용자가 없어야 한다.
+ * 이어진 사용자가 있으면(다시 이었으면) 기다림 표에서 빼고 거짓을 준다.
+ * 이 확인과 카카오를 부르는 사이의 아주 짧은 틈은 남는다 (그 사이에 다시 이으면 다음 카카오 로그인 때 다시 동의하면 같은 기록으로 이어진다).
+ */
+async function stillToUnlink(db: Db, subject: string): Promise<boolean> {
+  const [row] = await db.select({ subject: kakaoUnlinks.subject }).from(kakaoUnlinks).where(eq(kakaoUnlinks.subject, subject));
+  if (!row) return false;
+  const [linked] = await db
+    .select({ userId: userIdentities.userId })
+    .from(userIdentities)
+    .where(and(eq(userIdentities.provider, 'kakao'), eq(userIdentities.subject, subject)))
+    .limit(1);
+  if (!linked) return true;
+  await db.delete(kakaoUnlinks).where(eq(kakaoUnlinks.subject, subject));
+  return false;
+}
+
+/**
  * 기다리는 끊기를 한 번씩 해 본다 (오래된 것부터). 카카오를 부르는 동안은 트랜잭션을 열어 두지 않는다.
  * - 저절로(`manual` 거짓): 5번 실패해 멈춘 것과 10분 안에 해 본 것은 빼고 `BATCH`개까지
  * - 명령(`manual` 참): 모두 (`MANUAL_LIMIT`개까지)
  * 실패해서 횟수가 5에 이르면 그 트랜잭션에서 운영 기록을 남긴다 (한 번만: 5를 넘긴 뒤의 실패는 다시 남기지 않는다).
+ * 부르기 전에 다시 이은 것은 부르지 않고 셈에도 넣지 않는다.
  */
 async function retryOnce(db: Db, unlink: KakaoUnlink, record: UnlinkRecorder, now: Date, manual: boolean): Promise<UnlinkSummary> {
   const due = manual
@@ -123,6 +165,8 @@ async function retryOnce(db: Db, unlink: KakaoUnlink, record: UnlinkRecorder, no
   let done = 0;
   let failed = 0;
   for (const { subject } of rows) {
+    // 표를 읽은 뒤 같은 카카오를 다시 이었을 수 있다: 부르기 바로 전에 다시 본다 (새로 이은 연결을 끊지 않게)
+    if (!(await stillToUnlink(db, subject))) continue;
     if ((await unlink(subject)) === 'done') {
       await db.delete(kakaoUnlinks).where(eq(kakaoUnlinks.subject, subject));
       done++;

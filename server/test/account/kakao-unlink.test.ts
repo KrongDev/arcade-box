@@ -100,6 +100,29 @@ test('kakaoUnlinkApi: POST kapi.kakao.com/v1/user/unlink에 KakaoAK 어드민 �
   for (const secret of [ADMIN_KEY, '3141592653', 'bad ']) assert.ok(!logged.includes(secret), `로그에 ${secret}이 남았다`);
 });
 
+test('kakaoUnlinkApi: 카카오 쪽에서 이미 끊긴 사용자(오류 코드 -101)는 끊은 것으로 보고, 다른 오류 코드는 failed', async () => {
+  // 카카오 개발자 문서 '에러 코드': -101(HTTP 400) = 해당 앱에 카카오계정 연결이 완료되지 않은 사용자
+  let answer = { status: 400, body: `{"msg":"NotRegisteredUserException ${ADMIN_KEY} 3141592653","code":-101}` };
+  const fetch = (async () => new Response(answer.body, { status: answer.status })) as typeof globalThis.fetch;
+  const unlink = kakaoUnlinkApi(ADMIN_KEY, { fetch });
+  const { result, logged } = await capturingConsole(async () => {
+    const out = [await unlink('3141592653')];
+    for (const next of [
+      { status: 400, body: '{"msg":"already linked","code":-102}' },
+      { status: 400, body: '{"msg":"not found","code":"-101"}' },
+      { status: 400, body: 'not json -101' },
+      { status: 500, body: '{"code":-101}' },
+    ]) {
+      answer = next;
+      out.push(await unlink('3141592653'));
+    }
+    return out;
+  });
+  // HTTP 400의 숫자 -101만 이미 끊긴 것이다 (모양이 다르거나 서버 오류면 다시 해 본다)
+  assert.deepEqual(result, ['done', 'failed', 'failed', 'failed', 'failed']);
+  for (const secret of [ADMIN_KEY, '3141592653', 'NotRegistered']) assert.ok(!logged.includes(secret), `로그에 ${secret}이 남았다`);
+});
+
 test('kakaoUnlinkApi: 연결이 안 되거나 시간 안에 답이 없으면 failed이고, 기다리는 시간에는 제한이 있다', async () => {
   const down = kakaoUnlinkApi(ADMIN_KEY, {
     fetch: (async () => {
@@ -268,6 +291,52 @@ test('끊기를 기다리는 카카오 계정을 다시 이으면 기다림 표�
     await unlinks.settled();
     assert.deepEqual(await waiting(db), [{ subject: '3141592653', attempts: 1 }]);
     await userWith(db, handler, [['kakao', '3141592653']]);
+    assert.deepEqual(await waiting(db), []);
+  } finally {
+    await close();
+  }
+});
+
+test('다시 해 보는 사이에 그 카카오를 다시 이었으면 끊지 않는다 (표를 읽은 뒤 이은 연결)', async () => {
+  const { db, close } = await testDb();
+  try {
+    const failing = fakeUnlink(() => 'failed');
+    const { handler, unlinks } = await world(db, failing.unlink);
+    for (const sub of ['1000000001', '1000000002']) {
+      const u = await userWith(db, handler, [['kakao', sub]]);
+      await call(handler, 'DELETE', '/v2/me', { token: u.token });
+      await unlinks.settled();
+    }
+    assert.deepEqual((await waiting(db)).map((r) => r.subject), ['1000000001', '1000000002']);
+
+    // 명령이 표를 읽은 뒤, 첫 번째를 끊는 동안 누군가 두 번째 카카오로 다시 잇는다
+    const racing = fakeUnlink(() => 'done');
+    const unlink: KakaoUnlink = async (sub) => {
+      if (sub === '1000000001') await userWith(db, handler, [['kakao', '1000000002']]);
+      return racing.unlink(sub);
+    };
+    const io = fakeIo();
+    assert.equal(await runCli(['account', 'kakao-unlink-retry', '--reason', '다시', '--yes'], [kakaoUnlinkRetryCommand(db, 'ops-kim', kakaoUnlinks(db, testConfig, unlink))], io), 0, io.text());
+    assert.deepEqual(racing.calls, ['1000000001'], '다시 이은 1000000002는 끊지 않는다');
+    assert.deepEqual(await waiting(db), []);
+  } finally {
+    await close();
+  }
+});
+
+test('기다림 표에 남아 있어도 그 카카오가 지금 이어져 있으면 끊지 않고 표에서 뺀다', async () => {
+  const { db, close } = await testDb();
+  try {
+    const fake = fakeUnlink(() => 'done');
+    const { handler, unlinks, clock } = await world(db, fake.unlink);
+    // 지금 이어져 있는 카카오인데 (어떤 까닭으로든) 기다림 표에도 있다
+    await userWith(db, handler, [['kakao', '3141592653']]);
+    await db.insert(kakaoUnlinksTable).values({ subject: '3141592653', createdAt: new Date(START) });
+    clock.advance(LATER_MS);
+    const other = await userWith(db, handler, []);
+    await call(handler, 'DELETE', '/v2/me', { token: other.token });
+    await unlinks.settled();
+    assert.deepEqual(fake.calls, [], '이어진 연결은 끊지 않는다');
     assert.deepEqual(await waiting(db), []);
   } finally {
     await close();
