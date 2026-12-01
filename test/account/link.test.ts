@@ -15,7 +15,9 @@ const offline = () => new ApiError(0, 'network', '서버에 연결하지 못했�
 
 type Answer = unknown | ApiError | (() => Promise<unknown>);
 
-function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; signIn?: LinkDeps['googleSignIn']; queueSize?: () => number; throttled?: () => boolean } = {}) {
+function setup(
+  opts: { answers?: Record<string, Answer>; flush?: boolean[]; signIn?: LinkDeps['googleSignIn']; signOut?: LinkDeps['googleSignOut']; queueSize?: () => number; throttled?: () => boolean } = {},
+) {
   const calls: string[] = [];
   const answers: Record<string, Answer> = {
     'POST /v2/auth/nonce': { nonce: 'nonce-1' },
@@ -91,6 +93,12 @@ function setup(opts: { answers?: Record<string, Answer>; flush?: boolean[]; sign
             return { idToken: `dev:tester:${nonce}` };
           }
         : opts.signIn,
+    googleSignOut:
+      opts.signOut === undefined
+        ? async () => {
+            calls.push('googleSignOut');
+          }
+        : opts.signOut,
     resetLocal: async () => void calls.push('resetLocal'),
     refreshMe: async () => (calls.push('refreshMe'), true),
   };
@@ -171,7 +179,7 @@ test('linkGoogle: 409 linked_elsewhere면 elsewhere', async () => {
   assert.ok(!t.calls.includes('refreshMe'));
 });
 
-test('linkGoogle: 로그인 기능이 없거나(null) 설정이 비어 로그인 창이 실패하면 unavailable·error로 알린다', async () => {
+test('linkGoogle: 로그인 기능이 없거나(null) 설정이 비었으면 unavailable, 로그인 창이 그 밖의 까닭으로 실패하면 googleFailed로 알린다', async () => {
   const none = setup({ signIn: null });
   assert.deepEqual(await linkGoogle(none.deps), { kind: 'unavailable' });
   assert.deepEqual(none.calls, [], '서버를 부르지 않는다');
@@ -186,14 +194,24 @@ test('linkGoogle: 로그인 기능이 없거나(null) 설정이 비어 로그인
       throw new Error('구글 로그인을 하지 못했어요');
     },
   });
-  assert.deepEqual(await linkGoogle(broken.deps), { kind: 'error' });
+  assert.deepEqual(await linkGoogle(broken.deps), { kind: 'googleFailed' });
   assert.ok(!broken.calls.includes('POST /v2/auth/link'));
+});
+
+test('linkGoogle: 사용자가 닫지 않았는데 로그인 창이 실패하면(설정 오류의 취소 등 sign_in_failed) googleFailed이고 서버의 link를 부르지 않는다', async () => {
+  const t = setup({
+    signIn: async () => {
+      throw Object.assign(new Error('구글 로그인을 하지 못했어요'), { code: 'sign_in_failed' });
+    },
+  });
+  assert.deepEqual(await linkGoogle(t.deps), { kind: 'googleFailed' });
+  assert.ok(!t.calls.includes('POST /v2/auth/link'));
 });
 
 test('logout: 대기열을 비우고 서버에 알리고 세션을 지우고 기기를 비운 뒤 새 비밀값으로 손님이 된다', async () => {
   const t = setup();
   assert.equal(await logout(t.deps), 'done');
-  assert.deepEqual(t.calls, ['queue.flush', 'queue.pause', 'POST /v2/auth/logout', 'session.reset', 'resetLocal', 'queue.resume', 'session.ensure', 'refreshMe']);
+  assert.deepEqual(t.calls, ['queue.flush', 'queue.pause', 'POST /v2/auth/logout', 'googleSignOut', 'session.reset', 'resetLocal', 'queue.resume', 'session.ensure', 'refreshMe']);
 });
 
 test('logout: 비운 뒤 멈추는 사이에 새 항목이 들어오면 다시 비우고 멈춘다', async () => {
@@ -213,7 +231,40 @@ test('logout: 비운 뒤 멈추는 사이에 새 항목이 들어오면 다시 �
 test('deleteAccount: DELETE /v2/me 뒤 같은 차례 (대기열은 비우지 않고 멈추기만 한다)', async () => {
   const t = setup();
   assert.equal(await deleteAccount(t.deps), 'done');
-  assert.deepEqual(t.calls, ['queue.pause', 'DELETE /v2/me', 'session.reset', 'resetLocal', 'queue.resume', 'session.ensure', 'refreshMe']);
+  assert.deepEqual(t.calls, ['queue.pause', 'DELETE /v2/me', 'googleSignOut', 'session.reset', 'resetLocal', 'queue.resume', 'session.ensure', 'refreshMe']);
+});
+
+test('logout·deleteAccount: 구글 로그아웃이 실패하거나 곧바로 던지거나 끝나지 않아도 로그아웃·삭제는 끝난다', async () => {
+  const signOuts: Array<NonNullable<LinkDeps['googleSignOut']>> = [
+    async () => {
+      throw new Error('부품 실패');
+    },
+    () => {
+      throw new Error('곧바로 던짐');
+    },
+    () => new Promise<void>(() => undefined),
+  ];
+  for (const signOut of signOuts) {
+    const out = setup({ signOut });
+    assert.equal(await logout(out.deps), 'done');
+    assert.ok(out.calls.includes('session.ensure'), '새 손님까지 간다');
+    const erased = setup({ signOut });
+    assert.equal(await deleteAccount(erased.deps), 'done');
+    assert.ok(erased.calls.includes('session.ensure'));
+  }
+  // 구글 로그인이 없는 곳(아이폰, 브라우저)
+  assert.equal(await logout(setup({ signOut: null }).deps), 'done');
+});
+
+test('logout·deleteAccount: 서버가 받지 않았으면(연결 없음, 거절) 구글 로그아웃도 하지 않는다', async () => {
+  for (const answer of [offline(), new ApiError(409, 'guest_cannot_logout', '안 돼요')]) {
+    const out = setup({ answers: { 'POST /v2/auth/logout': answer } });
+    await logout(out.deps);
+    assert.ok(!out.calls.includes('googleSignOut'));
+    const erased = setup({ answers: { 'DELETE /v2/me': answer } });
+    await deleteAccount(erased.deps);
+    assert.ok(!erased.calls.includes('googleSignOut'));
+  }
 });
 
 test('연결이 없으면 linkGoogle·logout·deleteAccount는 offline이고 기기의 것을 지우지 않는다', async () => {

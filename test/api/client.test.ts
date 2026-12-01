@@ -185,3 +185,70 @@ test('오류 답의 code·message 밖의 값은 detail로 실린다 (link_confli
   const elsewhere = await caught(api.post('/v2/auth/link', { provider: 'google', idToken: 'x' }, { auth: true }));
   assert.equal(elsewhere.detail, undefined);
 });
+
+test('요청마다 서버에 닿았는지 알린다: 서버의 답(오류 답 포함)이면 참, 연결 실패·시간 넘김·서버가 아닌 답(HTML)이면 거짓', async () => {
+  const seen: boolean[] = [];
+  const f = fakeFetch([
+    json(200, { ok: true }),
+    new TypeError('fetch failed'),
+    new Response('<html>공용 와이파이 로그인</html>', { status: 200, headers: { 'content-type': 'text/html' } }),
+    fail(409, 'insufficient_coins'),
+    new Response('<html>502 Bad Gateway</html>', { status: 502 }),
+  ]);
+  const api = createApiClient({ base: 'https://api.example.test', fetch: f.fetch, token: () => null, renew: async () => false, onReach: (reached) => seen.push(reached) });
+  await api.get('/v2/catalog');
+  await api.get('/v2/catalog').catch(() => undefined);
+  await api.get('/v2/catalog').catch(() => undefined);
+  await api.get('/v2/catalog').catch(() => undefined);
+  await api.get('/v2/catalog').catch(() => undefined);
+  assert.deepEqual(seen, [true, false, false, true, false]);
+});
+
+/** 다시 받을 때마다 새 토큰(tok-2, tok-3, …)을 주는 세션 흉내 */
+function renewingClient(answers: Parameters<typeof fakeFetch>[0]) {
+  const f = fakeFetch(answers);
+  let token: string | null = 'tok-1';
+  let renews = 0;
+  const api = createApiClient({
+    base: 'https://api.example.test',
+    fetch: f.fetch,
+    token: () => token,
+    renew: async () => {
+      renews++;
+      token = `tok-${renews + 1}`;
+      return true;
+    },
+  });
+  return { api, calls: f.calls, renews: () => renews, setToken: (t: string) => (token = t) };
+}
+
+const expired = () => fail(401, 'unauthorized');
+
+test('세션이 계속 401이면: 다시 받은 세션도 곧바로 401인 뒤로는 그 세션으로 다시 받지 않는다 (손님 등록을 되풀이하지 않는다)', async () => {
+  const t = renewingClient(Array.from({ length: 6 }, expired));
+  for (let i = 0; i < 5; i++) assert.equal((await caught(t.api.get('/v2/me', { auth: true }))).status, 401);
+  assert.equal(t.renews(), 1, '처음 한 번만 다시 받았다');
+  assert.deepEqual(
+    t.calls.map((c) => c.headers.authorization),
+    ['Bearer tok-1', 'Bearer tok-2', 'Bearer tok-2', 'Bearer tok-2', 'Bearer tok-2', 'Bearer tok-2'],
+    '다시 받은 뒤로는 요청마다 한 번씩만 보낸다',
+  );
+});
+
+test('정상 401(세션이 끝남)은 그대로: 다시 받은 세션이 통했으면 나중에 그 세션이 끝나도 다시 받는다', async () => {
+  const t = renewingClient([expired(), json(200, { ok: 1 }), json(200, { ok: 2 }), expired(), json(200, { ok: 3 })]);
+  assert.deepEqual(await t.api.get('/v2/me', { auth: true }), { ok: 1 });
+  assert.deepEqual(await t.api.get('/v2/me', { auth: true }), { ok: 2 });
+  assert.deepEqual(await t.api.get('/v2/me', { auth: true }), { ok: 3 }, 'tok-2가 끝나 tok-3을 받았다');
+  assert.equal(t.renews(), 2);
+});
+
+test('다시 받지 않던 중에도 세션이 바뀌면(로그아웃·이어 하기로 새 세션) 그 세션의 401은 다시 받는다', async () => {
+  const t = renewingClient([expired(), expired(), expired(), expired(), json(200, { ok: true })]);
+  await caught(t.api.get('/v2/me', { auth: true }));
+  await caught(t.api.get('/v2/me', { auth: true }));
+  assert.equal(t.renews(), 1);
+  t.setToken('tok-new-account');
+  assert.deepEqual(await t.api.get('/v2/me', { auth: true }), { ok: true });
+  assert.equal(t.renews(), 2);
+});

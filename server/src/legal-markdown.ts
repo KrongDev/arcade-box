@@ -1,5 +1,5 @@
 /**
- * 약관 문서(docs/privacy-policy.md, docs/terms.md)를 서버가 보여 줄 HTML 페이지로 바꾼다.
+ * 약관 문서(docs/privacy-policy.md, docs/terms.md, docs/delete-account.md)를 서버가 보여 줄 HTML 페이지로 바꾼다.
  * 문서에 쓰는 문법만 다룬다: 제목(#·##·###), 문단, 목록(- · 1.), 표, 굵게(**), 링크, 맨 주소, 표 안의 <br>.
  * 외부 라이브러리 없이 순수 함수로 두어 테스트에서 저장된 HTML과 그대로 비교한다.
  */
@@ -8,7 +8,17 @@
 const LINK_MAP: Record<string, string> = {
   'privacy-policy.md': '/privacy',
   'terms.md': '/terms',
+  'delete-account.md': '/delete-account',
 };
+
+/** 페이지 맨 위의 이동 링크 (모든 약관 페이지에 같은 차례로) */
+const NAV = [
+  { href: '/privacy', label: '개인정보처리방침' },
+  { href: '/terms', label: '이용약관' },
+  { href: '/delete-account', label: '계정 삭제' },
+] as const;
+
+type PagePath = (typeof NAV)[number]['href'];
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -119,10 +129,9 @@ footer{margin:20px 4px 0;font-size:14px;color:var(--sub)}
 `.trim();
 
 /** 문서 하나를 완성된 HTML 페이지로. 외부 리소스를 하나도 불러오지 않는다 */
-export function renderLegalPage(markdown: string, current: '/privacy' | '/terms'): string {
+export function renderLegalPage(markdown: string, current: PagePath): string {
   const title = /^# (.+)$/m.exec(markdown)?.[1] ?? '아케이드박스';
-  const navLink = (href: '/privacy' | '/terms', label: string) =>
-    `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`;
+  const navLink = (href: PagePath, label: string) => `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -136,7 +145,7 @@ export function renderLegalPage(markdown: string, current: '/privacy' | '/terms'
 </head>
 <body>
 <main>
-<nav>${navLink('/privacy', '개인정보처리방침')}${navLink('/terms', '이용약관')}</nav>
+<nav>${NAV.map((n) => navLink(n.href, n.label)).join('')}</nav>
 <article>
 ${renderMarkdown(markdown)}
 </article>

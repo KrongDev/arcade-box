@@ -195,4 +195,4 @@ npm test                                      # 앱 테스트 (서버를 프로�
 (cd server && npm test)                       # 서버 테스트
 ```
 
-로컬 서버와 안드로이드 에뮬레이터로 묶음을 올리고 받아 보는 순서는 [docs/release.md](docs/release.md)의 '로컬에서 처음부터 끝까지'에 있어요. 저장소의 구조와 게임을 더하는 방법은 [AGENTS.md](AGENTS.md)에, 배포 방법과 필요한 값은 [docs/deploy.md](docs/deploy.md)에, 안드로이드 빌드와 구글 플레이 출시는 [docs/android.md](docs/android.md)에 정리해 뒀어요. [개인정보처리방침](https://arcade-api.geonbox.com/privacy)과 [이용약관](https://arcade-api.geonbox.com/terms)의 원본은 `docs/privacy-policy.md`, `docs/terms.md`예요.
+로컬 서버와 안드로이드 에뮬레이터로 묶음을 올리고 받아 보는 순서는 [docs/release.md](docs/release.md)의 '로컬에서 처음부터 끝까지'에 있어요. 저장소의 구조와 게임을 더하는 방법은 [AGENTS.md](AGENTS.md)에, 배포 방법과 필요한 값은 [docs/deploy.md](docs/deploy.md)에, 안드로이드 빌드와 구글 플레이 출시는 [docs/android.md](docs/android.md)에 정리해 뒀어요. [개인정보처리방침](https://arcade-api.geonbox.com/privacy), [이용약관](https://arcade-api.geonbox.com/terms), [계정 삭제 안내](https://arcade-api.geonbox.com/delete-account)의 원본은 `docs/privacy-policy.md`, `docs/terms.md`, `docs/delete-account.md`예요.

@@ -112,6 +112,11 @@ export interface Platform {
    * 아이폰은 부품이 nonce를 넣지 못해(서버가 받지 않는다) null이다
    */
   googleSignIn: GoogleSignInFn | null;
+  /**
+   * 구글 로그인 부품이 기억한 로그인 상태를 지운다 (로그아웃·계정 삭제 뒤, 다음 로그인에서 계정을 다시 고르게).
+   * 부품의 로그인 창을 쓸 때만 있고(googleSignIn과 함께 켤 때 정한다) 그 밖에는 null이다. 실패하면 던진다 (부품의 글은 싣지 않는다)
+   */
+  googleSignOut: (() => Promise<void>) | null;
   /** 묶음 갈아 끼우기. 브라우저는 null (받지 않고 지금 묶음으로 연다) */
   updater: Updater | null;
 }

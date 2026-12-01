@@ -12,6 +12,7 @@ import { useStore } from '../ui/useStore';
 import { NAV_BAR_OFFSET, useSafeArea } from '../ui/useSafeArea';
 import { EraseDialog } from './EraseDialog.tsx';
 import { settingsStore, updateSettings } from './store.ts';
+import { SYNC_LABEL, type SyncStatus } from './sync-status.ts';
 import '../ui/styles/arcade.css';
 import '../ui/styles/game-dialog.css';
 import './SettingsScreen.css';
@@ -19,14 +20,7 @@ import './SettingsScreen.css';
 /** 고객 문의처 — 설정 화면에 그대로 보여 준다 */
 const SUPPORT_EMAIL = 'leegeondev@gmail.com';
 
-/** 기록이 서버와 맞춰졌는지 (못 보낸 것이 있는지, 연결이 있는지) */
-export type SyncStatus = 'synced' | 'sending' | 'offline';
-
-const SYNC_LABEL: Record<SyncStatus, string> = {
-  synced: '서버와 맞춰져 있어요',
-  sending: '서버에 보내는 중이에요',
-  offline: '서버에 연결되지 않았어요 · 연결되면 이어서 저장해요',
-};
+// 기록이 서버와 맞춰졌는지 (못 보낸 것, 연결, 마지막 요청이 서버에 닿았는지): 정하는 규칙과 글은 sync-status.ts (node --test로 확인한다)
 
 /** 설정 화면이 계정 묶음에 넘기는 것 (App이 켤 때 만든 서버·세션·대기열로 만든다) */
 export interface AccountActions {

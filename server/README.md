@@ -167,7 +167,7 @@ COMMIT;
 | GET | `/v2/app/release` | 앱이 받을 묶음(버전, 크기, sha256, 서명, 요구하는 껍데기, 주소)과 지원하는 가장 낮은 껍데기. 테스터의 세션이면 올리기만 한 버전을 먼저 줘요. `?failed=<버전>`은 그 버전의 실패 보고 수만 세요 | 선택 |
 | GET | `/v2/app/bundles/<버전>.zip` | 묶음 받기. 내보낸 버전은 누구나(1년 캐시), 올리기만 한 버전은 `?key=`가 맞을 때만(캐시 안 함), 거둔 버전은 404 | 아니오 |
 | GET | `/v2/assets/:name` | 게임·상품 아이콘 | 아니오 |
-| GET | `/privacy`, `/terms` | 개인정보처리방침·이용약관 (원본 `docs/*.md` → `npm run legal`로 만든 `src/legal/*.html`) | 아니오 |
+| GET | `/privacy`, `/terms`, `/delete-account` | 개인정보처리방침·이용약관·계정 삭제 안내(구글 플레이의 계정 삭제 주소) (원본 `docs/*.md` → `npm run legal`로 만든 `src/legal/*.html`) | 아니오 |
 | GET | `/test` | 구글 플레이 비공개 테스트 테스터 모집 페이지 (원본 `src/pages/`) | 아니오 |
 
 ## 코드 구조

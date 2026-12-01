@@ -178,6 +178,7 @@ export async function world(): Promise<World> {
           session: d.session,
           queue: d.queue,
           googleSignIn: async (nonce) => ({ idToken: `dev:${googleName}:${nonce}` }),
+          googleSignOut: null,
           resetLocal: () => resetLocal({ storage, queue: d.queue }),
           refreshMe: () => refreshMe({ api, storage, queue: d.queue }),
           // 판 사이 간격을 기다리는 것은 서버 시계로 흐른다
