@@ -26,7 +26,7 @@ npm run release (올림: 테스터만 받아요) ─▶ 운영자 폰에서 확�
 | `npm run release:withdraw -- <버전>` | 올리기만 한 버전을 거둬요 (`app withdraw`) |
 | `npm run release:rollback` | 지금 버전을 거두고 직전에 내보낸 버전으로 되돌려요 (`app rollback`, `--to <버전>`으로 고를 수 있어요) |
 | `npm run release:status` | 서버의 버전 목록과 실패 보고 수 (`app list`) |
-| `npm run build:android` | 스토어용 앱의 웹을 만들어 `android/`에 넣어요. `app.config.json`의 `bundlePublicKey`가 운영 키의 공개 키가 아니면(비었거나 개발용·다른 키) 멈춰요. 운영 키가 없는 맥에서는 만들지 않아요 |
+| `npm run build:android` | 스토어용 앱의 웹을 만들어 `android/`에 넣어요. `app.config.json`의 애드몹 앱 ID·보상형 광고 단위가 비었거나 구글의 테스트 ID이면, 카카오 네이티브 앱 키가 비면 먼저 멈춰요(운영 키를 읽기 전에). `bundlePublicKey`가 운영 키의 공개 키가 아니면(비었거나 개발용·다른 키) 멈춰요. 운영 키가 없는 맥에서는 만들지 않아요 |
 | `npm run build:android:rehearsal` | 확인용 앱(`debug`·`rehearsal`)의 웹: 로컬 서버 주소와 개발용 공개 키로 만들어 `android/`에 넣어요 |
 
 모든 서버 명령은 `--local`(로컬 개발 서버)과 `--dry-run`(서버에 닿지 않고 무엇을 할지만 보여 줌)을 받아요.
@@ -37,7 +37,7 @@ npm run release (올림: 테스터만 받아요) ─▶ 운영자 폰에서 확�
 - **키**: 개인 키 파일이 저장소 안이거나 그룹·다른 사람이 읽을 수 있으면 멈춰요. 도구는 키의 내용을 화면에 내지 않아요.
   - 운영 키의 자리는 `~/dev/secrit/arcade-box-bundle/private.pem` 하나예요. 환경 변수로 바꾸지 않아요: 시험용 키가 스토어용 판정과 운영 묶음의 서명에 끼어들지 못하게요.
   - 환경 변수 `ARCADE_BUNDLE_KEY`는 로컬 쪽(`--local`, `release:keygen -- --dev`, `build:android:rehearsal`)의 키 경로만 바꿔요. 확인용 앱을 운영 키로 만들어 볼 때는 `ARCADE_BUNDLE_KEY=~/dev/secrit/arcade-box-bundle/private.pem npm run build:android:rehearsal`처럼 넘겨요.
-- **스토어용인지 보는 법**: 개발용 키인지를 알아보지 않고, 운영 키의 공개 키와 같은지만 봐요. `npm run build:android`(빌드 전, `app.config.json`)와 Gradle의 `release` 빌드(빌드한 웹 자체)가 같은 판정을 해요.
+- **스토어용인지 보는 법**: 개발용 키인지를 알아보지 않고, 운영 키의 공개 키와 같은지만 봐요. 광고·카카오 값은 비었거나 구글의 테스트 ID(`ca-app-pub-3940256099942544…`)이면 멈춰요. `npm run build:android`(빌드 전, `app.config.json`)와 Gradle의 `release` 빌드(빌드한 웹 자체, 그리고 매니페스트에 들어갈 애드몹 앱 ID·카카오 키)가 같은 판정을 해요.
 - **운영 서버로 올릴 때**(`--local` 없이): 운영 키로 서명하고, `app.config.json`의 `bundlePublicKey`가 운영 키의 공개 키와 같아야 해요. 묶음 안의 공개 키가 다음 묶음을 확인하기 때문이에요. 접속은 `server/scripts/admin.sh`가 읽는 환경 변수(`DEPLOY_HOST`, `DEPLOY_USER`, `GCP_PROJECT_ID`, `GCP_ZONE` …, [`docs/deploy.md`](deploy.md)의 '운영 도구')로 해요.
 - `release/`는 git이 무시해요.
 
