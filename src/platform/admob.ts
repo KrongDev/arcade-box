@@ -9,6 +9,8 @@ import type { RewardedAds } from './types.ts';
  * - 광고는 미리 하나 불러 둔다. 한 광고는 한 번만 보여 주고, 불러 둔 지 50분이 넘었으면 다시 불러온다 (보상형 광고는 한 시간 뒤 쓸 수 없다)
  * - 결과는 부품이 알린 것만 따른다: 보상 이벤트(earned reward)가 왔거나 보여 주기의 약속이 풀리면 earned,
  *   끝까지 안 보고 닫으면(REWARDED_AD_CANCELLED, 또는 보상 없이 닫힘 이벤트) dismissed, 불러오기·보여 주기 실패는 unavailable
+ * - earned는 광고 화면이 닫힌 뒤에 돌려준다: 부품은 보상 시점(광고가 아직 화면에 있다)에 약속을 풀어서, 바로 돌려주면 보상 창("+100")이
+ *   광고 뒤에서 떴다가 저절로 닫힌다 (12-01 에뮬레이터에서 봄). 닫힘 알림이 끝내 오지 않아도 보상을 잃지 않게 60초 뒤에는 돌려준다
  * - 부품의 오류 글은 싣지 않는다 (광고 SDK의 글이라 화면에 낼 것이 아니다)
  */
 
@@ -43,10 +45,26 @@ export interface AdMobPlugin {
 const CANCELLED = 'REWARDED_AD_CANCELLED';
 /** 불러 둔 광고를 이보다 오래되면 다시 불러온다 (애드몹: 보상형 광고는 불러온 지 한 시간 뒤 보여 줄 수 없다) */
 const MAX_AGE_MS = 50 * 60_000;
+/** 보상을 받은 뒤 광고 화면이 닫히기를 이만큼까지 기다린다 */
+const CLOSE_WAIT_MS = 60_000;
 
 type Shown = 'earned' | 'dismissed' | 'unavailable';
 
-export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, now: () => number = Date.now): RewardedAds | null {
+/** 시계 (테스트가 바꿔 끼운다). after는 건 일을 지우는 함수를 돌려준다 */
+export interface AdClock {
+  now(): number;
+  after(ms: number, fn: () => void): () => void;
+}
+
+const systemClock: AdClock = {
+  now: () => Date.now(),
+  after(ms, fn) {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, clock: AdClock = systemClock): RewardedAds | null {
   if (plugin === null || unitId.trim() === '') return null;
 
   /** 켜고 동의를 확인한 결과: 광고를 불러도 되는지. 실패하면 다음에 다시 한다 */
@@ -69,7 +87,7 @@ export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, now:
     (loaded ??= (async () => {
       if (!(await start())) throw new Error('광고 동의를 받지 못했어요');
       await plugin.prepareRewardVideoAd({ adId: unitId });
-      return now();
+      return clock.now();
     })().catch(() => {
       loaded = null;
       throw new Error('광고를 불러오지 못했어요');
@@ -78,7 +96,7 @@ export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, now:
   /** 쓸 수 있는 광고를 하나 준비한다 (오래된 것은 버리고 다시) */
   const ready = async (): Promise<void> => {
     const at = await load();
-    if (now() - at <= MAX_AGE_MS) return;
+    if (clock.now() - at <= MAX_AGE_MS) return;
     loaded = null;
     await load();
   };
@@ -95,23 +113,27 @@ export function rewardedAdsWith(plugin: AdMobPlugin | null, unitId: string, now:
       // 한 광고는 한 번만 보여 준다: 다음은 prepare나 다음 누름이 다시 불러온다
       loaded = null;
       let earned = false;
+      let cancelWait = () => undefined as void;
       let finish: (shown: Shown) => void = () => undefined;
       const result = new Promise<Shown>((resolve) => (finish = resolve));
+      // 보상을 받았다: 광고 화면이 닫히면(닫힘 이벤트) 돌려준다. 닫힘 알림이 오지 않아도 CLOSE_WAIT_MS 뒤에는 돌려준다
+      const earn = () => {
+        if (earned) return;
+        earned = true;
+        cancelWait = clock.after(CLOSE_WAIT_MS, () => finish('earned'));
+      };
       const handles = await Promise.all([
-        plugin.onRewarded(() => {
-          earned = true;
-        }),
+        plugin.onRewarded(earn),
         // 약속이 풀리지 않는 부품이어도 닫히면 끝난다
         plugin.onDismissed(() => finish(earned ? 'earned' : 'dismissed')),
       ]);
-      plugin.showRewardVideoAd().then(
-        () => finish('earned'),
-        (error: unknown) => {
-          const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-          finish(earned ? 'earned' : code === CANCELLED ? 'dismissed' : 'unavailable');
-        },
-      );
+      plugin.showRewardVideoAd().then(earn, (error: unknown) => {
+        if (earned) return;
+        const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+        finish(code === CANCELLED ? 'dismissed' : 'unavailable');
+      });
       const shown = await result;
+      cancelWait();
       for (const handle of handles) void handle.remove().catch(() => undefined);
       return shown;
     },

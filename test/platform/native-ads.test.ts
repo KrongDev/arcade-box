@@ -10,7 +10,7 @@ import { rewardedAdsWith, type AdMobPlugin, type ConsentInfo } from '../../src/p
 
 const UNIT = 'ca-app-pub-3940256099942544/5224354917';
 
-type Show = 'reward' | 'cancel' | 'fail-show' | 'not-ready' | 'dismiss-only' | 'reward-then-dismiss-only';
+type Show = 'reward' | 'reward-stay' | 'cancel' | 'fail-show' | 'not-ready' | 'dismiss-only' | 'reward-then-dismiss-only';
 
 function fakeAdMob(opts: { consent?: ConsentInfo; afterForm?: ConsentInfo; load?: Array<'ok' | 'fail'>; show?: Show[]; init?: Array<'ok' | 'fail'> } = {}) {
   const calls: string[] = [];
@@ -46,9 +46,11 @@ function fakeAdMob(opts: { consent?: ConsentInfo; afterForm?: ConsentInfo; load?
     showRewardVideoAd() {
       calls.push('show');
       const kind = show.shift() ?? 'reward';
-      // 8.4.1의 순서: 보상이면 보상 이벤트 → 약속이 풀림. 끝까지 안 보고 닫으면 약속이 REWARDED_AD_CANCELLED로 거절 → 닫힘 이벤트
-      if (kind === 'reward') {
+      // 8.4.1의 순서: 보상이면 보상 이벤트 → 약속이 풀림 (광고는 아직 화면에 있다) → 사용자가 닫으면 닫힘 이벤트.
+      // 끝까지 안 보고 닫으면 약속이 REWARDED_AD_CANCELLED로 거절 → 닫힘 이벤트
+      if (kind === 'reward' || kind === 'reward-stay') {
         fire(listeners.rewarded);
+        if (kind === 'reward') setTimeout(() => fire(listeners.dismissed), 5);
         return Promise.resolve({ type: 'coins', amount: 1 });
       }
       if (kind === 'cancel') {
@@ -66,8 +68,41 @@ function fakeAdMob(opts: { consent?: ConsentInfo; afterForm?: ConsentInfo; load?
     onRewarded: (fn) => handle(listeners.rewarded, fn),
     onDismissed: (fn) => handle(listeners.dismissed, fn),
   };
-  return { plugin, calls, listeners };
+  /** 사용자가 광고 화면을 닫는다 (닫힘 이벤트) */
+  const close = () => fire(listeners.dismissed);
+  return { plugin, calls, listeners, close };
 }
+
+/** 시간을 손으로 돌리는 시계 (after로 건 일은 tick이 그 시간을 넘길 때 돈다) */
+function fakeClock() {
+  let t = 0;
+  const timers: Array<{ at: number; fn: () => void }> = [];
+  return {
+    now: () => t,
+    after(ms: number, fn: () => void) {
+      const timer = { at: t + ms, fn };
+      timers.push(timer);
+      return () => {
+        const i = timers.indexOf(timer);
+        if (i >= 0) timers.splice(i, 1);
+      };
+    },
+    tick(ms: number) {
+      t += ms;
+      for (const timer of timers.splice(0)) {
+        if (timer.at <= t) timer.fn();
+        else timers.push(timer);
+      }
+    },
+  };
+}
+
+const settled = async <T,>(p: Promise<T>) => {
+  let done = false;
+  void p.then(() => (done = true));
+  await new Promise((r) => setTimeout(r, 20));
+  return done;
+};
 
 test('nativeAds: 부품이 없거나(2.0.0 껍데기) 보상형 단위 ID가 비면 null', () => {
   assert.equal(rewardedAdsWith(null, UNIT), null);
@@ -110,6 +145,27 @@ test('showRewarded: 보상 이벤트가 오고 부품의 약속이 풀리면 ear
   assert.equal(await ads.showRewarded(), 'earned');
 });
 
+test('showRewarded: 보상을 받아도 광고 화면이 닫힌 뒤에 earned를 돌려준다 (보상 창 "+100"이 광고 뒤에서 떴다 사라지지 않게)', async () => {
+  const { plugin, close } = fakeAdMob({ show: ['reward-stay'] });
+  const ads = rewardedAdsWith(plugin, UNIT, fakeClock())!;
+  const shown = ads.showRewarded();
+  // 부품은 보상 시점(광고가 아직 화면에 있다)에 약속을 풀지만, 사용자가 닫기 전에는 끝나지 않는다
+  assert.equal(await settled(shown), false);
+  close();
+  assert.equal(await shown, 'earned');
+});
+
+test('showRewarded: 보상을 받은 뒤 닫힘 알림이 오지 않으면 60초 뒤 earned로 끝난다 (본 광고의 보상을 잃지 않게)', async () => {
+  const clock = fakeClock();
+  const { plugin } = fakeAdMob({ show: ['reward-stay'] });
+  const shown = rewardedAdsWith(plugin, UNIT, clock)!.showRewarded();
+  assert.equal(await settled(shown), false);
+  clock.tick(59_000);
+  assert.equal(await settled(shown), false);
+  clock.tick(1_000);
+  assert.equal(await shown, 'earned');
+});
+
 test('showRewarded: 끝까지 안 보고 닫으면(REWARDED_AD_CANCELLED) dismissed', async () => {
   const { plugin } = fakeAdMob({ show: ['cancel'] });
   const ads = rewardedAdsWith(plugin, UNIT)!;
@@ -150,11 +206,11 @@ test('한 광고는 한 번만 보여 준다: 본 뒤에는 다시 불러오고,
 });
 
 test('불러 둔 지 50분이 넘은 광고는 보여 주기 전에 다시 불러온다 (보상형 광고는 한 시간 뒤 쓸 수 없다)', async () => {
-  let now = 0;
+  const clock = fakeClock();
   const { plugin, calls } = fakeAdMob({ show: ['reward'] });
-  const ads = rewardedAdsWith(plugin, UNIT, () => now)!;
+  const ads = rewardedAdsWith(plugin, UNIT, clock)!;
   await ads.prepare();
-  now = 50 * 60_000 + 1;
+  clock.tick(50 * 60_000 + 1);
   assert.equal(await ads.showRewarded(), 'earned');
   assert.deepEqual(calls.slice(-3), [`prepare ${UNIT}`, `prepare ${UNIT}`, 'show']);
 });
