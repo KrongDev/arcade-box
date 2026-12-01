@@ -67,7 +67,7 @@ test('user show는 없는 사용자와 사용자 ID 모양이 아닌 값을 DB �
   }
 });
 
-test('user find는 연결된 구글 sub로 사용자 ID를 찾고, 없으면 없다고 말하며 1로 끝난다', async () => {
+test('user find는 연결된 구글 sub나 카카오 회원번호로 사용자 ID를 찾고, 없으면 없다고 말하며 1로 끝난다', async () => {
   const kit = await gameKit();
   const { db } = kit;
   try {
@@ -82,6 +82,14 @@ test('user find는 연결된 구글 sub로 사용자 ID를 찾고, 없으면 없
     const missing = await run(db, ['user', 'find', '--provider', 'google', '--sub', 'google-sub-2']);
     assert.equal(missing.code, 1);
     assert.match(missing.text, /연결된 사용자가 없어요/);
+
+    // 카카오 회원번호로도 찾는다
+    const other = await loginGuest(db, NOW);
+    const kakaoNonce = await issueNonce(db, other.userId, NOW);
+    await linkIdentity(db, other.session, { provider: 'kakao', idToken: `dev:3141592653:${kakaoNonce}` }, devVerifier(), NOW, async () => ({ coins: 0, games: 0 }));
+    const kakao = await run(db, ['user', 'find', '--provider', 'kakao', '--sub', '3141592653']);
+    assert.equal(kakao.code, 0, kakao.text);
+    assert.match(kakao.text, new RegExp(other.userId));
 
     // 모양이 틀린 입력
     for (const argv of [

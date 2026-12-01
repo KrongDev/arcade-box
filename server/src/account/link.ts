@@ -3,6 +3,7 @@ import type { Db, Q } from '../shared/db/index.ts';
 import { RuleError } from '../shared/errors.ts';
 import type { Session } from '../shared/http/index.ts';
 import { deleteAccountInTx, type DeletionPolicy } from './deletion.ts';
+import { forgetKakaoUnlink } from './kakao-unlink.ts';
 import { consumeNonce, deleteExpiredNonces, distinctProviders, findIdentity, holdUser, insertIdentityIfAbsent, insertNonce, lockUser, moveGuestIdentity } from './repo.ts';
 import { isAccountProvider, parseLinkInput, tokenInvalid, unauthorized, type AccountProvider } from './rules.ts';
 import { issueSession, listProviders } from './service.ts';
@@ -85,6 +86,8 @@ export async function linkIdentity(
       // 같은 계정을 다른 사용자가 방금 붙였다 (유일 제약). 다시 읽으면 충돌로 답하게 된다
       if (attempt === 2) throw tryAgain();
     }
+    // 지운 계정의 카카오 끊기를 기다리던 회원번호를 다시 이었다: 새 연결을 끊지 않게 기다림 표에서 뺀다
+    if (id.provider === 'kakao') await forgetKakaoUnlink(tx, id.sub);
     return { linked: true, providers: await listProviders(tx, session.userId) };
   });
 }

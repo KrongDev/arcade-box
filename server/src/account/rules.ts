@@ -2,11 +2,14 @@ import { RuleError } from '../shared/errors.ts';
 import { obj, str } from '../shared/validate.ts';
 
 /** 로그인 수단의 종류. `guest`는 기기 한 대(기기 수단), 나머지는 사람(계정 수단)을 가리킨다 */
-export type Provider = 'guest' | 'google' | 'apple';
+export type Provider = 'guest' | 'google' | 'kakao' | 'apple';
 export type AccountProvider = Exclude<Provider, 'guest'>;
 
+/** 수단을 보여 주는 차례 (`listProviders`, `/v2/me`의 `providers`) */
+export const PROVIDER_ORDER: readonly Provider[] = ['guest', 'google', 'kakao', 'apple'];
+
 export function isAccountProvider(provider: string): provider is AccountProvider {
-  return provider === 'google' || provider === 'apple';
+  return provider === 'google' || provider === 'kakao' || provider === 'apple';
 }
 
 // ── 거절하는 말 ───────────────────────────────────────────────

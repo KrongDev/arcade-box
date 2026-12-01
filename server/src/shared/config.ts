@@ -35,6 +35,13 @@ export interface Config {
   sessionTtlDays: number;
   /** 구글 ID 토큰의 대상(aud)으로 받아들이는 우리 앱 ID */
   googleClientIds: string[];
+  /** 카카오 ID 토큰의 대상(aud)으로 받아들이는 우리 앱 키 (네이티브 앱 키, 공개 값). 비면 카카오 연결이 모두 거절된다 */
+  kakaoAppKeys: string[];
+  /**
+   * 카카오 어드민 키 (비밀값). 계정을 지울 때 카카오와의 연결을 끊는 데만 쓴다 (광고·카카오 설계 5.2).
+   * 없으면 끊기를 하지 않고 기다림 표에 남긴다. 로그·오류 글·운영 기록에 적지 않는다
+   */
+  kakaoAdminKey: string | null;
   /** 앱 묶음의 서명을 확인하는 Ed25519 공개 키 (base64). 비밀값이 아니다 */
   bundlePublicKey: string | null;
   /** 앱 묶음과 아이콘을 두는 디렉토리 */
@@ -75,6 +82,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const devAuth = env.AUTH_DEV === '1';
   if (production && devAuth) throw new Error('운영 환경에서는 AUTH_DEV를 켤 수 없어요 (개발용 가짜 로그인 금지)');
 
+  // 어드민 키는 HTTP 머리글에 그대로 들어간다. 줄바꿈·빈칸이 섞인 값으로 뜨지 않게 모양만 본다 (값은 오류에 적지 않는다)
+  const kakaoAdminKey = env.KAKAO_ADMIN_KEY || null;
+  if (kakaoAdminKey !== null && !/^[A-Za-z0-9_-]{8,128}$/.test(kakaoAdminKey)) {
+    throw new Error('KAKAO_ADMIN_KEY의 모양이 올바르지 않아요 (영문·숫자만, 빈칸·줄바꿈 없이)');
+  }
+
   let clientIpHeader: string | null = null;
   if (env.CLIENT_IP_HEADER) {
     if (!/^[A-Za-z0-9-]+$/.test(env.CLIENT_IP_HEADER)) throw new Error('CLIENT_IP_HEADER는 헤더 이름이어야 해요 (영문, 숫자, -)');
@@ -89,6 +102,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedOrigins: list(env.ALLOWED_ORIGINS, ['https://localhost', 'capacitor://localhost']),
     sessionTtlDays: wholeNumber(env.SESSION_TTL_DAYS, 'SESSION_TTL_DAYS', 30, 3650),
     googleClientIds: list(env.GOOGLE_CLIENT_IDS, []),
+    kakaoAppKeys: list(env.KAKAO_APP_KEYS, []),
+    kakaoAdminKey,
     bundlePublicKey: env.BUNDLE_PUBLIC_KEY || null,
     dataDir: env.DATA_DIR || './data',
     devAuth,

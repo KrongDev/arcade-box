@@ -6,12 +6,12 @@ import type { Db } from '../shared/db/index.ts';
 import { RuleError } from '../shared/errors.ts';
 import { getBalance, listLedger } from '../wallet/index.ts';
 
-const FIND = 'user find --provider <google|apple> --sub <sub>';
+const FIND = 'user find --provider <google|kakao|apple> --sub <sub>';
 const SHOW = 'user show <userId>';
 /** 최근 코인 기록과 주문을 몇 개씩 보여 주나 */
 const RECENT = 10;
 
-const ACCOUNT_PROVIDERS: readonly string[] = ['google', 'apple'] satisfies AccountProvider[];
+const ACCOUNT_PROVIDERS: readonly string[] = ['google', 'kakao', 'apple'] satisfies AccountProvider[];
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
@@ -28,7 +28,7 @@ export function commands(db: Db): Command[] {
       async run(args, io) {
         const { provider, sub } = args.flags;
         if (typeof provider !== 'string' || !ACCOUNT_PROVIDERS.includes(provider)) {
-          throw new RuleError(400, 'invalid_provider', `수단은 google이나 apple이에요. 이렇게 써 주세요: ${FIND}`);
+          throw new RuleError(400, 'invalid_provider', `수단은 google, kakao, apple 가운데 하나예요. 이렇게 써 주세요: ${FIND}`);
         }
         if (typeof sub !== 'string' || sub.length > 255) throw new RuleError(400, 'invalid_sub', `이렇게 써 주세요: ${FIND}`);
         const userId = await findUserByIdentity(db, provider as AccountProvider, sub);

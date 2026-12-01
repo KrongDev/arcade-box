@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import { createLocalJWKSet, generateKeyPair, SignJWT } from 'jose';
-import { devVerifier, googleVerifier } from '../../src/account/index.ts';
+import { byProvider, devVerifier, googleVerifier, kakaoVerifier } from '../../src/account/index.ts';
 import { RuleError } from '../../src/shared/errors.ts';
-import { GOOGLE_CLIENT_ID, googleKit } from './helpers.ts';
+import { GOOGLE_CLIENT_ID, googleKit, KAKAO_APP_KEY, KAKAO_ISSUER, kakaoKit } from './helpers.ts';
 
 const kit = await googleKit();
 const CLAIMS = { sub: '110169484474386276334', nonce: 'n-abc_123', email: 'someone@example.com', email_verified: true, name: '홍길동' };
@@ -112,7 +112,7 @@ test('우리 앱 ID를 정하지 않았으면 어떤 토큰도 받지 않는다'
 
 test('구글이 아닌 수단은 400 invalid_provider (애플은 3번 작업)', async () => {
   const token = await kit.sign(CLAIMS);
-  for (const provider of ['apple', 'guest', 'facebook', '', 'GOOGLE']) {
+  for (const provider of ['apple', 'guest', 'kakao', 'facebook', '', 'GOOGLE']) {
     await assert.rejects(kit.verify(provider, token), (err: unknown) => err instanceof RuleError && err.status === 400 && err.code === 'invalid_provider', provider);
   }
 });
@@ -134,7 +134,7 @@ test('공개 키를 받아 오지 못하면 503 auth_unavailable이고 토큰 �
   assert.ok(!logged.join('\n').includes(token), '로그에 토큰이 남지 않는다');
 });
 
-test('개발용 확인기는 dev:<sub>:<nonce>를 구글 수단으로 받아들인다', async () => {
+test('개발용 확인기는 dev:<sub>:<nonce>를 구글·카카오 수단으로 받아들인다', async () => {
   const dev = devVerifier();
   assert.deepEqual(await dev('google', 'dev:alice:nonce-1'), { provider: 'google', sub: 'alice', nonce: 'nonce-1' });
   assert.deepEqual(await dev('google', 'dev:bob_2:'), { provider: 'google', sub: 'bob_2', nonce: null });
@@ -142,6 +142,9 @@ test('개발용 확인기는 dev:<sub>:<nonce>를 구글 수단으로 받아들�
     await assert.rejects(dev('google', bad), (err: unknown) => err instanceof RuleError && err.status === 401 && err.code === 'token_invalid', bad);
   }
   await assert.rejects(dev('apple', 'dev:alice:n'), (err: unknown) => err instanceof RuleError && err.code === 'invalid_provider');
+  // 카카오도 같은 모양으로 받는다 (앱의 개발용 로그인이 카카오 버튼에도 쓴다)
+  assert.deepEqual(await dev('kakao', 'dev:carol:nonce-2'), { provider: 'kakao', sub: 'carol', nonce: 'nonce-2' });
+  await assert.rejects(dev('kakao', 'kakao:carol:n'), (err: unknown) => err instanceof RuleError && err.status === 401 && err.code === 'token_invalid');
   // 진짜 구글 토큰은 개발용 확인기를 통과하지 못한다
   await assert.rejects(dev('google', await kit.sign(CLAIMS)), /token_invalid/);
 });
@@ -159,4 +162,99 @@ test('개발용 확인기는 운영 환경(NODE_ENV=production)에서는 만들�
     if (original === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = original;
   }
+});
+
+// ── 카카오 ─────────────────────────────────────────────────────
+
+const kakao = await kakaoKit();
+/** 카카오 ID 토큰의 페이로드. 닉네임·사진·이메일은 동의하면 들어오지만 꺼내지 않는다 */
+const KAKAO_CLAIMS = { sub: '3141592653', nonce: 'kakao-nonce_1', nickname: '라이언', picture: 'https://k.kakaocdn.net/p.jpg', email: 'ryan@kakao.example' };
+
+function kakaoInvalid(token: string) {
+  return (err: unknown) => {
+    assert.ok(err instanceof RuleError, `RuleError가 아니에요: ${String(err)}`);
+    assert.equal(`${err.status} ${err.code}`, '401 token_invalid');
+    for (const secret of [token, KAKAO_CLAIMS.email, KAKAO_CLAIMS.nickname, KAKAO_CLAIMS.sub]) {
+      if (secret) assert.ok(!`${err.message} ${JSON.stringify(err.detail ?? {})}`.includes(secret));
+    }
+    return true;
+  };
+}
+
+test('kakaoVerifier: 맞는 토큰이면 sub와 nonce만 준다', async () => {
+  const got = await kakao.verify('kakao', await kakao.sign(KAKAO_CLAIMS));
+  // 닉네임·사진·이메일은 돌려주지도 않는다
+  assert.deepEqual(got, { provider: 'kakao', sub: KAKAO_CLAIMS.sub, nonce: KAKAO_CLAIMS.nonce });
+  // nonce가 없는 토큰은 nonce가 null이다 (연결은 이런 토큰을 받지 않는다)
+  assert.deepEqual(await kakao.verify('kakao', await kakao.sign({ sub: '42' })), { provider: 'kakao', sub: '42', nonce: null });
+  // 대상은 앱 키 가운데 하나면 된다 (네이티브 앱 키를 바꿀 때 둘을 함께 둔다)
+  const two = kakaoVerifier(['fedcba9876543210fedcba9876543210', KAKAO_APP_KEY], kakao.jwks);
+  assert.equal((await two('kakao', await kakao.sign(KAKAO_CLAIMS))).sub, KAKAO_CLAIMS.sub);
+});
+
+const kakaoOther = await generateKeyPair('RS256');
+const kakaoBads: Record<string, () => Promise<string>> = {
+  '발급자가 다름': () => kakao.sign(KAKAO_CLAIMS, { issuer: 'https://kauth.kakao.com.evil' }),
+  '발급자가 구글': () => kakao.sign(KAKAO_CLAIMS, { issuer: 'https://accounts.google.com' }),
+  '대상이 다른 앱 키': () => kakao.sign(KAKAO_CLAIMS, { audience: 'fedcba9876543210fedcba9876543210' }),
+  '대상이 여럿': () => kakao.sign(KAKAO_CLAIMS, { audience: [KAKAO_APP_KEY, 'other'] }),
+  '만료됨': () => kakao.sign(KAKAO_CLAIMS, { expiresInSeconds: -1 }),
+  '만료가 없음': () => kakao.sign(KAKAO_CLAIMS, { expiresInSeconds: null }),
+  '서명이 다른 키': () => kakao.sign(KAKAO_CLAIMS, { key: kakaoOther.privateKey }),
+  '방식이 HS256': () => kakao.sign(KAKAO_CLAIMS, { alg: 'HS256', key: new TextEncoder().encode('0123456789abcdef0123456789abcdef') }),
+  '공개 키 목록에 없는 kid': () => kakao.sign(KAKAO_CLAIMS, { kid: 'rotated-away' }),
+  'sub가 없음': () => kakao.sign({ nonce: 'n' }),
+  'sub가 숫자': () => kakao.sign({ sub: 3141592653, nonce: 'n' }),
+  'nonce가 빈 글': () => kakao.sign({ sub: '1', nonce: '' }),
+};
+
+test('kakaoVerifier: iss가 다르거나, aud가 appKeys에 없거나, 만료됐거나, 서명이 다르면 401 token_invalid', async () => {
+  for (const [bad, make] of Object.entries(kakaoBads)) {
+    const token = await make();
+    await assert.rejects(kakao.verify('kakao', token), kakaoInvalid(token), bad);
+  }
+  for (const broken of ['', 'abc', 'a.b.c', '한글.토큰.이에요']) await assert.rejects(kakao.verify('kakao', broken), kakaoInvalid(broken), broken);
+  // 서명 없는 토큰 (alg none)
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const unsigned = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ ...KAKAO_CLAIMS, iss: KAKAO_ISSUER, aud: KAKAO_APP_KEY, exp: Math.floor(Date.now() / 1000) + 3600 })}.`;
+  await assert.rejects(kakao.verify('kakao', unsigned), kakaoInvalid(unsigned));
+
+  // 수단을 바꿔 보낸 토큰: 카카오 토큰을 구글로, 구글 토큰을 카카오로
+  const kakaoToken = await kakao.sign(KAKAO_CLAIMS);
+  const googleToken = await kit.sign(CLAIMS);
+  const both = byProvider({ google: kit.verify, kakao: kakao.verify });
+  await assert.rejects(both('google', kakaoToken), kakaoInvalid(kakaoToken));
+  await assert.rejects(both('kakao', googleToken), kakaoInvalid(googleToken));
+  assert.equal((await both('kakao', kakaoToken)).provider, 'kakao');
+  assert.equal((await both('google', googleToken)).provider, 'google');
+  // 모르는 수단은 400 invalid_provider (객체의 속성 이름도 수단으로 보지 않는다)
+  for (const provider of ['apple', 'guest', 'KAKAO', '', 'constructor', '__proto__', 'toString']) {
+    await assert.rejects(both(provider, kakaoToken), (err: unknown) => err instanceof RuleError && err.status === 400 && err.code === 'invalid_provider', provider);
+  }
+  // 카카오 확인기는 카카오 수단만 받는다
+  await assert.rejects(kakao.verify('google', kakaoToken), (err: unknown) => err instanceof RuleError && err.code === 'invalid_provider');
+});
+
+test('kakaoVerifier: appKeys가 비면 어떤 토큰도 받지 않는다', async () => {
+  const unset = kakaoVerifier([], kakao.jwks);
+  const token = await kakao.sign(KAKAO_CLAIMS);
+  await assert.rejects(unset('kakao', token), kakaoInvalid(token));
+});
+
+test('kakaoVerifier: 카카오 공개 키를 받아 오지 못하면 503 auth_unavailable이고 로그에 토큰이 남지 않는다', async () => {
+  const down = kakaoVerifier([KAKAO_APP_KEY], async () => {
+    throw new TypeError('fetch failed');
+  });
+  const token = await kakao.sign(KAKAO_CLAIMS);
+  const logged: string[] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => void logged.push(args.map(String).join(' '));
+  try {
+    await assert.rejects(down('kakao', token), (err: unknown) => err instanceof RuleError && err.status === 503 && err.code === 'auth_unavailable');
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /카카오/);
+  assert.ok(!logged.join('\n').includes(token));
 });

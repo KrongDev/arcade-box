@@ -99,6 +99,13 @@
       "when": 1795765906231,
       "tag": "0013_game_versions_drop",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796102691562,
+      "tag": "0014_kakao",
+      "breakpoints": true
     }
   ]
 }

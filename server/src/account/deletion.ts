@@ -1,5 +1,6 @@
 import type { Db, Q, Tx } from '../shared/db/index.ts';
 import { isUuid } from '../shared/validate.ts';
+import { queueKakaoUnlink } from './kakao-unlink.ts';
 import { deleteDeletedUserRow, deleteLoginData, deleteUserRow, lockUser, markUserDeleted, readDeletedUserIds } from './repo.ts';
 
 /**
@@ -17,27 +18,33 @@ export interface DeletionPolicy {
 /**
  * 부른 쪽의 트랜잭션 안에서 계정을 지운다 (충돌 정리가 손님을 지울 때도 쓴다).
  * 사용자 행을 먼저 잠가서, 지우는 동안 이 사용자에게 새 행(세션, 코인 기록 …)이 붙지 못하게 한다.
+ * 카카오가 이어져 있으면 그 회원번호를 끊기 기다림 표에 넣고 돌려준다 (끊기는 트랜잭션이 끝난 뒤에 한다). 없으면 null.
  *
  * 없는 사용자와 이미 지운(`deleted`로 행만 남은) 사용자에게는 아무것도 하지 않는다: `purge`도 부르지 않고 행도 그대로 둔다.
  * 그래서 이 함수로는 남은 사용자 행을 지울 수 없다. 현금 주문의 보관 기간(5년)이 지난 뒤 그 행을 지우는 길은
  * `listDeletedUsers`와 `removeDeletedUser`다 (order의 `orders purge-expired`가 부른다).
  */
-export async function deleteAccountInTx(tx: Tx, userId: string, policy: DeletionPolicy, now: Date): Promise<void> {
-  if (!(await lockUser(tx, userId))) return;
+export async function deleteAccountInTx(tx: Tx, userId: string, policy: DeletionPolicy, now: Date): Promise<string | null> {
+  if (!(await lockUser(tx, userId))) return null;
   const keep = await policy.mustKeepUserRow(tx, userId);
   for (const purge of policy.purge) await purge(tx, userId);
+  const kakao = await queueKakaoUnlink(tx, userId, now);
   await deleteLoginData(tx, userId);
   if (keep) await markUserDeleted(tx, userId, now);
   else await deleteUserRow(tx, userId);
+  return kakao;
 }
 
 /**
  * 계정 삭제 (스펙 5.4). 한 트랜잭션으로 다른 도메인의 데이터(`policy.purge`)와 로그인 수단·세션·설정을 지운다.
  * `mustKeepUserRow`가 참이면 사용자 행만 `deleted`로 남고(`deleted_at`은 `now`), 거짓이면 사용자 행까지 지운다.
  * 지운 뒤 같은 기기 비밀값으로 들어오면 새 손님이다.
+ *
+ * 카카오가 이어져 있었으면 그 회원번호를 끊기 기다림 표에 넣고 돌려준다 (광고·카카오 설계 5.2). 부른 쪽이 트랜잭션 뒤에
+ * `KakaoUnlinker.afterDelete`로 끊기를 해 본다. 카카오가 없었으면 null.
  */
-export async function deleteAccount(db: Db, userId: string, policy: DeletionPolicy, now: Date): Promise<void> {
-  await db.transaction((tx) => deleteAccountInTx(tx, userId, policy, now));
+export async function deleteAccount(db: Db, userId: string, policy: DeletionPolicy, now: Date): Promise<string | null> {
+  return db.transaction((tx) => deleteAccountInTx(tx, userId, policy, now));
 }
 
 /**
