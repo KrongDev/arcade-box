@@ -106,8 +106,9 @@ function canceledWith(message: string) {
 test('폰: 사용자가 직접 닫은 취소는 canceled다 (부품·Credential Manager가 그때 주는 글)', async () => {
   // 부품 0.1.4 GoogleSignIn.java createSignInCanceledException: 글이 비면 "The user canceled the sign-in flow."
   // credentials-play-services-auth 1.5.0 (안드로이드 14 아래): 창이 RESULT_CANCELED로 닫히면 "activity is cancelled by the user."
-  // 안드로이드 14 이상 Credential Manager: 고르는 창을 닫으면 "User cancelled the selector"
-  for (const message of ['The user canceled the sign-in flow.', 'activity is cancelled by the user.', 'User cancelled the selector', '']) {
+  // 안드로이드 14 이상 Credential Manager: 고르는 창을 닫으면 "User cancelled the selector" (안드로이드 15 services.jar GetRequestSession.onUiCancellation)
+  // Google Play 서비스의 로그인 창(GoogleSignInActivity)을 뒤로 버튼으로 닫으면 "[16] Cancelled by user." (12-01 에뮬레이터 arcade-m15, 안드로이드 15에서 봄)
+  for (const message of ['The user canceled the sign-in flow.', 'activity is cancelled by the user.', 'User cancelled the selector', '[16] Cancelled by user.', '16: Cancelled by user.', '']) {
     assert.equal(await googleSignInWith(canceledWith(message).plugin, 'id')('n'), 'canceled', message);
   }
 });

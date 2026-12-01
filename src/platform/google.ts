@@ -23,15 +23,17 @@ export interface GooglePlugin {
 /** 부품이 "사용자가 닫음"에 주는 코드 (부품의 ErrorCode.SignInCanceled) */
 const SIGN_IN_CANCELED = 'SIGN_IN_CANCELED';
 /**
- * 사용자가 직접 닫았을 때 SIGN_IN_CANCELED에 실려 오는 글 (대소문자·끝의 마침표는 보지 않는다). 글이 비어도 사용자가 닫은 것이다.
+ * 사용자가 직접 닫았을 때 SIGN_IN_CANCELED에 실려 오는 글. 대소문자, 끝의 마침표, Google Play 서비스의 상태 번호 머리(`[16] `, `16: `)는 보지 않는다.
+ * 글이 비어도 사용자가 닫은 것이다. 설정 오류도 같은 번호 16(CANCELED)으로 오므로 번호가 아니라 글로 가른다 (11-30: "[16] Account reauth failed.")
  * - 부품 0.1.4 `CustomExceptions.SIGN_IN_CANCELED`: "The user canceled the sign-in flow." (Credential Manager가 글 없이 취소를 줄 때)
  * - androidx credentials-play-services-auth 1.5.0 (안드로이드 14 아래): 창이 RESULT_CANCELED로 닫히면 "activity is cancelled by the user."
- * - 안드로이드 14 이상 Credential Manager: 고르는 창을 닫으면 "User cancelled the selector"
+ * - 안드로이드 14 이상 Credential Manager: 고르는 창을 닫으면 "User cancelled the selector" (안드로이드 15 GetRequestSession.onUiCancellation)
+ * - Google Play 서비스의 로그인 창(GoogleSignInActivity)을 뒤로 버튼으로 닫으면 "[16] Cancelled by user." (12-01 에뮬레이터, 안드로이드 15)
  */
-const USER_CLOSED = ['the user canceled the sign-in flow', 'activity is cancelled by the user', 'user cancelled the selector'];
+const USER_CLOSED = ['the user canceled the sign-in flow', 'activity is cancelled by the user', 'user cancelled the selector', 'cancelled by user', 'canceled by user'];
 
 function closedByUser(message: unknown): boolean {
-  const text = typeof message === 'string' ? message.trim().replace(/\.$/, '').toLowerCase() : '';
+  const text = typeof message === 'string' ? message.trim().replace(/^(?:\[\d+\]|\d+:)\s*/, '').replace(/\.$/, '').toLowerCase() : '';
   return text === '' || USER_CLOSED.includes(text);
 }
 
