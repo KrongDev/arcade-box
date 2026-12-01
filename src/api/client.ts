@@ -6,7 +6,10 @@ import { ApiError, badResponse, networkError } from './errors.ts';
  */
 
 export interface RequestOpts {
-  /** 세션 토큰을 붙인다. 401(세션 없음·끝남)을 받으면 세션을 한 번 다시 받고 같은 요청을 한 번 더 보낸다 */
+  /**
+   * 세션 토큰을 붙인다. 401(세션 없음·끝남)을 받으면 세션을 한 번 다시 받고 같은 요청을 한 번 더 보낸다.
+   * 다시 받은 세션도 곧바로 401이면 그 세션으로는 더 다시 받지 않는다 (createApiClient의 refused)
+   */
   auth?: boolean;
   timeoutMs?: number;
 }
@@ -42,6 +45,11 @@ export const DEFAULT_TIMEOUT_MS = 8000;
 
 /** 서버가 세션이 없거나 끝났을 때 주는 코드. 다른 401(`token_invalid`: 구글 ID 토큰을 믿지 못함)은 세션을 다시 받아도 소용없다 */
 const SESSION_EXPIRED = 'unauthorized';
+
+/** 세션이 없거나 끝났다는 401인지 */
+function sessionExpired(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && error.code === SESSION_EXPIRED;
+}
 
 function errorOf(status: number, body: unknown): ApiError {
   const error = (body as { error?: Record<string, unknown> } | null)?.error;
@@ -92,15 +100,29 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     return parsed;
   }
 
+  /**
+   * 다시 받은 세션으로 곧바로 다시 보낸 요청도 401이었던 토큰. 이 토큰으로 401이 오면 다시 받지 않는다:
+   * 서버가 새 세션도 받지 않는 것이라 되풀이하면 손님 등록(서버의 세션 행)만 쌓인다 (같은 기기 비밀값이라 사용자는 같다).
+   * 세션이 바뀌면(로그아웃·이어 하기의 새 세션, 다음에 켤 때) 그 세션의 401은 다시 받는다
+   */
+  let refused: string | null = null;
+
   async function request<T>(method: string, path: string, body: unknown, opts: RequestOpts = {}): Promise<T> {
     const token = opts.auth ? deps.token() : null;
     try {
       return (await once(method, path, body, opts, token)) as T;
     } catch (err) {
-      if (!opts.auth || !(err instanceof ApiError) || err.status !== 401 || err.code !== SESSION_EXPIRED) throw err;
+      if (!opts.auth || !sessionExpired(err)) throw err;
+      if (token !== null && token === refused) throw err;
       // 세션이 끝났다: 같은 기기 비밀값으로 한 번 다시 받고, 받았으면 같은 요청을 한 번만 다시 보낸다
       if (!(await deps.renew(token))) throw err;
-      return (await once(method, path, body, opts, deps.token())) as T;
+      const fresh = deps.token();
+      try {
+        return (await once(method, path, body, opts, fresh)) as T;
+      } catch (again) {
+        if (fresh !== null && fresh !== token && sessionExpired(again)) refused = fresh;
+        throw again;
+      }
     }
   }
 

@@ -325,3 +325,28 @@ test('켜기: 보낼 것이 없어도 서버에 닿지 못하면 기록 저장�
   await app.refreshMe();
   assert.equal(syncStatusOf(walletStore.get()), 'unreachable');
 });
+
+test('켜기: 세션이 계속 401이어도(서버가 새 세션도 받지 않음) 손님 등록을 되풀이하지 않는다. 판은 버리지 않는다', async () => {
+  let guests = 0;
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const what = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+    if (what === 'POST /v2/auth/guest') {
+      guests++;
+      return json(200, { userId: '11111111-1111-4111-8111-111111111111', token: `tok-${guests}`, expiresAt: '2027-01-01T00:00:00Z' });
+    }
+    if (what === 'GET /v2/catalog') return json(200, { ...BUILTIN_CATALOG, serverDate: '2026-11-27' });
+    return json(401, { error: { code: 'unauthorized', message: '로그인이 필요해요' } });
+  }) as typeof globalThis.fetch;
+  const app = await boot({ ...base, storage: memoryStore(), secrets: memoryStore(), fetch });
+  await app.online;
+  const afterBoot = guests;
+  assert.ok(afterBoot <= 2, `켤 때 손님 등록 ${afterBoot}번 (세션 받기 한 번, 401에 다시 받기 한 번까지)`);
+  app.queue.enqueue(runOp('always-401-run'));
+  for (let i = 0; i < 5; i++) {
+    await app.refreshMe();
+    app.nudge();
+    await app.whenSettled();
+  }
+  assert.equal(guests, afterBoot, '그 뒤로 요청이 몇 번이어도 손님 등록은 늘지 않는다');
+  assert.equal(app.queue.state().size, 1, '401로 못 보낸 판은 남긴다');
+});
