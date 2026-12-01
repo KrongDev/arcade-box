@@ -67,8 +67,13 @@ export interface Device {
    * 화면의 저장소(지갑·보유·기록)는 모듈 하나라 기기 둘이 함께 쓴다: 켠 기기가 화면에 보이는 기기다
    */
   restart(): Promise<void>;
-  /** 계정 흐름(연결·로그아웃·삭제)에 넘길 것. googleSignIn은 개발용 확인기와 짝인 `dev:<이름>:<nonce>`를 준다 */
-  linkDeps(googleName: string): LinkDeps;
+  /**
+   * 계정 흐름(연결·로그아웃·삭제)에 넘길 것. googleSignIn과 kakao.signIn은 개발용 확인기와 짝인 `dev:<이름>:<nonce>`를 준다
+   * (카카오 이름은 따로 주지 않으면 구글과 같다. 서버는 공급자마다 다른 계정으로 본다). 부품의 로그아웃은 signOuts에 남는다
+   */
+  linkDeps(googleName: string, kakaoName?: string): LinkDeps;
+  /** 계정 흐름이 부른 부품의 로그아웃 ('google', 'kakao') */
+  signOuts: string[];
   /** 서버에 바로 묻는다 (앱을 거치지 않고, 이 기기의 세션 토큰으로) */
   ask(method: string, path: string, body?: unknown): Promise<CallResult>;
   /** 세션이 서버에서 다른 사용자로 바뀐 것을 안 횟수 (켤 때의 boot와 같은 처리: followAccountSwitch) */
@@ -123,6 +128,7 @@ export async function world(): Promise<World> {
     const storage = memoryStore();
     const secrets = memoryStore();
     const timers: Device['timers'] = [];
+    const signOuts: string[] = [];
     const schedule = (fn: () => void, ms: number) => timers.push({ fn, ms });
     let session!: Session;
     let switchCount = 0;
@@ -172,13 +178,15 @@ export async function world(): Promise<World> {
         await queue.start();
         await settle();
       },
-      linkDeps(googleName) {
+      signOuts,
+      linkDeps(googleName, kakaoName = googleName) {
         return {
           api,
           session: d.session,
           queue: d.queue,
           googleSignIn: async (nonce) => ({ idToken: `dev:${googleName}:${nonce}` }),
-          googleSignOut: null,
+          googleSignOut: async () => void signOuts.push('google'),
+          kakao: { signIn: async (nonce) => ({ idToken: `dev:${kakaoName}:${nonce}` }), signOut: async () => void signOuts.push('kakao') },
           resetLocal: () => resetLocal({ storage, queue: d.queue }),
           refreshMe: () => refreshMe({ api, storage, queue: d.queue }),
           // 판 사이 간격을 기다리는 것은 서버 시계로 흐른다

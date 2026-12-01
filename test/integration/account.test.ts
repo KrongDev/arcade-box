@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountStore, deleteAccount, linkGoogle, logout, SECRET_KEYS } from '../../src/account/index.ts';
+import { accountStore, deleteAccount, linkAccount, logout, SECRET_KEYS, type LinkDeps } from '../../src/account/index.ts';
 import type { Me } from '../../src/api/index.ts';
 import { refreshMe, STORAGE_KEYS } from '../../src/sync/index.ts';
 import { walletStore } from '../../src/wallet/index.ts';
@@ -10,6 +10,9 @@ import { world, type Device, type World } from './world.ts';
  * 왕복 (스펙 5.6, 계획 Task 14): 서버를 테스트 안에서 띄우고 개발용 확인기(`dev:<이름>:<nonce>`)로 구글 연결을 흉내 낸다.
  * 기기 둘은 저장소(일반·비밀값)를 둘씩 만들어 흉내 낸다. 화면의 저장소(지갑 등)는 지금 켠 기기의 것이다.
  */
+
+/** 구글 연결 (카카오는 kakao-account.test.ts) */
+const linkGoogle = (deps: LinkDeps) => linkAccount(deps, 'google');
 
 async function withWorld(fn: (w: World) => Promise<void>) {
   const w = await world();

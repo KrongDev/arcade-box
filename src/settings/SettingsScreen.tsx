@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountSection, RESTART_NOTICE } from '../account/AccountSection.tsx';
-import { accountStore, isLinked, type AccountProgress, type AccountResult, type LinkResult } from '../account/index.ts';
+import { accountStore, isLinked, type AccountProgress, type AccountResult, type LinkProvider, type LinkResult, type SignInChoices } from '../account/index.ts';
 import { LinkConflictDialog } from '../account/LinkConflictDialog.tsx';
 import { LogoutDialog } from '../account/LogoutDialog.tsx';
 import { platform } from '../platform';
@@ -24,18 +24,18 @@ const SUPPORT_EMAIL = 'leegeondev@gmail.com';
 
 /** 설정 화면이 계정 묶음에 넘기는 것 (App이 켤 때 만든 서버·세션·대기열로 만든다) */
 export interface AccountActions {
-  /** 이 기기에 구글 로그인 창이 있는지 (platform.googleSignIn). 없으면 버튼을 숨긴다 */
-  canSignIn: boolean;
+  /** 쓸 수 있는 로그인 수단 (구글: 로그인 창이 있음, 카카오: platform.kakao가 있고 서버 스위치가 켜짐). 없는 쪽의 버튼은 숨긴다 */
+  canSignIn: SignInChoices;
   /** progress('sending'): 못 보낸 판을 판 사이 간격을 두며 보내는 중 */
-  link(progress?: (p: AccountProgress) => void): Promise<LinkResult>;
+  link(provider: LinkProvider, progress?: (p: AccountProgress) => void): Promise<LinkResult>;
   logout(progress?: (p: AccountProgress) => void): Promise<AccountResult>;
 }
 
-/** 빈 손님이라 묻지 않고 Google 계정 기록으로 이어 했을 때 처음 화면에 잠깐 보여 주는 글 */
-const CONTINUED = 'Google 계정 기록으로 이어 해요';
+/** 빈 손님이라 묻지 않고 그 계정 기록으로 이어 했을 때 처음 화면에 잠깐 보여 주는 글 */
+const CONTINUED: Record<LinkProvider, string> = { google: 'Google 계정 기록으로 이어 해요', kakao: '카카오 계정 기록으로 이어 해요' };
 
 /** 지금 떠 있는 창. 하나만 뜬다 */
-type Dialog = { kind: 'erase' } | { kind: 'logout' } | { kind: 'conflict'; result: Extract<LinkResult, { kind: 'conflict' }> } | null;
+type Dialog = { kind: 'erase' } | { kind: 'logout' } | { kind: 'conflict'; provider: LinkProvider; result: Extract<LinkResult, { kind: 'conflict' }> } | null;
 
 /**
  * 설정 (스펙 5.6, 시안 ④⑤⑥): 맨 위 계정 묶음, 효과음·진동, 도움말과 데이터 저장 안내, 내 기록 지우기(연결한 사람은 계정 삭제).
@@ -72,13 +72,13 @@ export function SettingsScreen({
   const { link } = account;
   /** 설정 화면이 계정 묶음에 넘기는 글 (충돌 창이 다시 로그인하라며 닫혔을 때). 다시 로그인하면 지운다 */
   const [accountNotice, setAccountNotice] = useState<string | null>(null);
-  const linkAndAsk = useCallback(async (progress: (p: AccountProgress) => void) => {
+  const linkAndAsk = useCallback(async (provider: LinkProvider, progress: (p: AccountProgress) => void) => {
     setAccountNotice(null);
-    const result = await link(progress);
+    const result = await link(provider, progress);
     // 빈 손님이라 묻지 않고 이어 했다: 처음 화면으로 가며 알린다
-    if (result.kind === 'continued') onErased(CONTINUED);
+    if (result.kind === 'continued') onErased(CONTINUED[provider]);
     // 이미 기록이 있는 계정: 고를 때까지 아무것도 바뀌지 않는다. 창을 닫으면(취소) 손님 그대로다
-    if (result.kind === 'conflict') setDialog({ kind: 'conflict', result });
+    if (result.kind === 'conflict') setDialog({ kind: 'conflict', provider, result });
     return result;
   }, [link, onErased]);
 
@@ -179,6 +179,7 @@ export function SettingsScreen({
       {dialog?.kind === 'logout' && <LogoutDialog logout={account.logout} onClose={closeDialog} onDone={() => onErased()} onBusyChange={onWorking} />}
       {dialog?.kind === 'conflict' && (
         <LinkConflictDialog
+          provider={dialog.provider}
           mine={dialog.result.mine}
           theirs={dialog.result.theirs}
           continueWithAccount={dialog.result.useTheirs}

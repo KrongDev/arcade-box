@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { useStore } from '../ui/useStore';
 import type { AccountProgress, AccountResult } from './link.ts';
+import { accountWhere } from './buttons.ts';
+import { accountStore } from './store.ts';
 import '../ui/styles/game-dialog.css';
 
 type State = 'confirm' | 'working' | 'sending' | 'offline' | 'slow' | 'error' | 'done';
@@ -23,6 +26,8 @@ export function LogoutDialog({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [state, setState] = useState<State>('confirm');
+  /** 기록이 남는 곳: 이은 계정 하나면 그 이름, 둘이면 "계정" */
+  const where = useStore(accountStore, (a) => accountWhere(a.providers));
   const busy = state === 'working' || state === 'sending' || state === 'done';
   /** 두 번 눌러도 한 번 (상태가 화면에 반영되기 전의 두 번째 누름도 막는다) */
   const started = useRef(false);
@@ -54,7 +59,7 @@ export function LogoutDialog({
           {state === 'done' ? '로그아웃했어요' : '로그아웃할까요?'}
         </h2>
         <p id="logout-body" className="dialog-body">
-          {state === 'done' ? '처음 화면으로 돌아가요.' : '로그아웃하면 이 폰은 새 손님으로 시작해요. 기록은 Google 계정에 남아 있어요.'}
+          {state === 'done' ? '처음 화면으로 돌아가요.' : `로그아웃하면 이 폰은 새 손님으로 시작해요. 기록은 ${where}에 남아 있어요.`}
         </p>
         {(state === 'offline' || state === 'slow' || state === 'error') && (
           <p className="dialog-error settings-erase-error" role="alert">

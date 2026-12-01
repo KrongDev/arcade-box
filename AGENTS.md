@@ -28,7 +28,7 @@ src/
   main.tsx        시작
   app/            화면 전환(App.tsx), 게임 열기(GameScreen.tsx, host.ts), 공개 설정값(config.ts), 켜기(boot.ts)
   update/         켤 때 새 묶음 확인·받기·갈아 끼우기, 시작 화면 (받을지 정하는 규칙은 decide.ts, 순수)
-  account/        손님 세션, 구글 연결·충돌·로그아웃·삭제
+  account/        손님 세션, 구글·카카오 연결·충돌·로그아웃·삭제
   wallet/ catalog/ entitlement/ shop/ play/ reward/ settings/
                   도메인: 저장소(store.ts), 순수 규칙(rules.ts), 화면(*.tsx), 밖에 보이는 것(index.ts)
   sync/           보내기 대기열과 내 상태(/v2/me)
@@ -52,7 +52,7 @@ android/          안드로이드 껍데기 (빌드 종류 debug · rehearsal ·
 - 허용 목록은 `test/structure/layers.ts`에 있고 구조 테스트가 지킨다. 아래로만 기댄다: `app` → `home` → 도메인 → `sync` · `api` · `ui` → `platform`.
 - 도메인끼리는 그 폴더의 `index.ts`로만 가져오고, 허용 목록에 있는 방향만 쓴다 (예: `shop`은 `wallet`·`entitlement`·`catalog`를 쓴다).
 - 게임(`src/games/<id>/`)은 `src/game-kit`, `src/ui`, `src/games/contract.ts`만 가져온다. 도메인을 모르고 게임끼리도 모른다. 코인·장착·기록·결과 알리기·나가기는 모두 `GameHost`로 받는다.
-- `@capacitor/*`, `@capawesome/*`, `@aparajita/*`는 `src/platform/native/` 안에서만 가져온다. 나머지는 `src/platform/index.ts`로만 폰 기능을 쓴다 (브라우저에서도 돌게).
+- `@capacitor/*`, `@capacitor-community/*`, `@capawesome/*`, `@aparajita/*`는 `src/platform/native/` 안에서만 가져온다 (목록은 `test/structure/layers.ts`의 `NATIVE_SCOPES`). 나머지는 `src/platform/index.ts`로만 폰 기능을 쓴다 (브라우저에서도 돌게).
 - `node --test`가 읽는 파일(규칙과 저장소)은 `.ts`이고 React·DOM·CSS·`import.meta`·`@capacitor/*`를 가져오지 않는다. 상대 import에 `.ts` 확장자를 쓴다. 지울 수 있는 문법만 쓴다 (`erasableSyntaxOnly`).
 - 한 파일은 400줄이 기준이고 600줄을 넘으면 테스트가 실패한다.
 - 새 런타임 의존성을 들이지 않는다 (들여야 하면 버전을 `^`·`~` 없이 정확히 고정한다).

@@ -21,14 +21,38 @@
   cursor: pointer;
 }
 
-.acct-google img {
+.acct-google img,
+.acct-kakao img {
   display: block;
   flex-shrink: 0;
 }
 
-.acct-google:disabled {
+.acct-google:disabled,
+.acct-kakao:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/*
+ * 카카오 로그인 버튼 — 카카오 로그인 디자인 가이드: 바탕 #FEE500, 검은 말풍선 심볼, 글 #000000 85%.
+ * 크기와 모양은 바로 위 구글 버튼에 맞춘다 (높이 48px, 알약 모양. 가이드가 권하는 모서리 12px과 다르다)
+ */
+.acct-kakao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  margin: 2px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fee500;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.85);
+  cursor: pointer;
 }
 
 .acct-notice {

@@ -1,109 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountStore, deleteAccount, linkGoogle, logout, type LinkDeps } from '../../src/account/index.ts';
-import { ApiError, type ApiClient, type SessionGrant } from '../../src/api/index.ts';
+import { accountStore, deleteAccount, linkAccount, logout, type AccountProgress, type LinkDeps } from '../../src/account/index.ts';
+import { ApiError } from '../../src/api/index.ts';
 import { sampleMe } from '../helpers/sample-me.ts';
+import { offline, setup } from './link-setup.ts';
 
 /**
  * 구글 연결, 이미 기록이 있는 계정, 로그아웃, 계정 삭제 (스펙 5.6, 계획 Task 14).
  * 차례가 곧 규칙이라서, 부른 것을 한 줄로 남겨 차례를 본다.
  * 서버 답을 받지 못하면 기기의 것을 아무것도 지우지 않는다 (c3).
+ * 구글은 linkAccount(deps, 'google')이다 (카카오는 kakao.test.ts).
  */
 
-const grant: SessionGrant = { userId: 'user-account', token: 'tok-account', expiresAt: '2026-12-27T00:00:00.000Z' };
-const offline = () => new ApiError(0, 'network', '서버에 연결하지 못했어요');
-
-type Answer = unknown | ApiError | (() => Promise<unknown>);
-
-function setup(
-  opts: { answers?: Record<string, Answer>; flush?: boolean[]; signIn?: LinkDeps['googleSignIn']; signOut?: LinkDeps['googleSignOut']; queueSize?: () => number; throttled?: () => boolean } = {},
-) {
-  const calls: string[] = [];
-  const answers: Record<string, Answer> = {
-    'POST /v2/auth/nonce': { nonce: 'nonce-1' },
-    'POST /v2/auth/link': { linked: true, providers: ['guest', 'google'] },
-    'POST /v2/auth/link/resolve': grant,
-    'POST /v2/auth/logout': { loggedOut: true },
-    'DELETE /v2/me': { deleted: true },
-    ...opts.answers,
-  };
-  const bodies: Array<{ what: string; body: unknown }> = [];
-  const answer = async (what: string, body: unknown, auth: boolean | undefined) => {
-    calls.push(`${what}${auth ? '' : ' (토큰 없음)'}`);
-    bodies.push({ what, body });
-    const a = answers[what];
-    if (a instanceof ApiError) throw a;
-    if (typeof a === 'function') return (a as () => Promise<unknown>)();
-    if (a === undefined) throw new Error(`준비하지 않은 요청 ${what}`);
-    return a;
-  };
-  const api: ApiClient = {
-    get: async <T,>(path: string, o?: { auth?: boolean }) => (await answer(`GET ${path}`, undefined, o?.auth)) as T,
-    post: async <T,>(path: string, body?: unknown, o?: { auth?: boolean }) => (await answer(`POST ${path}`, body, o?.auth)) as T,
-    put: async () => {
-      throw new Error('PUT은 부르지 않는다');
-    },
-    del: async <T,>(path: string, o?: { auth?: boolean }) => (await answer(`DELETE ${path}`, undefined, o?.auth)) as T,
-  };
-  const flushes = [...(opts.flush ?? [])];
-  let clock = 0;
-  let paused = 0;
-  const deps: LinkDeps = {
-    api,
-    session: {
-      async adopt(next) {
-        calls.push(`session.adopt ${next.userId}`);
-      },
-      async reset() {
-        calls.push('session.reset');
-      },
-      async ensure() {
-        calls.push('session.ensure');
-        return true;
-      },
-    },
-    queue: {
-      async flush() {
-        calls.push('queue.flush');
-        return flushes.length > 0 ? flushes.shift()! : true;
-      },
-      async pause() {
-        calls.push('queue.pause');
-        paused++;
-        let done = false;
-        return () => {
-          if (done) return;
-          done = true;
-          paused--;
-          calls.push('queue.resume');
-        };
-      },
-      state: () => ({ size: opts.queueSize?.() ?? 0 }),
-      throttled: () => opts.throttled?.() ?? false,
-    },
-    wait: async (ms) => {
-      calls.push(`wait ${ms}`);
-      clock += ms;
-    },
-    now: () => clock,
-    googleSignIn:
-      opts.signIn === undefined
-        ? async (nonce) => {
-            calls.push(`googleSignIn ${nonce}`);
-            return { idToken: `dev:tester:${nonce}` };
-          }
-        : opts.signIn,
-    googleSignOut:
-      opts.signOut === undefined
-        ? async () => {
-            calls.push('googleSignOut');
-          }
-        : opts.signOut,
-    resetLocal: async () => void calls.push('resetLocal'),
-    refreshMe: async () => (calls.push('refreshMe'), true),
-  };
-  return { deps, calls, bodies, paused: () => paused };
-}
+const linkGoogle = (deps: LinkDeps, progress?: (p: AccountProgress) => void) => linkAccount(deps, 'google', progress);
 
 test('linkGoogle: 대기열 비우기 → nonce → 로그인 창(받은 nonce로) → link 차례로 부른다', async () => {
   const t = setup();

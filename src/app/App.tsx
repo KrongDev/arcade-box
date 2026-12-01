@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { deleteAccount, linkGoogle, logout, type LinkDeps } from '../account/index.ts';
-import { canPlayGame, catalogStore, everyoneSet } from '../catalog/index.ts';
+import { deleteAccount, linkAccount, logout, signInChoices, type LinkDeps } from '../account/index.ts';
+import { canPlayGame, catalogStore, everyoneSet, featureOn } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
@@ -225,7 +225,7 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
     [services],
   );
   const loadBoard = useCallback((boardId: string) => fetchLeaderboard(services.api, boardId), [services]);
-  // 계정 흐름 (스펙 5.6): 연결·이어 하기·로그아웃·삭제. 구글 로그인 창은 플랫폼의 것 (없으면 버튼을 숨긴다)
+  // 계정 흐름 (스펙 5.6, 광고·카카오 설계 5.2): 연결·이어 하기·로그아웃·삭제. 구글·카카오 로그인 창은 플랫폼의 것 (없으면 버튼을 숨긴다)
   const linkDeps = useMemo<LinkDeps>(
     () => ({
       api: services.api,
@@ -233,14 +233,21 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
       queue: services.queue,
       googleSignIn: platform.googleSignIn,
       googleSignOut: platform.googleSignOut,
+      kakao: platform.kakao,
       resetLocal: () => resetLocal({ storage: services.storage, queue: services.queue }),
       refreshMe: () => services.refreshMe(),
     }),
     [services],
   );
+  // 카카오 버튼은 서버의 카카오 스위치(목록의 features.kakaoLogin)가 켜져 있을 때만 (받아 둔 목록이 없으면 꺼짐)
+  const kakaoOn = featureOn(catalog, 'kakaoLogin');
   const account = useMemo<AccountActions>(
-    () => ({ canSignIn: linkDeps.googleSignIn !== null, link: (progress) => linkGoogle(linkDeps, progress), logout: (progress) => logout(linkDeps, progress) }),
-    [linkDeps],
+    () => ({
+      canSignIn: signInChoices({ googleSignIn: linkDeps.googleSignIn, kakao: linkDeps.kakao, kakaoOn }),
+      link: (provider, progress) => linkAccount(linkDeps, provider, progress),
+      logout: (progress) => logout(linkDeps, progress),
+    }),
+    [linkDeps, kakaoOn],
   );
   const erase = useCallback(() => deleteAccount(linkDeps), [linkDeps]);
   // 지운 뒤에는 처음 화면 (맨 위, 첫 게임)
