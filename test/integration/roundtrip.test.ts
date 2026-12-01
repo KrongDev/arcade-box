@@ -201,18 +201,13 @@ test('왕복: 처음 켰을 때 연결이 없어도 판을 받아 두고, 연결
 /** 키 목록이 타입과 꼭 맞는지는 `satisfies`가 컴파일할 때 보고, 진짜 답과 맞는지는 아래 테스트가 본다 */
 const ME_KEYS = { userId: 1, providers: 1, balance: 1, owned: 1, equipped: 1, settings: 1, rewards: 1, runCoins: 1, boards: 1, serverDate: 1 } satisfies Record<keyof Me, 1>;
 const RUN_KEYS = { boardId: 1, recordValue: 1, isBest: 1, firstClear: 1, coins: 1, coinsLeftToday: 1, balance: 1, replayed: 1 } satisfies Record<keyof RunAnswer, 1>;
-const CATALOG_KEYS = { serverDate: 1, games: 1, products: 1 } satisfies Record<keyof Catalog, 1>;
+const CATALOG_KEYS = { serverDate: 1, features: 1, games: 1, products: 1 } satisfies Record<keyof Catalog, 1>;
 const GAME_KEYS = { id: 1, name: 1, description: 1, iconUrl: 1, sortOrder: 1, productId: 1, product: 1, boards: 1 } satisfies Record<keyof CatalogGame, 1>;
 const PRODUCT_KEYS = { id: 1, kind: 1, name: 1, description: 1, iconUrl: 1, gameId: 1, slot: 1, access: 1, prices: 1 } satisfies Record<keyof CatalogProduct, 1>;
 const ATTENDANCE_KEYS = { coins: 1, balance: 1, replayed: 1 } satisfies Record<keyof AttendanceAnswer, 1>;
 const SESSION_KEYS = { userId: 1, token: 1, expiresAt: 1 } satisfies Record<keyof SessionGrant, 1>;
 const keys = (o: object) => Object.keys(o).sort();
 const typeKeys = (o: object) => Object.keys(o).sort();
-/**
- * 서버가 먼저 주기 시작한 키 (광고·카카오 계획 Task 1): 목록의 스위치(`features`)와 광고 한 번의 코인(`rewards.adRewardCoins`).
- * 앱이 읽게 되면(같은 계획 Task 3) 앱 타입과 위의 키 목록에 더하고 여기서 뺀다. 빼지 않으면 키가 두 번 들어가 아래 테스트가 실패한다
- */
-const SERVER_AHEAD = { catalog: ['features'], rewards: ['adRewardCoins'] };
 
 test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다', () =>
   withWorld(async (w) => {
@@ -220,7 +215,7 @@ test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다',
     const me = await serverMe(w);
     assert.deepEqual(keys(me), typeKeys(ME_KEYS));
     assert.deepEqual(keys(me.settings), ['haptic', 'sound']);
-    assert.deepEqual(keys(me.rewards), ['adRewardsLeft', 'attendanceClaimedToday', ...SERVER_AHEAD.rewards].sort());
+    assert.deepEqual(keys(me.rewards), ['adRewardCoins', 'adRewardsLeft', 'attendanceClaimedToday']);
     assert.deepEqual(keys(me.runCoins), ['earnedToday', 'limit']);
     assert.match(me.serverDate, /^\d{4}-\d{2}-\d{2}$/);
 
@@ -231,7 +226,8 @@ test('서버 답의 타입(src/api/types.ts)이 진짜 답의 모양과 같다',
     assert.deepEqual(keys(after.boards.pinball), ['best', 'bestSeconds', 'cleared']);
 
     const catalog = (await w.ask('GET', '/v2/catalog')).body as Catalog;
-    assert.deepEqual(keys(catalog), [...typeKeys(CATALOG_KEYS), ...SERVER_AHEAD.catalog].sort());
+    assert.deepEqual(keys(catalog), typeKeys(CATALOG_KEYS));
+    assert.deepEqual(keys(catalog.features), ['ads', 'kakaoLogin']);
     for (const g of catalog.games) {
       assert.deepEqual(keys(g), typeKeys(GAME_KEYS));
       for (const b of g.boards) assert.deepEqual(keys(b), ['id', 'label', 'ordering']);

@@ -9,6 +9,7 @@ export type {
   Currency,
   EquipAnswer,
   EquippedRow,
+  Features,
   Me,
   Ordering,
   ProductAccess,

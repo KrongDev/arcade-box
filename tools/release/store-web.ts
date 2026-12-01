@@ -19,6 +19,9 @@ export interface WebConfig {
   minShellApi: number;
   bundleVersion: number;
   devLogin: boolean;
+  admobAppId: string;
+  admobRewardedUnitId: string;
+  kakaoNativeAppKey: string;
 }
 
 
@@ -48,7 +51,8 @@ const str = (n: number) => `([\`"'])(.*?)\\${n}`;
 /** tools/app-config.ts의 결과를 vite가 넣은 설정 객체 (키 차례가 그대로다) */
 const CONFIG = new RegExp(
   `\\{\\s*${q('apiBase')}${str(1)}\\s*,\\s*${q('bundlePublicKey')}${str(3)}\\s*,\\s*${q('googleWebClientId')}${str(5)}\\s*,\\s*` +
-    `${q('minShellApi')}(\\d+)\\s*,\\s*${q('bundleVersion')}(\\d+)\\s*,\\s*${q('devLogin')}(!0|!1|true|false)\\s*\\}`,
+    `${q('minShellApi')}(\\d+)\\s*,\\s*${q('bundleVersion')}(\\d+)\\s*,\\s*${q('devLogin')}(!0|!1|true|false)\\s*,\\s*` +
+    `${q('admobAppId')}${str(10)}\\s*,\\s*${q('admobRewardedUnitId')}${str(12)}\\s*,\\s*${q('kakaoNativeAppKey')}${str(14)}\\s*\\}`,
   'g',
 );
 
@@ -63,7 +67,17 @@ export function readWebConfig(dir: string): WebConfig {
   const found: WebConfig[] = [];
   for (const file of files(dir, /\.js$/)) {
     for (const m of readFileSync(file, 'utf8').matchAll(CONFIG)) {
-      found.push({ apiBase: m[2], bundlePublicKey: m[4], googleWebClientId: m[6], minShellApi: Number(m[7]), bundleVersion: Number(m[8]), devLogin: m[9] === '!0' || m[9] === 'true' });
+      found.push({
+        apiBase: m[2],
+        bundlePublicKey: m[4],
+        googleWebClientId: m[6],
+        minShellApi: Number(m[7]),
+        bundleVersion: Number(m[8]),
+        devLogin: m[9] === '!0' || m[9] === 'true',
+        admobAppId: m[11],
+        admobRewardedUnitId: m[13],
+        kakaoNativeAppKey: m[15],
+      });
     }
   }
   if (found.length !== 1) throw new Error(`빌드한 웹에서 설정 객체를 ${found.length}개 찾았어요 (하나여야 해요): ${dir}`);

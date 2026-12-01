@@ -14,6 +14,9 @@ declare const __APP_CONFIG__: {
   minShellApi: number;
   bundleVersion: number;
   devLogin: boolean;
+  admobAppId: string;
+  admobRewardedUnitId: string;
+  kakaoNativeAppKey: string;
 };
 /** __APP_CONFIG__.devLogin과 같은 값을 홀로 넣은 상수 (vite.config.ts) */
 declare const __DEV_LOGIN__: boolean;
@@ -29,6 +32,12 @@ export const config: {
   /** 이 묶음의 버전. 묶음 도구가 넣는다 (zip 이름·서명하는 글·서버에 등록하는 값과 같다). 개발에서는 0이다 */
   readonly bundleVersion: number;
   readonly devLogin: boolean;
+  /** 애드몹 앱 ID. 개발·확인용 빌드는 구글의 테스트 앱 ID다 (tools/app-config.ts) */
+  readonly admobAppId: string;
+  /** 보상형 광고 단위 ID. 개발·확인용 빌드는 구글의 테스트 광고 단위다. 비어 있으면 광고 카드가 없다 */
+  readonly admobRewardedUnitId: string;
+  /** 카카오 네이티브 앱 키. 비어 있으면 카카오 로그인 버튼이 없다 */
+  readonly kakaoNativeAppKey: string;
 } = Object.freeze({ ...__APP_CONFIG__ });
 
 /**

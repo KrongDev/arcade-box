@@ -65,6 +65,16 @@ test('readMe: 모르는 필드는 무시하고, 모양이 틀린 항목만 버�
     assert.equal(readMe(broken), null, JSON.stringify(broken));
 });
 
+test('readMe: rewards.adRewardCoins가 없으면 100 (옛 서버·옛 저장값), 있으면 서버 값', () => {
+  const me = sampleMe();
+  const { adRewardCoins: _drop, ...oldRewards } = me.rewards;
+  assert.equal(readMe({ ...me, rewards: oldRewards })?.rewards.adRewardCoins, 100);
+  assert.equal(readMe({ ...me, rewards: { ...me.rewards, adRewardCoins: 120 } })?.rewards.adRewardCoins, 120);
+  // 모양이 틀린 값도 100으로 읽는다 (내 상태 전체를 버리지 않는다)
+  assert.equal(readMe({ ...me, rewards: { ...me.rewards, adRewardCoins: '120' } })?.rewards.adRewardCoins, 100);
+  assert.equal(readMe({ ...me, rewards: { ...me.rewards, adRewardCoins: -5 } })?.rewards.adRewardCoins, 100);
+});
+
 test('loadCachedMe: 저장된 값이 깨져 있으면 아무것도 펴지 않고 던지지 않는다', async () => {
   const got: Me[] = [];
   const off = onMe((me) => got.push(me));

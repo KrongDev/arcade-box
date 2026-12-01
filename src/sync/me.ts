@@ -90,6 +90,14 @@ function readEquipped(v: unknown): EquippedRow[] {
   return out;
 }
 
+/** 광고 한 번의 코인을 서버가 주지 않았을 때 (옛 서버·옛 저장값): 서버의 처음 설정값 `ad_reward_coins`와 같다 */
+const DEFAULT_AD_REWARD_COINS = 100;
+
+/** 광고 한 번의 코인. 없거나 모양이 틀리면 처음 설정값으로 읽는다 (화면의 안내 글이라 내 상태 전체를 버리지 않는다) */
+function readAdRewardCoins(v: unknown): number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : DEFAULT_AD_REWARD_COINS;
+}
+
 /**
  * 서버 답이나 기기에 저장된 내 상태를 읽는다. 모르는 필드는 무시하고(서버가 필드를 더해도 된다), 목록 속 모양이 틀린 항목만 버린다.
  * 잔액·날짜·설정처럼 꼭 있어야 할 값이 없거나 틀리면 null (옛 모양의 저장값도 null이다).
@@ -115,7 +123,7 @@ export function readMe(raw: unknown): Me | null {
     owned: strings(raw.owned),
     equipped: readEquipped(raw.equipped),
     settings: { sound: settings.sound, haptic: settings.haptic },
-    rewards: { attendanceClaimedToday: rewards.attendanceClaimedToday, adRewardsLeft: rewards.adRewardsLeft },
+    rewards: { attendanceClaimedToday: rewards.attendanceClaimedToday, adRewardsLeft: rewards.adRewardsLeft, adRewardCoins: readAdRewardCoins(rewards.adRewardCoins) },
     runCoins: { earnedToday: runCoins.earnedToday, limit: runCoins.limit },
     boards,
     serverDate,

@@ -1,4 +1,4 @@
-import type { Catalog, CatalogGame, CatalogProduct, Currency, Ordering, ProductAccess, ProductKind } from '../api/index.ts';
+import type { Catalog, CatalogGame, CatalogProduct, Currency, Features, Ordering, ProductAccess, ProductKind } from '../api/index.ts';
 import type { GameModule, ItemDef } from '../games/contract.ts';
 
 /**
@@ -69,6 +69,20 @@ function readProduct(v: unknown): CatalogProduct | null {
   };
 }
 
+/**
+ * 서버 스위치를 읽는다 (광고·카카오 설계 5.5). 없거나(옛 서버·옛 보관 목록) 모양이 틀리면 꺼진 것으로 본다: 받아 둔 값이 없으면 꺼짐.
+ * 스위치마다 따로 본다 (하나가 틀려도 다른 하나는 읽는다). 모르는 스위치는 무시한다
+ */
+function readFeatures(v: unknown): Features {
+  if (!isObj(v)) return { ads: false, kakaoLogin: false };
+  return { ads: v.ads === true, kakaoLogin: v.kakaoLogin === true };
+}
+
+/** 그 스위치가 켜져 있나. 목록(서버가 준 것, 없으면 기기에 받아 둔 것, 그것도 없으면 묶음에 넣은 것: 꺼짐)을 따른다 */
+export function featureOn(catalog: Catalog, name: keyof Features): boolean {
+  return catalog.features[name];
+}
+
 /** 서버 답이나 기기에 저장한 목록을 읽는다. 모양이 맞지 않는 게임·상품은 그 항목만 버리고, 모르는 필드는 무시한다 */
 export function readCatalog(raw: unknown): Catalog | null {
   if (!isObj(raw) || !Array.isArray(raw.games) || !Array.isArray(raw.products)) return null;
@@ -82,7 +96,7 @@ export function readCatalog(raw: unknown): Catalog | null {
     const product = readProduct(p);
     if (product) products.push(product);
   }
-  return { serverDate: isText(raw.serverDate) ? raw.serverDate : '', games, products };
+  return { serverDate: isText(raw.serverDate) ? raw.serverDate : '', features: readFeatures(raw.features), games, products };
 }
 
 /** 보이는 게임: 묶음에 있으면서 서버 목록(live)에도 있는 게임, sortOrder 순 (스펙 5.5) */

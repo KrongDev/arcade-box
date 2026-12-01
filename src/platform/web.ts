@@ -96,6 +96,9 @@ export const webPlatform: Platform = {
   // 브라우저에는 구글 로그인 창이 없다. 개발용 로그인을 켠 빌드에서만 켤 때 채운다 (platform/index.ts)
   googleSignIn: null,
   googleSignOut: null,
+  // 브라우저에는 카카오 로그인 창도 광고도 없다. 카카오는 개발용 로그인을 켠 빌드에서만, 광고는 개발 서버에서 가짜를 끼울 때만 켤 때 채운다
+  kakao: null,
+  ads: null,
 
   // 브라우저는 묶음을 갈아 끼우지 않는다 (지금 묶음으로 연다)
   updater: null,

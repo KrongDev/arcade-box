@@ -15,7 +15,13 @@ import { cleanupBuilds, tempDir, viteBuildTo } from '../../helpers/vite-build.ts
 
 after(cleanupBuilds);
 const root = new URL('../../../', import.meta.url).pathname;
-const appConfig = JSON.parse(readFileSync(join(root, 'app.config.json'), 'utf8')) as { apiBase: string; googleWebClientId: string };
+const appConfig = JSON.parse(readFileSync(join(root, 'app.config.json'), 'utf8')) as {
+  apiBase: string;
+  googleWebClientId: string;
+  admobAppId: string;
+  admobRewardedUnitId: string;
+  kakaoNativeAppKey: string;
+};
 function pair(): { pem: string; pub: string } {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   return { pem: privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(), pub: publicKey.export({ format: 'der', type: 'spki' }).subarray(12).toString('base64') };
@@ -58,7 +64,25 @@ function storeBuilds() {
 
 test('readWebConfig: 빌드한 조각에서 설정 객체 하나를 읽는다', async () => {
   const { good } = await storeBuilds();
-  assert.deepEqual(readWebConfig(good), { apiBase: appConfig.apiBase, bundlePublicKey: STORE, googleWebClientId: appConfig.googleWebClientId, minShellApi: 2, bundleVersion: 26112801, devLogin: false });
+  assert.deepEqual(readWebConfig(good), {
+    apiBase: appConfig.apiBase,
+    bundlePublicKey: STORE,
+    googleWebClientId: appConfig.googleWebClientId,
+    minShellApi: 2,
+    bundleVersion: 26112801,
+    devLogin: false,
+    admobAppId: appConfig.admobAppId,
+    admobRewardedUnitId: appConfig.admobRewardedUnitId,
+    kakaoNativeAppKey: appConfig.kakaoNativeAppKey,
+  });
+});
+
+test('readWebConfig: 새 키(애드몹·카카오)가 더해진 설정 객체도 하나만 찾고, 키 차례가 바뀌면 0개로 실패한다', async () => {
+  const { good } = await storeBuilds();
+  assert.equal(readWebConfig(good).kakaoNativeAppKey, appConfig.kakaoNativeAppKey);
+  // 개발용 로그인 다음 자리가 애드몹 앱 ID다: 둘의 차례를 바꾸면 설정 객체로 알아보지 않는다 (조용히 다른 값을 읽지 않게)
+  const swapped = patched(good, /devLogin:(!0|!1),admobAppId:([`"'])(.*?)\2/, 'admobAppId:$2$3$2,devLogin:$1');
+  assert.throws(() => readWebConfig(swapped), /설정.*0개/);
 });
 
 test('readWebConfig: 설정 객체가 없거나 둘 이상이면 던진다', async () => {

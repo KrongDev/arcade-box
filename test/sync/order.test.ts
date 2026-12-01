@@ -33,7 +33,7 @@ function server(state: { balance: number; claimed: boolean }) {
   const api: ApiClient = {
     async get<T>() {
       // 요청을 받은 그 순간의 서버 상태로 답을 만들어 두고, 붙잡혀 있으면 늦게 돌려준다
-      const answer = sampleMe({ balance: state.balance, rewards: { attendanceClaimedToday: state.claimed, adRewardsLeft: 0 } });
+      const answer = sampleMe({ balance: state.balance, rewards: { attendanceClaimedToday: state.claimed, adRewardsLeft: 0, adRewardCoins: 100 } });
       if (hold) await new Promise<void>((r) => gates.push(r));
       return answer as T;
     },

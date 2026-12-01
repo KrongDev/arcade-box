@@ -9,7 +9,7 @@ const api = (answer: () => Promise<unknown>): ApiClient => {
   return { get: async <T>() => (await answer()) as T, post: no, put: no, del: no };
 };
 
-const SMALL: Catalog = { serverDate: '2026-11-27', games: [BUILTIN_CATALOG.games[0]], products: [] };
+const SMALL: Catalog = { serverDate: '2026-11-27', features: { ads: true, kakaoLogin: false }, games: [BUILTIN_CATALOG.games[0]], products: [] };
 
 beforeEach(() => catalogStore.set({ catalog: BUILTIN_CATALOG, fetchedAt: null }));
 

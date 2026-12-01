@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOMAINS } from './layers.ts';
+import { DOMAINS, NATIVE_SCOPES } from './layers.ts';
 
 /**
  * 구조 테스트의 검사기. 소스를 글자로 읽어 import를 뽑고 layers.ts의 약속과 견준다.
@@ -191,9 +191,10 @@ export function oversizedFiles(
   return out;
 }
 
-const NATIVE_PACKAGE = /^@(capacitor|capawesome|aparajita)\//;
+/** 범위 이름은 글자·@·-뿐이라 그대로 잇는다 */
+const NATIVE_PACKAGE = new RegExp(`^(${NATIVE_SCOPES.join('|')})/`);
 
-/** platform/native/ 밖에서 폰 부품(@capacitor/*, @capawesome/*, @aparajita/*)을 가져오는 곳 ("경로 → 패키지") */
+/** platform/native/ 밖에서 폰 부품(NATIVE_SCOPES: @capacitor/*, @capacitor-community/*, @capawesome/*, @aparajita/*)을 가져오는 곳 ("경로 → 패키지") */
 export function nativeImporters(sources: Record<string, string>): string[] {
   const out: string[] = [];
   for (const [path, source] of Object.entries(sources)) {

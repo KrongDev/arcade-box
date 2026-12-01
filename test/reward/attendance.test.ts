@@ -81,12 +81,12 @@ test('claimAttendance: 같은 누름을 다시 보낼 때 같은 키를 쓴다 (
 test('출석 버튼은 기기 날짜가 아니라 서버가 준 attendanceClaimedToday로 정한다 (기기 시계를 하루 앞으로 돌려도 같다)', (t) => {
   const off = bindReward();
   t.after(off);
-  applyMe(sampleMe({ serverDate: '2026-11-27', rewards: { attendanceClaimedToday: true, adRewardsLeft: 0 } }));
+  applyMe(sampleMe({ serverDate: '2026-11-27', rewards: { attendanceClaimedToday: true, adRewardsLeft: 0, adRewardCoins: 100 } }));
   assert.equal(canClaimAttendance(rewardStore.get()), false);
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-28T09:00:00+09:00') });
   assert.equal(canClaimAttendance(rewardStore.get()), false, '기기 시계로는 다시 켜지지 않는다');
   // 서버가 날이 바뀌었다고 알려 줘야 다시 받을 수 있다
-  applyMe(sampleMe({ serverDate: '2026-11-28', rewards: { attendanceClaimedToday: false, adRewardsLeft: 0 } }));
+  applyMe(sampleMe({ serverDate: '2026-11-28', rewards: { attendanceClaimedToday: false, adRewardsLeft: 0, adRewardCoins: 100 } }));
   assert.equal(canClaimAttendance(rewardStore.get()), true);
 });
 
