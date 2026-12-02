@@ -4,7 +4,8 @@ import { PROVIDER_NAME } from './notice.ts';
 
 /**
  * 설정의 계정 묶음에 그릴 로그인 버튼과 이어진 계정의 줄 (광고·카카오 설계 5.2, 계획 Task 5). React 없이 정한다 (node --test로 확인한다).
- * 버튼은 아직 잇지 않은 공급자만, Google 먼저. 손님은 "…로 로그인", 한쪽을 이었으면 다른 쪽은 "…도 연결하기"이고 둘 다 이었으면 없다.
+ * 계정은 Google이나 카카오 가운데 하나만 잇는다 (운영자 결정 2026-12-02: 둘 다 이을 까닭이 없다). 손님에게만 "…로 로그인" 버튼을 Google 먼저 그리고,
+ * 하나라도 이었으면 연결 버튼이 없다. 서버는 둘 다 받을 수 있어서 예전에 둘 다 이은 계정은 줄이 둘이다.
  */
 
 /** 이 기기·빌드에서 쓸 수 있는 로그인 수단 */
@@ -24,19 +25,16 @@ export function signInChoices(opts: { googleSignIn: GoogleSignIn | null; kakao: 
 const ORDER: readonly LinkProvider[] = ['google', 'kakao'];
 
 export function linkButtons(providers: readonly string[], can: SignInChoices): Array<{ provider: LinkProvider; label: string }> {
-  const linked = ORDER.filter((p) => providers.includes(p));
-  return ORDER.filter((p) => can[p] && !linked.includes(p)).map((provider) => ({
-    provider,
-    label: linked.length === 0 ? `${PROVIDER_NAME[provider]}로 로그인` : `${PROVIDER_NAME[provider]}도 연결하기`,
-  }));
+  if (ORDER.some((p) => providers.includes(p))) return [];
+  return ORDER.filter((p) => can[p]).map((provider) => ({ provider, label: `${PROVIDER_NAME[provider]}로 로그인` }));
 }
 
-/** 이어진 계정을 알리는 줄 ("Google 계정으로 이어져 있어요"), Google 먼저 */
+/** 이어진 계정을 알리는 줄 ("Google 연동 완료"), Google 먼저 */
 export function linkedLabels(providers: readonly string[]): string[] {
-  return ORDER.filter((p) => providers.includes(p)).map((p) => `${PROVIDER_NAME[p]} 계정으로 이어져 있어요`);
+  return ORDER.filter((p) => providers.includes(p)).map((p) => `${PROVIDER_NAME[p]} 연동 완료`);
 }
 
-/** 로그아웃 창의 "기록은 …에 남아 있어요" 자리: 하나만 이었으면 그 계정("Google 계정"), 둘 다 이었으면 "계정" */
+/** 로그아웃 창의 "기록은 …에 남아 있어요" 자리: 하나만 이었으면 그 계정("Google 계정"), 예전에 둘 다 이었으면 "계정" */
 export function accountWhere(providers: readonly string[]): string {
   const linked = ORDER.filter((p) => providers.includes(p));
   return linked.length === 1 ? `${PROVIDER_NAME[linked[0]]} 계정` : '계정';

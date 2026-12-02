@@ -5,7 +5,7 @@ import { accountStore } from './store.ts';
 
 /**
  * 구글·카카오 연결, 이미 기록이 있는 계정, 로그아웃, 계정 삭제 (스펙 5.6, 계획 Task 14, 광고·카카오 설계 5.2). 차례가 곧 규칙이다.
- * 카카오는 구글과 같은 차례·같은 서버 경로이고 `provider`만 다르다. 한 계정에 둘을 함께 이을 수 있다:
+ * 카카오는 구글과 같은 차례·같은 서버 경로이고 `provider`만 다르다. 화면은 둘 가운데 하나만 잇게 한다 (buttons.ts). 서버는 둘 다 받는다:
  *
  * - 연결: 대기열 비우기 → `POST /v2/auth/nonce` → 그 공급자의 로그인 창(받은 nonce로) → `POST /v2/auth/link`
  * - 이어 하기(충돌에서 "Google 계정 기록으로 이어 하기"): 대기열 멈춤 → `POST /v2/auth/link/resolve` → 새 세션 →

@@ -144,21 +144,20 @@ test('signInChoices: kakao가 null이거나 스위치가 꺼져 있으면 카카
   assert.deepEqual(linkButtons([], { google: true, kakao: false }), [{ provider: 'google', label: 'Google로 로그인' }]);
 });
 
-test('linkButtons: 손님은 "Google로 로그인"·"카카오로 로그인", 한쪽만 이었으면 다른 쪽 "…도 연결하기", 둘 다 이었으면 연결 버튼이 없다', () => {
+test('linkButtons: 손님은 "Google로 로그인"·"카카오로 로그인", 하나라도 이었으면 다른 쪽 연결 버튼이 없다 (운영자 결정 12-02: 계정은 하나만 잇는다)', () => {
   const both = { google: true, kakao: true };
   assert.deepEqual(linkButtons(['guest'], both), [
     { provider: 'google', label: 'Google로 로그인' },
     { provider: 'kakao', label: '카카오로 로그인' },
   ]);
-  assert.deepEqual(linkButtons(['guest', 'kakao'], both), [{ provider: 'google', label: 'Google도 연결하기' }]);
-  assert.deepEqual(linkButtons(['guest', 'google'], both), [{ provider: 'kakao', label: '카카오도 연결하기' }]);
+  assert.deepEqual(linkButtons(['guest', 'kakao'], both), [], '카카오를 이었으면 "Google도 연결하기"가 없다');
+  assert.deepEqual(linkButtons(['guest', 'google'], both), [], 'Google을 이었으면 "카카오도 연결하기"가 없다');
   assert.deepEqual(linkButtons(['guest', 'google', 'kakao'], both), []);
-  // 쓸 수 없는 수단은 이은 사람에게도 버튼이 없다
   assert.deepEqual(linkButtons(['guest', 'google'], { google: true, kakao: false }), []);
-  // 이어진 계정을 알리는 줄
-  assert.deepEqual(linkedLabels(['guest', 'google']), ['Google 계정으로 이어져 있어요']);
-  assert.deepEqual(linkedLabels(['guest', 'kakao']), ['카카오 계정으로 이어져 있어요']);
-  assert.deepEqual(linkedLabels(['guest', 'google', 'kakao']), ['Google 계정으로 이어져 있어요', '카카오 계정으로 이어져 있어요']);
+  // 이어진 계정을 알리는 줄: "{공급자} 연동 완료". 예전에 둘 다 이은 계정은 두 줄
+  assert.deepEqual(linkedLabels(['guest', 'google']), ['Google 연동 완료']);
+  assert.deepEqual(linkedLabels(['guest', 'kakao']), ['카카오 연동 완료']);
+  assert.deepEqual(linkedLabels(['guest', 'google', 'kakao']), ['Google 연동 완료', '카카오 연동 완료']);
   assert.deepEqual(linkedLabels(['guest']), []);
 });
 

@@ -51,7 +51,7 @@ COMPOSE_PROJECT_NAME=arcade-m15 npm run release:publish -- 26120107 --local --ye
 - 운영자에게 처음 두 번 부탁했을 때는 에뮬레이터 창에 누름이 닿지 않아 아무 일도 없었어요 (서버에 nonce 요청 없음, logcat에 화면 전환 없음). 세 번째에는 작업자가 adb로 앱의 [카카오로 로그인]을 눌러 카카오 로그인 페이지를 열어 두고(`03-kakao-login-page.png`), 운영자가 아이디·비밀번호와 동의를 넣었어요. Chrome의 첫 실행 화면은 "Use without an account"로 넘겼어요 (구글 로그인 없음).
 - logcat의 흐름: `com.kakao.sdk.auth.CustomTabLauncherActivity` → Chrome Custom Tab `https://kauth.kakao.com/...` → 리다이렉트 `kakao46e06111dd027c59c1b758f84a2f72d8://oauth/...` → 다시 `CustomTabLauncherActivity` → 앱. 비정상 종료·`NoSuchMethodError`·`NoClassDefFoundError`·OkHttp 오류 없음. 카카오 SDK가 바라는 OkHttp 4.9 대신 빌드에 든 5.3.2로 토큰 받기까지 돌았어요 (R8을 켠 `rehearsal`).
 - 서버가 진짜 카카오 ID 토큰을 받아들였어요: 카카오 공개 키로 서명 확인, `aud` = 네이티브 앱 키 (`KAKAO_APP_KEYS`)가 맞았어요.
-- 화면: "카카오 계정으로 이어져 있어요", [Google도 연결하기], 로그아웃 — `04-kakao-linked.png`
+- 화면: "카카오 계정으로 이어져 있어요", [Google도 연결하기], 로그아웃 — `04-kakao-linked.png` (12-02 운영자 결정으로 바뀜: 이제 "카카오 연동 완료"이고 다른 쪽 연결 버튼이 없어요, 아래 6)
 - 서버: 이 사용자의 `user_identities`가 `guest` 1, `kakao` 1 (회원번호 10자리). 닉네임·이메일은 서버에 오지 않아요 (카카오 앱이 닉네임을 묻지 않음, 서버는 `sub`만 꺼냄).
 
 ### 광고 (테스트 광고, 같은 사용자)
