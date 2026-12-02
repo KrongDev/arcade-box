@@ -3,6 +3,7 @@ import type { Db, Q } from '../shared/db/index.ts';
 import { RuleError } from '../shared/errors.ts';
 import type { Session } from '../shared/http/index.ts';
 import { deleteAccountInTx, type DeletionPolicy } from './deletion.ts';
+import { forgetKakaoUnlink } from './kakao-unlink.ts';
 import { consumeNonce, deleteExpiredNonces, distinctProviders, findIdentity, holdUser, insertIdentityIfAbsent, insertNonce, lockUser, moveGuestIdentity } from './repo.ts';
 import { isAccountProvider, parseLinkInput, tokenInvalid, unauthorized, type AccountProvider } from './rules.ts';
 import { issueSession, listProviders } from './service.ts';
@@ -52,7 +53,8 @@ async function verified(session: Session, input: unknown, verify: IdTokenVerifie
  * - 그 계정이 다른 사용자에게 붙어 있고 지금 사용자가 손님뿐이면 `409 link_conflict`와 양쪽 요약을 준다.
  *   아무것도 바꾸지 않고 nonce도 쓰지 않은 것으로 둬서, 앱이 같은 토큰을 `resolveLink`에 다시 보낼 수 있다.
  * - 지금 사용자에게 이미 계정 수단이 있으면 `409 linked_elsewhere` (진짜 계정 둘은 합치지 않는다).
- * - 지금 사용자에게 같은 종류의 다른 계정이 이미 붙어 있으면 `409 already_linked`.
+ * - 지금 사용자에게 이미 계정 수단(구글이나 카카오)이 있으면 `409 already_linked`: 한 기록에는 로그인 수단 하나만 (운영자 결정 2026-12-02).
+ *   같은 계정을 다시 이으면 그대로 성공이다. 예전에 둘 다 이은 기록은 그대로 둔다.
  * - 세션은 통했는데 그사이 사용자가 지워졌으면 `401 unauthorized`.
  *
  * nonce는 지금 세션의 사용자가 받은 것이어야 하고, 트랜잭션 안에서 지우면서 확인한다. 거절로 끝나면 트랜잭션이 되돌아가 nonce가 남는다.
@@ -80,11 +82,13 @@ export async function linkIdentity(
           device: await summarize(tx, session.userId),
         });
       }
-      if (mine.includes(id.provider)) throw new RuleError(409, 'already_linked', '이미 다른 계정이 연결돼 있어요');
+      if (mine.some(isAccountProvider)) throw new RuleError(409, 'already_linked', '이미 다른 계정이 연결돼 있어요. 한 기록에는 로그인 수단 하나만 이을 수 있어요');
       if ((await insertIdentityIfAbsent(tx, { userId: session.userId, provider: id.provider, subject: id.sub, now })) !== null) break;
       // 같은 계정을 다른 사용자가 방금 붙였다 (유일 제약). 다시 읽으면 충돌로 답하게 된다
       if (attempt === 2) throw tryAgain();
     }
+    // 지운 계정의 카카오 끊기를 기다리던 회원번호를 다시 이었다: 새 연결을 끊지 않게 기다림 표에서 뺀다
+    if (id.provider === 'kakao') await forgetKakaoUnlink(tx, id.sub);
     return { linked: true, providers: await listProviders(tx, session.userId) };
   });
 }

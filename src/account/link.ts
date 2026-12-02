@@ -1,16 +1,18 @@
 import { ApiError, type ApiClient, type Provider, type SessionGrant } from '../api/index.ts';
+import type { KakaoAccountFns } from '../platform/types.ts';
 import { readMe } from '../sync/index.ts';
 import { accountStore } from './store.ts';
 
 /**
- * 구글 연결, 이미 기록이 있는 계정, 로그아웃, 계정 삭제 (스펙 5.6, 계획 Task 14). 차례가 곧 규칙이다:
+ * 구글·카카오 연결, 이미 기록이 있는 계정, 로그아웃, 계정 삭제 (스펙 5.6, 계획 Task 14, 광고·카카오 설계 5.2). 차례가 곧 규칙이다.
+ * 카카오는 구글과 같은 차례·같은 서버 경로이고 `provider`만 다르다. 한 기록에는 둘 가운데 하나만 잇는다 (buttons.ts, 서버는 `409 already_linked` → 'error'):
  *
- * - 연결: 대기열 비우기 → `POST /v2/auth/nonce` → 구글 로그인 창(받은 nonce로) → `POST /v2/auth/link`
+ * - 연결: 대기열 비우기 → `POST /v2/auth/nonce` → 그 공급자의 로그인 창(받은 nonce로) → `POST /v2/auth/link`
  * - 이어 하기(충돌에서 "Google 계정 기록으로 이어 하기"): 대기열 멈춤 → `POST /v2/auth/link/resolve` → 새 세션 →
  *   기기의 보관 자료와 대기열 비우기 → 내 상태 다시 받기. 고르기 전에는 아무것도 바꾸지 않는다. 두 기록을 합치지 않는다
- * - 로그아웃: 대기열 비우기(못 보낸 판이 그 계정에 들어간 다음에) → 멈춤 → `POST /v2/auth/logout` → 구글 로그아웃(기다리지 않음) →
+ * - 로그아웃: 대기열 비우기(못 보낸 판이 그 계정에 들어간 다음에) → 멈춤 → `POST /v2/auth/logout` → 구글·카카오 부품 로그아웃(기다리지 않음) →
  *   세션과 비밀값 지움 → 기기 비우기 → 새 손님
- * - 삭제: 멈춤 → `DELETE /v2/me` → 같은 차례 (버리는 것이라 대기열을 비우지 않는다)
+ * - 삭제: 멈춤 → `DELETE /v2/me` → 같은 차례 (버리는 것이라 대기열을 비우지 않는다). 카카오 연결 끊기는 서버가 하므로 앱은 카카오를 부르지 않는다
  *
  * 서버가 받았다고 답한 뒤에야 기기의 것을 지운다. 답을 못 받으면 아무것도 지우지 않는다 (c3).
  * 세션을 바꾸는 동안에는 대기열을 멈춘다: 옛 세션으로 출발한 판이 401을 받고 다시 받은 세션(새 계정)으로 다시 가지 않게.
@@ -43,8 +45,12 @@ export type LinkResult =
   | { kind: 'noAccount' }
   /** 구글 로그인 창이 사용자가 닫지 않았는데 실패했다 (Google Play 서비스가 설정 오류를 취소로 알린 것 등) */
   | { kind: 'googleFailed' }
+  /** 카카오 로그인 창이 사용자가 닫지 않았는데 실패했다 (카카오의 글은 싣지 않는다) */
+  | { kind: 'kakaoFailed' }
   /** 못 보낸 판을 판 사이 3초 규칙에 맞춰 보내다가 30초가 지났다. 잠시 뒤 다시 하면 된다 */
   | { kind: 'slow' }
+  /** 쓰는 도중 서버가 그 로그인을 꺼 두었다 (403 feature_off, 카카오 스위치). 화면은 목록을 다시 받아 버튼을 숨긴다 */
+  | { kind: 'off' }
   | { kind: 'error' };
 
 /** 로그아웃·삭제의 결과. offline이면 연결된 뒤에 다시 하라고 알리고, error면 서버가 거절했다. 둘 다 아무것도 지우지 않았다 */
@@ -61,6 +67,9 @@ export type ResolveResult = 'done' | 'offline' | 'restart';
 
 /** platform.googleSignIn의 모양. 설정값이 비어 쓸 수 없으면 code가 'not_configured'인 오류를 던진다 */
 export type GoogleSignIn = (nonce: string) => Promise<{ idToken: string } | 'canceled'>;
+
+/** 앱이 잇는 로그인 공급자 (손님·애플은 연결 버튼이 없다) */
+export type LinkProvider = Extract<Provider, 'google' | 'kakao'>;
 
 export interface LinkDeps {
   api: ApiClient;
@@ -83,6 +92,8 @@ export interface LinkDeps {
   googleSignIn: GoogleSignIn | null;
   /** 구글 로그인 부품이 기억한 로그인 상태를 지운다 (platform.googleSignOut). 부품을 쓰지 않는 곳이면 null */
   googleSignOut: (() => Promise<void>) | null;
+  /** 카카오 로그인 (platform.kakao). 키가 비었거나 부품이 없는 껍데기면 null (화면은 버튼을 숨긴다) */
+  kakao: KakaoAccountFns | null;
   /** 기기의 보관 자료와 대기열을 비운다 (sync의 resetLocal) */
   resetLocal(): Promise<void>;
   refreshMe(): Promise<boolean>;
@@ -110,7 +121,7 @@ function readSummary(v: unknown): Summary | null {
   return isCount(coins) && isCount(games) ? { coins, games } : null;
 }
 
-const PROVIDERS: readonly string[] = ['guest', 'google', 'apple'] satisfies Provider[];
+const PROVIDERS: readonly string[] = ['guest', 'google', 'kakao', 'apple'] satisfies Provider[];
 
 /**
  * 못 보낸 것을 모두 보낸다. 판 사이 3초 규칙(too_fast)으로 남은 것은 연결 문제가 아니라서 다 갈 때까지 기다린다:
@@ -149,11 +160,10 @@ async function drainAndPause(deps: LinkDeps, progress?: (p: AccountProgress) => 
 }
 
 /**
- * 구글 로그인 부품의 로그인 상태를 지운다: 다음 로그인에서 계정을 다시 고를 수 있게.
+ * 부품의 로그인 상태를 지운다: 다음 로그인에서 계정을 다시 고를 수 있게.
  * 기다리지 않는다. 실패하거나 끝나지 않아도 로그아웃·삭제는 끝난다 (서버에서는 이미 끝났다)
  */
-function forgetGoogle(deps: LinkDeps): void {
-  const signOut = deps.googleSignOut;
+function forget(signOut: (() => Promise<void>) | null | undefined): void {
   if (!signOut) return;
   try {
     void signOut().catch(() => undefined);
@@ -163,11 +173,14 @@ function forgetGoogle(deps: LinkDeps): void {
 }
 
 /**
- * 서버가 앞 계정을 끝냈다 (로그아웃, 삭제): 구글 로그인 상태를 지우고, 세션과 비밀값, 기기의 보관 자료와 대기열을 비우고 새 손님이 된다.
- * 삭제도 구글 로그인 상태를 지운다: 연결이 서버에서 지워졌으니 이 폰이 그 계정을 기억할 까닭이 없다 (손님의 "내 기록 지우기"에서는 지울 것이 없어 아무 일도 없다)
+ * 서버가 앞 계정을 끝냈다 (로그아웃, 삭제): 부품의 로그인 상태를 지우고, 세션과 비밀값, 기기의 보관 자료와 대기열을 비우고 새 손님이 된다.
+ * 삭제도 구글 로그인 상태를 지운다: 연결이 서버에서 지워졌으니 이 폰이 그 계정을 기억할 까닭이 없다 (손님의 "내 기록 지우기"에서는 지울 것이 없어 아무 일도 없다).
+ * 카카오는 로그아웃 때만 부른다 (signOutKakao): 계정을 지우면 서버가 카카오 연결을 끊는다 (광고·카카오 설계 5.2)
  */
-async function becomeNewGuest(deps: LinkDeps, resume: () => void): Promise<void> {
-  forgetGoogle(deps);
+async function becomeNewGuest(deps: LinkDeps, resume: () => void, opts: { signOutKakao: boolean }): Promise<void> {
+  forget(deps.googleSignOut);
+  const kakao = deps.kakao;
+  if (opts.signOutKakao && kakao) forget(() => kakao.signOut());
   try {
     await deps.session.reset().catch(() => undefined);
     await deps.resetLocal();
@@ -178,8 +191,24 @@ async function becomeNewGuest(deps: LinkDeps, resume: () => void): Promise<void>
   if (await deps.session.ensure()) await deps.refreshMe();
 }
 
-export async function linkGoogle(deps: LinkDeps, progress?: (p: AccountProgress) => void): Promise<LinkResult> {
-  const signIn = deps.googleSignIn;
+/** 그 공급자의 로그인 창. 못 쓰는 곳이면 null */
+function signInOf(deps: LinkDeps, provider: LinkProvider): GoogleSignIn | null {
+  const kakao = deps.kakao;
+  if (provider === 'kakao') return kakao ? (nonce) => kakao.signIn(nonce) : null;
+  return deps.googleSignIn;
+}
+
+/** 로그인 창의 실패를 결과로 바꾼다. 오류의 글은 버린다 (부품이 넣은 글에 무엇이 들었는지 모른다): 설정이 빈 것, (구글) 계정이 없는 것만 가른다 */
+function signInFailure(provider: LinkProvider, error: unknown): LinkResult {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  if (code === 'not_configured') return { kind: 'unavailable' };
+  if (provider === 'kakao') return { kind: 'kakaoFailed' };
+  return { kind: code === 'no_account' ? 'noAccount' : 'googleFailed' };
+}
+
+/** 구글 또는 카카오로 로그인해 지금 기록(손님)에 잇는다. 이미 기록이 있는 계정이면 충돌을 주고 고르게 한다 */
+export async function linkAccount(deps: LinkDeps, provider: LinkProvider, progress?: (p: AccountProgress) => void): Promise<LinkResult> {
+  const signIn = signInOf(deps, provider);
   if (!signIn) return { kind: 'unavailable' };
   // 못 보낸 판이 지금 계정(손님)에 먼저 들어가게 한다. 보내지 못하면 로그인 창도 띄우지 않는다
   const sent = await sendAll(deps, progress);
@@ -198,16 +227,14 @@ export async function linkGoogle(deps: LinkDeps, progress?: (p: AccountProgress)
   try {
     signed = await signIn(nonce);
   } catch (error) {
-    // 오류의 글은 버린다 (부품이 넣은 글에 무엇이 들었는지 모른다). 설정이 빈 것과 계정이 없는 것만 가르고 나머지는 로그인 창의 실패다
-    const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
-    return { kind: code === 'not_configured' ? 'unavailable' : code === 'no_account' ? 'noAccount' : 'googleFailed' };
+    return signInFailure(provider, error);
   }
   if (signed === 'canceled') return { kind: 'canceled' };
   // 이어 하기에 같은 토큰을 다시 보낸다. 끝나면(이어 하기가 되거나 이 결과를 버리면) 놓는다
   let idToken: string | null = signed.idToken;
 
   try {
-    const answer = await deps.api.post<{ providers?: unknown } | null>('/v2/auth/link', { provider: 'google', idToken }, { auth: true });
+    const answer = await deps.api.post<{ providers?: unknown } | null>('/v2/auth/link', { provider, idToken }, { auth: true });
     idToken = null;
     const providers = Array.isArray(answer?.providers) ? answer.providers.filter((p): p is string => typeof p === 'string' && PROVIDERS.includes(p)) : null;
     // 연결한 것이 바로 보이게 한다 (내 상태를 받지 못해도)
@@ -231,7 +258,7 @@ export async function linkGoogle(deps: LinkDeps, progress?: (p: AccountProgress)
         const resume = await deps.queue.pause();
         let next: SessionGrant;
         try {
-          next = await deps.api.post<SessionGrant>('/v2/auth/link/resolve', { provider: 'google', idToken }, { auth: true });
+          next = await deps.api.post<SessionGrant>('/v2/auth/link/resolve', { provider, idToken }, { auth: true });
         } catch (error) {
           resume();
           // 연결 문제·서버 오류는 같은 토큰으로 다시 해 볼 수 있다. 그 밖의 거절은 다시 해도 소용없어 토큰을 놓는다
@@ -266,6 +293,7 @@ export async function linkGoogle(deps: LinkDeps, progress?: (p: AccountProgress)
     }
     idToken = null;
     if (error instanceof ApiError && error.status === 409 && error.code === 'linked_elsewhere') return { kind: 'elsewhere' };
+    if (error instanceof ApiError && error.status === 403 && error.code === 'feature_off') return { kind: 'off' };
     return { kind: unreachable(error) ? 'offline' : 'error' };
   }
 }
@@ -298,7 +326,7 @@ export async function logout(deps: LinkDeps, progress?: (p: AccountProgress) => 
     await deps.refreshMe().catch(() => false);
     return 'offline';
   }
-  await becomeNewGuest(deps, resume);
+  await becomeNewGuest(deps, resume, { signOutKakao: true });
   return 'done';
 }
 
@@ -314,7 +342,7 @@ export async function deleteAccount(deps: LinkDeps): Promise<AccountResult> {
     await deps.refreshMe().catch(() => false);
     return 'offline';
   }
-  await becomeNewGuest(deps, resume);
+  await becomeNewGuest(deps, resume, { signOutKakao: false });
   return 'done';
 }
 

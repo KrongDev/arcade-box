@@ -1,6 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from 'jose';
-import { devVerifier, findSession, googleVerifier, registerOrLoginGuest, routes, type AccountDeps, type DeletionPolicy, type IdTokenVerifier } from '../../src/account/index.ts';
+import {
+  devVerifier,
+  findSession,
+  googleVerifier,
+  kakaoUnlinker,
+  kakaoVerifier,
+  registerOrLoginGuest,
+  routes,
+  type AccountDeps,
+  type DeletionPolicy,
+  type IdTokenVerifier,
+} from '../../src/account/index.ts';
 import { loadConfig, type Config } from '../../src/shared/config.ts';
 import { sha256Hex } from '../../src/shared/crypto.ts';
 import type { Db } from '../../src/shared/db/index.ts';
@@ -23,7 +34,16 @@ export const noPolicy: DeletionPolicy = { mustKeepUserRow: async () => false, pu
 
 /** account의 경로만 붙인 HTTP 처리기. 세션은 진짜 `findSession`으로 찾는다 */
 export function accountHandler(db: Db, clock: Clock, deps: Partial<AccountDeps> = {}): Handler {
-  const all: AccountDeps = { db, config: testConfig, verify: devVerifier(), summarize: async () => ({ coins: 0, games: 0 }), policy: noPolicy, ...deps };
+  const all: AccountDeps = {
+    db,
+    config: testConfig,
+    verify: devVerifier(),
+    summarize: async () => ({ coins: 0, games: 0 }),
+    policy: noPolicy,
+    // 어드민 키가 없는 서버처럼: 카카오를 부르지 않고, 미룬 것을 적지도 않는다 (끊기는 kakao-unlink.test.ts가 조립으로 본다)
+    kakaoUnlinks: kakaoUnlinker({ db, unlink: null, record: async () => {} }),
+    ...deps,
+  };
   return createHandler(routes(all), {
     allowedOrigins: testConfig.allowedOrigins,
     now: clock,
@@ -83,6 +103,38 @@ export async function googleKit(): Promise<{
         .setProtectedHeader({ alg: opts.alg ?? 'RS256', kid: opts.kid ?? 'test-key-1', typ: 'JWT' })
         .setIssuer(opts.issuer ?? 'https://accounts.google.com')
         .setAudience(opts.audience ?? GOOGLE_CLIENT_ID)
+        .setIssuedAt(nowSeconds - 10);
+      if (opts.expiresInSeconds !== null) jwt.setExpirationTime(nowSeconds + (opts.expiresInSeconds ?? 3600));
+      return jwt.sign(opts.key ?? privateKey);
+    },
+  };
+}
+
+/** 카카오 네이티브 앱 키 (테스트용. 진짜 키는 32자리 16진수다) */
+export const KAKAO_APP_KEY = '0123456789abcdef0123456789abcdef';
+export const KAKAO_ISSUER = 'https://kauth.kakao.com';
+
+/**
+ * 테스트 안에서 만든 RSA 키로 카카오 ID 토큰을 흉내 낸다 (`googleKit`과 같다). 확인기는 진짜 `kakaoVerifier`이고
+ * 공개 키만 가짜 `jwks`로 준다 (카카오의 공개 키 주소를 부르지 않는다).
+ */
+export async function kakaoKit(): Promise<{
+  verify: IdTokenVerifier;
+  jwks: ReturnType<typeof createLocalJWKSet>;
+  sign(claims: Record<string, unknown>, opts?: SignOptions): Promise<string>;
+}> {
+  const { publicKey, privateKey } = await generateKeyPair('RS256');
+  const publicJwk: JWK = { ...(await exportJWK(publicKey)), kid: 'kakao-test-key-1', alg: 'RS256', use: 'sig' };
+  const jwks = createLocalJWKSet({ keys: [publicJwk] });
+  return {
+    verify: kakaoVerifier([KAKAO_APP_KEY], jwks),
+    jwks,
+    async sign(claims, opts = {}) {
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      const jwt = new SignJWT(claims)
+        .setProtectedHeader({ alg: opts.alg ?? 'RS256', kid: opts.kid ?? 'kakao-test-key-1', typ: 'JWT' })
+        .setIssuer(opts.issuer ?? KAKAO_ISSUER)
+        .setAudience(opts.audience ?? KAKAO_APP_KEY)
         .setIssuedAt(nowSeconds - 10);
       if (opts.expiresInSeconds !== null) jwt.setExpirationTime(nowSeconds + (opts.expiresInSeconds ?? 3600));
       return jwt.sign(opts.key ?? privateKey);

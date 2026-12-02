@@ -30,7 +30,7 @@ import { generateKey } from './keygen.ts';
 import { localSettings, readSavedLocal, rehearsalEnv, saveLocal, type LocalSettings } from './local.ts';
 import { ADMIN_SH, keyPath, RELEASE_DIR, REPO_ROOT, SERVER_DIR, STORE_KEY_PATH } from './paths.ts';
 import { publicKeyBase64, signManifest } from './sign.ts';
-import { assertStoreConfigKey, assertStoreWeb } from './store-web.ts';
+import { assertStoreAppValues, assertStoreConfigKey, assertStoreWeb, type StoreAppValues } from './store-web.ts';
 import { latestHere, recordName, uploadRelease, type Target } from './upload.ts';
 
 const env = process.env;
@@ -41,10 +41,14 @@ function out(line: string): void {
 
 class UsageError extends Error {}
 
-function appConfig(): { apiBase: string; bundlePublicKey: string; minShellApi: number } {
-  const file = JSON.parse(readFileSync(join(REPO_ROOT, 'app.config.json'), 'utf8')) as { apiBase?: unknown; bundlePublicKey?: unknown; minShellApi?: unknown };
-  if (typeof file.apiBase !== 'string' || typeof file.bundlePublicKey !== 'string' || typeof file.minShellApi !== 'number') throw new Error('app.config.json의 모양이 틀렸어요');
-  return { apiBase: file.apiBase.replace(/\/+$/, ''), bundlePublicKey: file.bundlePublicKey, minShellApi: file.minShellApi };
+function appConfig(): { apiBase: string; bundlePublicKey: string; minShellApi: number } & StoreAppValues {
+  const file = JSON.parse(readFileSync(join(REPO_ROOT, 'app.config.json'), 'utf8')) as Record<string, unknown>;
+  const text = (key: string) => (typeof file[key] === 'string' ? (file[key] as string) : null);
+  const [apiBase, bundlePublicKey, admobAppId, admobRewardedUnitId, kakaoNativeAppKey] = ['apiBase', 'bundlePublicKey', 'admobAppId', 'admobRewardedUnitId', 'kakaoNativeAppKey'].map(text);
+  if (apiBase === null || bundlePublicKey === null || admobAppId === null || admobRewardedUnitId === null || kakaoNativeAppKey === null || typeof file.minShellApi !== 'number') {
+    throw new Error('app.config.json의 모양이 틀렸어요');
+  }
+  return { apiBase: apiBase.replace(/\/+$/, ''), bundlePublicKey, minShellApi: file.minShellApi, admobAppId, admobRewardedUnitId, kakaoNativeAppKey };
 }
 
 /** 서명에 쓸 개인 키를 읽는다 (안전한지 먼저 본다). 내용은 돌려주기만 하고 어디에도 쓰지 않는다 */
@@ -351,14 +355,22 @@ function rehearsalBuild(): void {
 }
 
 /**
- * 스토어용 앱: 공개 키가 운영 키의 공개 키여야 한다 (비었거나 개발용·다른 키이면 멈춘다).
- * --web <폴더>를 주면 빌드한 웹 자체를 본다 (서버 주소, 개발용 로그인, 공개 키, connect-src, 로컬 주소). Gradle release 빌드가 부른다
+ * 스토어용 앱: 광고·카카오 값이 스토어용이고(테스트 ID·빈 값이 아님) 공개 키가 운영 키의 공개 키여야 한다 (비었거나 개발용·다른 키이면 멈춘다).
+ * 광고·카카오 값을 먼저 본다: 틀렸으면 운영 키 파일을 읽기 전에 멈춘다.
+ * --web <폴더>를 주면 빌드한 웹 자체를 본다 (서버 주소, 개발용 로그인, 광고·카카오 값, 공개 키, connect-src, 로컬 주소). Gradle release 빌드가 부른다
  */
 function storeCheck(): void {
   const cfg = appConfig();
+  assertStoreAppValues(cfg, 'app.config.json');
   const storeKey = storePublicKey();
   if (flags.web) {
-    assertStoreWeb(resolve(REPO_ROOT, flags.web), { apiBase: cfg.apiBase, storePublicKey: storeKey });
+    assertStoreWeb(resolve(REPO_ROOT, flags.web), {
+      apiBase: cfg.apiBase,
+      storePublicKey: storeKey,
+      admobAppId: cfg.admobAppId,
+      admobRewardedUnitId: cfg.admobRewardedUnitId,
+      kakaoNativeAppKey: cfg.kakaoNativeAppKey,
+    });
     out(`스토어용 웹이에요: ${flags.web}`);
     return;
   }

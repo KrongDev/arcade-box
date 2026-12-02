@@ -63,6 +63,8 @@ test('스토어용 빌드에는 로컬 주소와 개발용 로그인 코드가 �
   assert.ok(code.includes(appConfig.apiBase));
   for (const word of ['localhost', '10.0.2.2', DEV_KEY, '개발용 로그인', '영문·숫자·_·-로 64자까지']) assert.ok(!code.includes(word), word);
   assert.match(code, /devLogin:!1/);
+  // 구글의 테스트 광고 ID와 개발 서버에서만 끼우는 가짜 광고도 들어가지 않는다 (광고·카카오 계획 Global Constraints)
+  for (const word of ['3940256099942544', '개발용 가짜 광고']) assert.ok(!code.includes(word), word);
 });
 
 test('확인용 빌드(rehearsal)는 connect-src가 로컬 서버 하나이고, 개발용 로그인을 켜고 끌 수 있다', async () => {
@@ -72,6 +74,9 @@ test('확인용 빌드(rehearsal)는 connect-src가 로컬 서버 하나이고, 
   assert.deepEqual(policy.get('script-src'), ["'self'"]);
   assert.ok(!js(off).includes('개발용 로그인'));
   assert.match(js(off), /bundleVersion:26112801,devLogin:!1/);
+  // 확인용 빌드의 광고는 구글의 테스트 ID다 (가짜 광고는 개발 서버에서만)
+  assert.match(js(off), /admobAppId:[`"']ca-app-pub-3940256099942544~3347511713[`"'],admobRewardedUnitId:[`"']ca-app-pub-3940256099942544\/5224354917[`"']/);
+  assert.ok(!js(off).includes('개발용 가짜 광고'));
   const on = await buildTo('rehearsal', { VITE_API_BASE: LOCAL, VITE_DEV_BUNDLE_PUBLIC_KEY: DEV_KEY, VITE_DEV_LOGIN: '1' });
   assert.ok(js(on).includes('개발용 로그인'));
 });

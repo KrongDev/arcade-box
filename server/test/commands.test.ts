@@ -28,7 +28,7 @@ test('스펙 5.11의 명령이 모두 등록돼 있고 이름이 겹치지 않�
     assert.equal(new Set(names).size, names.length, '이름이 겹친다');
     for (const name of [
       ...['product add', 'product update', 'product list', 'product show', 'price set', 'sku set'],
-      ...['user find', 'user show'],
+      ...['user find', 'user show', 'account kakao-unlink-retry'],
       ...['grant', 'revoke', 'coins adjust'],
       ...['game add', 'game update', 'game list', 'board add', 'board update'],
       ...['order list', 'order show', 'order refund', 'orders purge-expired'],

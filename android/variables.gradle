@@ -13,4 +13,9 @@ ext {
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
+    // 애드몹 부품(@capacitor-community/admob 8.4.1)이 끌어오는 라이브러리. 부품의 기본값은 범위(25.4.+, [1.0.10,2.0.0))라서
+    // 빌드할 때마다 다른 버전이 들어올 수 있다: 부품이 맞춰 만든 버전으로 고정한다 (부품이 rootProject.ext에서 읽는다)
+    playServicesAdsVersion = '25.4.0'
+    userMessagingPlatformVersion = '4.0.0'
+    nativeUIEngineVersion = '1.0.10'
 }

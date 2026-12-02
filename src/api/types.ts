@@ -6,7 +6,7 @@ import type { BoardRecord } from '../games/contract.ts';
  * 서버가 필드를 더해도 앱은 모르는 필드를 무시한다.
  */
 
-export type Provider = 'guest' | 'google' | 'apple';
+export type Provider = 'guest' | 'google' | 'kakao' | 'apple';
 
 export interface EquippedRow {
   gameId: string;
@@ -24,7 +24,8 @@ export interface Me {
   owned: string[];
   equipped: EquippedRow[];
   settings: { sound: boolean; haptic: boolean };
-  rewards: { attendanceClaimedToday: boolean; adRewardsLeft: number };
+  /** adRewardCoins: 광고 한 번에 받는 코인 (서버 설정값 `ad_reward_coins`). 옛 서버·옛 저장값에는 없어 100으로 읽는다 */
+  rewards: { attendanceClaimedToday: boolean; adRewardsLeft: number; adRewardCoins: number };
   /** 오늘(서버 날짜) 판으로 번 코인과 하루 상한 (상한이 없으면 null) */
   runCoins: { earnedToday: number; limit: number | null };
   boards: Record<string, BoardRecord>;
@@ -65,9 +66,17 @@ export interface CatalogProduct {
   prices: Array<{ currency: Currency; amount: number }>;
 }
 
-/** `GET /v2/catalog` — live 게임과 팔리는 상품 */
+/** 서버 스위치 (광고·카카오 설계 5.5). 꺼져 있으면 그 버튼을 그리지 않는다 */
+export interface Features {
+  ads: boolean;
+  kakaoLogin: boolean;
+}
+
+/** `GET /v2/catalog` — live 게임과 팔리는 상품, 서버 스위치 */
 export interface Catalog {
   serverDate: string;
+  /** 없거나 모양이 틀리면 둘 다 false로 읽는다 (catalog/rules.ts) */
+  features: Features;
   games: CatalogGame[];
   products: CatalogProduct[];
 }
@@ -105,6 +114,14 @@ export interface PurchaseAnswer {
 export interface AttendanceAnswer {
   coins: number;
   balance: number;
+  replayed: boolean;
+}
+
+/** `POST /v2/me/ad-reward` — left는 받은 뒤 오늘 남은 횟수 */
+export interface AdRewardAnswer {
+  coins: number;
+  balance: number;
+  left: number;
   replayed: boolean;
 }
 

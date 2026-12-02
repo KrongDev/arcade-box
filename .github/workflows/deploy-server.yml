@@ -76,10 +76,11 @@ jobs:
       GCP_ZONE: ${{ secrets.GCP_ZONE }}
       GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
       GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-      # 아래 셋은 비밀값이 아니라 variable로 둔다 (앱에도 그대로 들어가는 값이다)
+      # 아래 넷은 비밀값이 아니라 variable로 둔다 (앱에도 그대로 들어가는 값이다)
       ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
       GOOGLE_CLIENT_IDS: ${{ vars.GOOGLE_CLIENT_IDS }}
       BUNDLE_PUBLIC_KEY: ${{ vars.BUNDLE_PUBLIC_KEY }}
+      KAKAO_APP_KEYS: ${{ vars.KAKAO_APP_KEYS }}
     steps:
       - uses: actions/checkout@v5
 
@@ -90,6 +91,7 @@ jobs:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           CF_ORIGIN_CERT: ${{ secrets.CF_ORIGIN_CERT }}
           CF_ORIGIN_KEY: ${{ secrets.CF_ORIGIN_KEY }}
+          KAKAO_ADMIN_KEY: ${{ secrets.KAKAO_ADMIN_KEY }}
         run: |
           missing=""
           for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS SERVER_DOMAIN POSTGRES_PASSWORD; do
@@ -120,9 +122,21 @@ jobs:
           case "$BUNDLE_PUBLIC_KEY" in
             *[!A-Za-z0-9+/=]*) echo "::error::variable BUNDLE_PUBLIC_KEY에는 공개 키의 base64 한 줄만 넣어 주세요 (-----BEGIN 줄 없이)"; exit 1 ;;
           esac
+          case "$KAKAO_APP_KEYS" in
+            *[!A-Za-z0-9,]*) echo "::error::variable KAKAO_APP_KEYS에는 카카오 네이티브 앱 키를 쉼표로 이어 넣어 주세요 (빈칸 없이)"; exit 1 ;;
+          esac
+          # 카카오 어드민 키: 서버가 뜰 때 보는 모양(영문·숫자 8~128자)을 여기서 먼저 본다. 값은 찍지 않는다
+          if [ -n "$KAKAO_ADMIN_KEY" ]; then
+            case "$KAKAO_ADMIN_KEY" in
+              *[!A-Za-z0-9_-]*) echo "::error::secret KAKAO_ADMIN_KEY에는 카카오 어드민 키 한 줄만 넣어 주세요 (영문·숫자, 빈칸·줄바꿈 없이)"; exit 1 ;;
+            esac
+            if [ "${#KAKAO_ADMIN_KEY}" -lt 8 ] || [ "${#KAKAO_ADMIN_KEY}" -gt 128 ]; then echo "::error::secret KAKAO_ADMIN_KEY의 길이가 카카오 어드민 키와 달라요"; exit 1; fi
+          fi
           # 없어도 서버는 뜬다. 다만 그 기능이 막히니 알려 준다
           if [ -z "$GOOGLE_CLIENT_IDS" ]; then echo "::warning::variable GOOGLE_CLIENT_IDS가 없어요. 구글 계정 연결이 모두 거절돼요"; fi
           if [ -z "$BUNDLE_PUBLIC_KEY" ]; then echo "::warning::variable BUNDLE_PUBLIC_KEY가 없어요. 앱 묶음을 올릴 수 없어요 (app add-version)"; fi
+          if [ -z "$KAKAO_APP_KEYS" ]; then echo "::warning::variable KAKAO_APP_KEYS가 없어요. 카카오 계정 연결이 모두 거절돼요"; fi
+          if [ -z "$KAKAO_ADMIN_KEY" ]; then echo "::warning::secret KAKAO_ADMIN_KEY가 없어요. 계정을 지울 때 카카오 연결 끊기를 하지 않고 미뤄요 (키를 넣은 뒤 account kakao-unlink-retry)"; fi
 
       - name: GCP 인증 (Workload Identity)
         if: env.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
@@ -165,6 +179,7 @@ jobs:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           CF_ORIGIN_CERT: ${{ secrets.CF_ORIGIN_CERT }}
           CF_ORIGIN_KEY: ${{ secrets.CF_ORIGIN_KEY }}
+          KAKAO_ADMIN_KEY: ${{ secrets.KAKAO_ADMIN_KEY }}
           SERVER_IMAGE: ${{ needs.image.outputs.image }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -191,6 +206,8 @@ jobs:
             echo "ALLOWED_ORIGINS=$ALLOWED_ORIGINS"
             echo "GOOGLE_CLIENT_IDS=$GOOGLE_CLIENT_IDS"
             echo "BUNDLE_PUBLIC_KEY=$BUNDLE_PUBLIC_KEY"
+            echo "KAKAO_APP_KEYS=$KAKAO_APP_KEYS"
+            echo "KAKAO_ADMIN_KEY=$KAKAO_ADMIN_KEY"
             echo "SERVER_IMAGE=$SERVER_IMAGE"
           } | remote 'umask 077 && cat > ~/arcade-box/.env'
 

@@ -13,9 +13,22 @@ export interface AppConfig {
   bundleVersion: number;
   /** 개발용 로그인 (서버의 devAuth와 짝). 개발할 때만 켤 수 있다 */
   devLogin: boolean;
+  /** 애드몹 앱 ID (안드로이드 매니페스트에도 들어가는 공개 값). 개발·확인용 빌드는 구글의 테스트 앱 ID다 */
+  admobAppId: string;
+  /** 보상형 광고 단위 ID. 개발·확인용 빌드는 구글의 테스트 광고 단위다 */
+  admobRewardedUnitId: string;
+  /** 카카오 네이티브 앱 키 (공개 값). 비어 있으면 카카오 로그인 버튼이 없다 */
+  kakaoNativeAppKey: string;
 }
 
-const FILE_KEYS = ['apiBase', 'bundlePublicKey', 'googleWebClientId', 'minShellApi'] as const;
+const FILE_KEYS = ['apiBase', 'bundlePublicKey', 'googleWebClientId', 'minShellApi', 'admobAppId', 'admobRewardedUnitId', 'kakaoNativeAppKey'] as const;
+
+/**
+ * 구글이 공개한 테스트 ID (애드몹 문서의 "테스트 광고"). 개발·확인용 빌드는 이것만 쓴다:
+ * 진짜 광고 단위로 개발 중에 광고를 누르면 애드몹 계정이 막힐 수 있다 (광고·카카오 설계 3절)
+ */
+export const TEST_ADMOB_APP_ID = 'ca-app-pub-3940256099942544~3347511713';
+export const TEST_ADMOB_REWARDED_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
 
 function fail(message: string): never {
   throw new Error(`app.config.json: ${message}`);
@@ -47,6 +60,8 @@ export function resolveAppConfig(file: Record<string, unknown>, env: Record<stri
   const minShellApi = file.minShellApi;
   if (typeof minShellApi !== 'number' || !Number.isSafeInteger(minShellApi) || minShellApi < 1) fail('minShellApi는 1 이상의 정수여야 해요');
 
+  // 개발에서 테스트 ID로 바꿔 넣어도 파일의 모양은 본다 (출시 빌드에서야 틀린 것을 알지 않게)
+  const admob = { appId: text('admobAppId'), unitId: text('admobRewardedUnitId') };
   let apiBase = text('apiBase');
   let bundlePublicKey = text('bundlePublicKey');
   let devLogin = false;
@@ -75,5 +90,9 @@ export function resolveAppConfig(file: Record<string, unknown>, env: Record<stri
     minShellApi,
     bundleVersion,
     devLogin,
+    // 개발·확인용 빌드는 파일 값이 무엇이든 테스트 ID다. 출시 빌드는 파일 값 그대로 (비었거나 테스트 ID면 스토어용 판정이 막는다)
+    admobAppId: opts.dev ? TEST_ADMOB_APP_ID : admob.appId,
+    admobRewardedUnitId: opts.dev ? TEST_ADMOB_REWARDED_UNIT_ID : admob.unitId,
+    kakaoNativeAppKey: text('kakaoNativeAppKey'),
   };
 }

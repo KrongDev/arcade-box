@@ -1,0 +1,115 @@
+/*
+ * 광고 보고 코인 받기 — 출석 카드(동전 넣는 문)와 같은 판에 작은 광고 화면을 단다.
+ * 카드 전체가 버튼이다 (누르는 곳 44px 이상). 누를 수 없을 때(오늘 다 받음, 연결 없음)는 화면의 불이 꺼진다
+ */
+.ad-reward {
+  margin-top: var(--space-3);
+}
+
+.ad-reward-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 72px;
+  padding: 14px;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ad-reward-button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--line-strong);
+}
+
+.ad-reward-button:disabled {
+  cursor: default;
+}
+
+/* 작은 광고 화면: 남색 화면에 재생 표시 */
+.ad-reward-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #101433;
+  box-shadow:
+    inset 0 0 0 3px #2a2b31,
+    0 3px 0 #9ea3af;
+  color: #ffe14d;
+}
+
+.ad-reward-screen svg {
+  display: block;
+  shape-rendering: crispEdges;
+  filter: drop-shadow(0 0 4px rgba(255, 225, 77, 0.8));
+}
+
+.ad-reward.is-off .ad-reward-screen {
+  color: #5a5d68;
+}
+
+.ad-reward.is-off .ad-reward-screen svg {
+  filter: none;
+}
+
+.ad-reward-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+}
+
+.ad-reward-title {
+  font-family: var(--font-pixel);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--color-text-strong);
+  word-break: keep-all;
+}
+
+.ad-reward-desc {
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  color: var(--color-text-subtle);
+  word-break: keep-all;
+}
+
+/* 받을 코인 (장식: 버튼의 이름은 위의 글이다) */
+.ad-reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--cur-soft, #fff3a8);
+  color: var(--cur-ink, var(--color-text-strong));
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ad-reward.is-off .ad-reward-pill {
+  background: #eceef2;
+  color: var(--color-text-subtle);
+}
+
+/* 읽어 주기만 하는 줄 (보이는 글은 버튼 안에 있다) */
+.ad-reward-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

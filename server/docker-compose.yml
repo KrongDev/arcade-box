@@ -38,6 +38,10 @@ services:
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
       # 앱 묶음의 서명을 확인하는 Ed25519 공개 키(base64). 비밀값이 아니다. 비우면 app add-version이 거절된다
       BUNDLE_PUBLIC_KEY: ${BUNDLE_PUBLIC_KEY:-}
+      # 카카오 로그인의 대상(aud)으로 받아들이는 우리 앱의 네이티브 앱 키 (쉼표로 여러 개, 공개 값). 비우면 카카오 연결이 모두 거절된다
+      KAKAO_APP_KEYS: ${KAKAO_APP_KEYS:-}
+      # 카카오 어드민 키 (비밀값). 계정을 지울 때 카카오 연결을 끊는 데만 쓴다. 비우면 끊기를 미루고 운영 기록에 남긴다
+      KAKAO_ADMIN_KEY: ${KAKAO_ADMIN_KEY:-}
       # 요청한 쪽의 IP를 읽는 헤더. Caddy가 직접 채운 헤더 하나만 믿는다: Cloudflare 대역에서 온 요청이면 CF-Connecting-IP의 값,
       # 그 밖이면 소켓의 상대 주소가 들어 있다 (Caddyfile). 앱이 보낸 값은 Caddy가 덮어써서 지어낼 수 없다
       CLIENT_IP_HEADER: x-real-ip

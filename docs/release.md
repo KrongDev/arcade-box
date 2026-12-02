@@ -9,7 +9,7 @@ npm run release (올림: 테스터만 받아요) ─▶ 운영자 폰에서 확�
 내보낸 뒤 문제가 보이면 ─▶ npm run release:rollback
 ```
 
-- [처음 한 번 하는 준비](#처음-한-번-하는-준비): 서명 키, 구글 로그인 등록, 업로드 키
+- [처음 한 번 하는 준비](#처음-한-번-하는-준비): 서명 키, 구글 로그인 등록, 업로드 키, 카카오 로그인과 애드몹(2.1.0)
 - [묶음 내보내기](#묶음-내보내기-올리기--테스터-폰에서-확인--내보내기): 평소에 하는 일
 - [거두기와 되돌리기](#거두기와-되돌리기), [실패 보고 보는 법](#실패-보고-보는-법)
 - [스토어용 앱 만들기](#스토어용-앱-만들기-안드로이드-200): 껍데기를 바꿀 때만
@@ -26,7 +26,7 @@ npm run release (올림: 테스터만 받아요) ─▶ 운영자 폰에서 확�
 | `npm run release:withdraw -- <버전>` | 올리기만 한 버전을 거둬요 (`app withdraw`) |
 | `npm run release:rollback` | 지금 버전을 거두고 직전에 내보낸 버전으로 되돌려요 (`app rollback`, `--to <버전>`으로 고를 수 있어요) |
 | `npm run release:status` | 서버의 버전 목록과 실패 보고 수 (`app list`) |
-| `npm run build:android` | 스토어용 앱의 웹을 만들어 `android/`에 넣어요. `app.config.json`의 `bundlePublicKey`가 운영 키의 공개 키가 아니면(비었거나 개발용·다른 키) 멈춰요. 운영 키가 없는 맥에서는 만들지 않아요 |
+| `npm run build:android` | 스토어용 앱의 웹을 만들어 `android/`에 넣어요. `app.config.json`의 애드몹 앱 ID·보상형 광고 단위가 비었거나 구글의 테스트 ID이면, 카카오 네이티브 앱 키가 비면 먼저 멈춰요(운영 키를 읽기 전에). `bundlePublicKey`가 운영 키의 공개 키가 아니면(비었거나 개발용·다른 키) 멈춰요. 운영 키가 없는 맥에서는 만들지 않아요 |
 | `npm run build:android:rehearsal` | 확인용 앱(`debug`·`rehearsal`)의 웹: 로컬 서버 주소와 개발용 공개 키로 만들어 `android/`에 넣어요 |
 
 모든 서버 명령은 `--local`(로컬 개발 서버)과 `--dry-run`(서버에 닿지 않고 무엇을 할지만 보여 줌)을 받아요.
@@ -37,13 +37,13 @@ npm run release (올림: 테스터만 받아요) ─▶ 운영자 폰에서 확�
 - **키**: 개인 키 파일이 저장소 안이거나 그룹·다른 사람이 읽을 수 있으면 멈춰요. 도구는 키의 내용을 화면에 내지 않아요.
   - 운영 키의 자리는 `~/dev/secrit/arcade-box-bundle/private.pem` 하나예요. 환경 변수로 바꾸지 않아요: 시험용 키가 스토어용 판정과 운영 묶음의 서명에 끼어들지 못하게요.
   - 환경 변수 `ARCADE_BUNDLE_KEY`는 로컬 쪽(`--local`, `release:keygen -- --dev`, `build:android:rehearsal`)의 키 경로만 바꿔요. 확인용 앱을 운영 키로 만들어 볼 때는 `ARCADE_BUNDLE_KEY=~/dev/secrit/arcade-box-bundle/private.pem npm run build:android:rehearsal`처럼 넘겨요.
-- **스토어용인지 보는 법**: 개발용 키인지를 알아보지 않고, 운영 키의 공개 키와 같은지만 봐요. `npm run build:android`(빌드 전, `app.config.json`)와 Gradle의 `release` 빌드(빌드한 웹 자체)가 같은 판정을 해요.
+- **스토어용인지 보는 법**: 개발용 키인지를 알아보지 않고, 운영 키의 공개 키와 같은지만 봐요. 광고·카카오 값은 비었거나 구글의 테스트 ID(`ca-app-pub-3940256099942544…`)이면 멈춰요. `npm run build:android`(빌드 전, `app.config.json`)와 Gradle의 `release` 빌드(빌드한 웹 자체, 그리고 매니페스트에 들어갈 애드몹 앱 ID·카카오 키)가 같은 판정을 해요.
 - **운영 서버로 올릴 때**(`--local` 없이): 운영 키로 서명하고, `app.config.json`의 `bundlePublicKey`가 운영 키의 공개 키와 같아야 해요. 묶음 안의 공개 키가 다음 묶음을 확인하기 때문이에요. 접속은 `server/scripts/admin.sh`가 읽는 환경 변수(`DEPLOY_HOST`, `DEPLOY_USER`, `GCP_PROJECT_ID`, `GCP_ZONE` …, [`docs/deploy.md`](deploy.md)의 '운영 도구')로 해요.
 - `release/`는 git이 무시해요.
 
 ## 처음 한 번 하는 준비
 
-순서대로 해요. 1과 2는 앱을 만드는 중에 한 번, 3과 4는 처음 운영에 올릴 때 해요.
+순서대로 해요. 1과 2는 앱을 만드는 중에 한 번, 3과 4는 처음 운영에 올릴 때, 5는 광고 보상과 카카오 로그인을 넣은 2.1.0을 낼 때 해요.
 
 ### 1. 묶음 서명 키
 
@@ -96,8 +96,58 @@ npm run release:keygen
 7. **스토어용 앱**: `ARCADE_BUNDLE_VERSION=<N>`으로 아래 '스토어용 앱 만들기'의 2·3을 해서 AAB를 만들고, 구글 플레이 콘솔의 비공개 테스트(또는 내부 테스트)에 올려요.
 8. **구글 로그인의 스토어 앱 클라이언트**: 처음 올리면 구글 플레이가 앱 서명 키를 만들어요. 그 SHA-1로 Android 클라이언트를 하나 더 만들어요 (준비 2의 4). 이것이 없으면 스토어에서 받은 앱의 구글 로그인이 되지 않아요.
 9. **운영자 폰을 테스터로**: 폰에 스토어에서 앱을 받아 켜고, 시작 화면 맨 아래 `VER 2.0.0 · <N>`인지 봐요. 설정 → 계정의 사용자 번호로 아래 '묶음 내보내기'의 1을 해요. 구글 로그인도 한 번 해 봐요.
-10. **구글 플레이 데이터 보안 양식**: 수집하는 것은 '사용자 ID(기기를 알아보는 값 = 기기 비밀값의 해시, 계정을 연결하면 구글 계정의 고유값)', '앱 활동(게임 기록)', '구매 기록(게임 안 코인으로 산 것)'이고, '공유 없음', '전송 중 암호화', '삭제 요청 가능(앱의 설정 → 계정 삭제)'으로 적어요. 이메일·이름·위치·광고 ID는 수집하지 않아요. 무엇을 모으는지의 원본은 [`docs/privacy-policy.md`](privacy-policy.md)예요 (서버가 `/privacy`로 보여 줘요).
+10. **구글 플레이 데이터 보안 양식**: 운영자 서버가 모으는 것은 '사용자 ID(기기를 알아보는 값 = 기기 비밀값의 해시, 계정을 연결하면 구글 계정의 고유값·카카오 회원번호)', '앱 활동(게임 기록, 출석·광고 보상 기록)', '구매 기록(게임 안 코인으로 산 것)'이고 공유하지 않아요. 2.1.0부터는 앱 안의 애드몹 SDK가 모으는 것도 적어요 (아래 5의 '구글 플레이 콘솔'). '전송 중 암호화', '삭제 요청 가능(앱의 설정 → 계정 삭제)'. 이메일·이름·연락처는 수집하지 않아요. 무엇을 모으는지의 원본은 [`docs/privacy-policy.md`](privacy-policy.md)예요 (서버가 `/privacy`로 보여 줘요).
 11. **예전 토스 미니앱의 기록**: 서버 v2를 배포하면 미니앱은 서버를 쓸 수 없어요. 미니앱을 접기로 정하면 [`server/README.md`](../server/README.md)의 'v1 테이블 지우기'로 그 기록을 지워요 (개인정보처리방침 1절이 그렇게 약속해요).
+
+### 5. 카카오 로그인과 애드몹 (2.1.0을 낼 때 한 번)
+
+광고 보상과 카카오 로그인(광고·카카오 설계)에 필요한 바깥 준비예요. 공개 값 셋(`kakaoNativeAppKey`, `admobAppId`, `admobRewardedUnitId`)은 `app.config.json`에 넣고 커밋해요. 셋 가운데 하나라도 비었거나 애드몹 값이 구글의 테스트 ID이면 스토어용 앱이 만들어지지 않아요 (위 '명령'의 `build:android`와 Gradle의 `release`).
+
+**카카오 개발자 사이트** ([developers.kakao.com](https://developers.kakao.com) → 내 애플리케이션. 지금 앱은 ID 1674589 `아케이드박스`)
+
+1. 앱을 만들고 **카카오 로그인**과 **OpenID Connect**를 켜요. 앱은 카카오 ID 토큰의 회원번호(`sub`)만 써요.
+2. 동의항목은 닉네임(`profile_nickname`)만 **'이용 중 동의'**로 두고 나머지는 '사용 안 함'이에요. 카카오가 국외 이전 정보를 등록하려면 동의항목이 하나 있어야 해서 둔 것이고, 앱은 닉네임 동의를 요청하지 않아요 (그래서 동의 화면에 닉네임이 나오지 않아요). 혹시 토큰에 닉네임이 들어와도 서버는 ID 토큰에서 `sub`와 `nonce`만 꺼내고 저장하지 않아요 (서버 테스트 `test/account/kakao-link.test.ts`가 지켜요).
+   - 개인정보 → **국외 이전 정보**: 이전되는 국가 미국, 법인명 Google LLC (Google Cloud), 연락처 `https://cloud.google.com/terms/cloud-privacy-notice`. 카카오 로그인 동의 화면에 '(필수) 개인정보 국외이전 제3자 제공 동의' 한 줄이 나와요. 개인정보처리방침 3·4번과 이용약관 제11조가 이 동의를 적고 있어요 (방침 4번 표의 국외 이전은 모두 방침 공개로, 「개인정보 보호법」 제28조의8 제1항 제3호. 카카오 계정은 여기에 더해 이 동의).
+3. 앱 키 → **네이티브 앱 키**의 Android 플랫폼에 패키지 `com.geonbox.arcadebox`와 **키 해시** 세 가지를 넣어요. 키 해시는 서명 인증서 SHA-1의 base64예요.
+
+   | 키 해시 | 만드는 법 |
+   |---|---|
+   | 이 맥의 디버그 키 (확인용 빌드 `debug`·`rehearsal`) | `keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android \| openssl sha1 -binary \| openssl base64` |
+   | 업로드 키 | `keytool -exportcert -alias upload -keystore ~/dev/secrit/arcade-box-android/upload.jks \| openssl sha1 -binary \| openssl base64` (비밀번호는 직접 입력) |
+   | 구글 플레이 앱 서명 키 (스토어에서 받은 앱) | 플레이 콘솔 → 앱 무결성 → 앱 서명 → '앱 서명 키 인증서'의 SHA-1에서 콜론을 빼고 `echo <SHA-1> \| xxd -r -p \| openssl base64` |
+
+   그 폰의 앱을 서명한 키의 해시가 없으면 카카오가 로그인을 키 해시 오류로 끝내고, 앱은 "카카오 로그인을 하지 못했어요. 잠시 뒤 다시 해 주세요."를 보여요.
+4. **네이티브 앱 키**(공개 값)를 `app.config.json`의 `kakaoNativeAppKey`에 넣고 커밋해요. 같은 값을 서버의 `KAKAO_APP_KEYS`(깃허브 variable, 여럿이면 쉼표)에 넣어요. 카카오 ID 토큰의 대상(`aud`)이 이 키라서 둘이 다르면 카카오 연결이 모두 `401 token_invalid`이에요.
+5. **어드민 키**(비밀값)는 운영자가 앱 키 화면에서 복사해 깃허브 secret `KAKAO_ADMIN_KEY`에 직접 넣어요. 저장소·앱·채팅·로그에 두지 않아요. 계정을 지울 때 서버가 카카오 연결을 끊는 데만 써요. 없으면 끊기를 미루고 운영 기록에 남겨요 ([`docs/deploy.md`](deploy.md)의 '광고 보상과 카카오 로그인 켜고 끄기'). REST API 키와 클라이언트 시크릿은 쓰지 않아요.
+   - 넣기 전에 **앱 1674589(`아케이드박스`)의 앱 키 화면에 있는 어드민 키**인지 확인해요. 다른 카카오 앱의 어드민 키면 모든 회원번호가 "이 앱에 연결되지 않은 사용자"(-101)로 와서, 서버가 끊은 것으로 보고 기다림을 지워 버려요 (카카오 쪽 연결은 그대로 남음). 운영에서 처음 카카오 계정을 지운 뒤 서버 로그에 `[kakao] 카카오 쪽에서 이미 끊긴 사용자예요` 경고가 없는지 봐요.
+
+**애드몹** ([admob.google.com](https://admob.google.com))
+
+1. 앱 → 앱 추가: Android, 이름 `아케이드박스`. 공개 출시 전에는 스토어에 등록되지 않은 앱으로 만들고, 스토어와 잇는 것은 공개 출시 날 해요 (아래 '스위치를 켜는 때'의 3). 나온 **앱 ID**(`ca-app-pub-…~…`)를 `app.config.json`의 `admobAppId`에 넣어요. Gradle이 스토어용 매니페스트에 넣어요.
+2. 광고 단위 → **보상형**: 이름 `광고 보고 코인`. 보상 값은 앱이 쓰지 않아요 (받는 코인은 서버 설정 `ad_reward_coins`, 하루 횟수는 `ad_rewards_per_day`). 나온 **광고 단위 ID**(`ca-app-pub-…/…`)를 `admobRewardedUnitId`에 넣어요.
+3. 개인 정보 보호 및 메시지 → 유럽 규정(GDPR) **동의 메시지**를 만들어 이 앱에 게시해요. 개인정보처리방침 주소는 `https://arcade-api.geonbox.com/privacy`. 동의가 필요한 지역의 사용자에게 앱이 이 창을 띄우고(UMP), 그 지역에서는 설정에 '광고 개인정보 설정' 줄이 보여요. 한국에서는 창도 줄도 나오지 않아요.
+4. 설정 → **테스트 기기**에 운영자 폰을 더해요 (폰의 설정 › Google › 광고에 나오는 광고 ID). 공개 출시 전에 진짜 광고 단위로 볼 때는 이 폰으로만 봐요: 테스트 광고 표시가 붙고 눌러도 계정이 막히지 않아요.
+5. 확인용 빌드(`debug`·`rehearsal`)와 개발 서버는 `app.config.json`과 상관없이 구글의 테스트 ID(앱 `ca-app-pub-3940256099942544~3347511713`, 보상형 `ca-app-pub-3940256099942544/5224354917`)를 써요.
+6. **app-ads.txt**: 애드몹 → 앱 → app-ads.txt에 나오는 한 줄(`google.com, pub-<게시자 ID>, DIRECT, …` 꼴)을 그대로, 구글 플레이 등록 정보의 **개발자 웹사이트** 호스트의 맨 위 폴더에 `app-ads.txt`로 올려요 (`https://<호스트>/app-ads.txt`). 애드몹의 수집기는 그 호스트와 한 단계 위 도메인까지 보고, `www.`·`m.`은 보지 않아요. 어디에 둘지는 개발자 웹사이트 주소에 따라 운영자가 정해요: 서버(`arcade-api.geonbox.com`)에 두려면 서버에 정적 경로를 더하는 작은 작업이 필요해요 (지금은 없어요). 올린 뒤 애드몹의 app-ads.txt 상태가 확인됨이 되는지 봐요. 없거나 틀리면 광고가 적게 나와요.
+
+**구글 플레이 콘솔** (2.1.0을 올릴 때)
+
+- 앱 콘텐츠 → **광고 포함**: '예'.
+- **데이터 보안**: 위 4의 10에 더해, 애드몹 SDK가 모으는 것을 구글의 'Google Mobile Ads SDK 데이터 공개' 표대로 적어요 (구글은 아래를 광고·분석·사기 방지 목적으로 **자동으로 수집하고 공유**한다고 적어요. 전송 중 암호화).
+  - IP 주소 (기기의 대략적인 위치를 짐작하는 데 쓰일 수 있음) → 위치 › 대략적인 위치
+  - 사용자의 제품 상호작용 (앱 실행, 탭, 동영상 보기) → 앱 활동 › 앱 상호작용
+  - 진단 정보 (비정상 종료 기록, 앱 실행 시간 등) → 앱 정보 및 성능 › 비정상 종료 로그·진단
+  - 기기와 계정의 ID (광고 ID, 앱 세트 ID) → 기기 또는 기타 ID
+  - 사용자 ID에 카카오 회원번호를 더해요 (운영자 서버, 공유 안 함)
+  - 양식의 답이 개인정보처리방침의 3·4번과 맞는지 함께 봐요.
+
+**스위치를 켜는 때** (켜고 끄는 명령은 [`docs/deploy.md`](deploy.md)의 '광고 보상과 카카오 로그인 켜고 끄기')
+
+1. 새 개인정보처리방침·이용약관(광고·카카오, 시행일 2026년 12월 9일)을 담은 서버를 배포해요. 배포일 + 7일이 시행일보다 늦으면 두 문서의 시행일(과 약관 부칙)을 배포일 + 7일로 고치고 `cd server && npm run legal`을 돌려 커밋해요 (위 4의 3과 같은 규칙).
+2. **카카오 로그인**: 새 방침의 **시행일**에 `config set kakao_login_enabled 1`. 그 전에 운영 서버에 `KAKAO_APP_KEYS`가 들어가 있어야 해요.
+3. **애드몹 앱을 스토어와 잇기**: 구글 플레이 **공개 출시 뒤**(앱이 스토어에 보이면) 애드몹 → 앱 → 아케이드박스 → 앱 설정 → **앱 스토어 세부정보** 추가에서 구글 플레이의 `com.geonbox.arcadebox`를 찾아 이어요. 이은 뒤 애드몹의 app-ads.txt 상태가 확인됨인지 봐요 (준비 5 애드몹의 6. 스토어와 잇기 전에는 '검토 필요 · 광고 게재 제한'이에요).
+4. **광고**: 구글 플레이 **공개 출시 날**, 3 다음에 `config set ads_enabled 1`. 비공개 테스트 동안에는 꺼 둬요: 애드몹이 앱을 스토어 정보와 잇지 못해 광고가 적게 나오고, 테스터가 코인을 모으려고 광고를 누르면 부정 클릭으로 애드몹 계정이 막힐 수 있어요.
+5. 문제가 생기면 그 스위치를 `0`으로 해요. 서버는 바로 받지 않고(`403 feature_off`), 쓰던 앱은 그 응답을 받는 순간 버튼을 숨겨요. 다른 앱의 버튼은 목록을 다시 받을 때(켤 때, 받은 지 10분 넘어 메인 화면을 열 때) 사라져요.
 
 ## 묶음 내보내기 (올리기 → 테스터 폰에서 확인 → 내보내기)
 
@@ -151,7 +201,7 @@ npm run release:status
 
 껍데기(부품, 권한, 첫 화면)를 바꿀 때만 해요. 스토어용 앱에는 그때의 묶음이 하나 들어가요. **그 묶음과 같은 버전을 서버에도 내보내야** 새로 설치한 사람이 켜자마자 같은 것을 다시 받지 않아요.
 
-준비: 운영 키(`~/dev/secrit/arcade-box-bundle/private.pem`), 업로드 키와 `keystore.properties`(`~/dev/secrit/arcade-box-android/`), `app.config.json`에 운영 공개 키와 웹 클라이언트 ID, JDK 21, `node`가 PATH에 있음.
+준비: 운영 키(`~/dev/secrit/arcade-box-bundle/private.pem`), 업로드 키와 `keystore.properties`(`~/dev/secrit/arcade-box-android/`), `app.config.json`에 운영 공개 키와 웹 클라이언트 ID(2.1.0부터는 애드몹 앱 ID·보상형 단위 ID·카카오 네이티브 앱 키도, 준비 5), JDK 21, `node`가 PATH에 있음.
 
 ```bash
 # 1. 같은 커밋에서 묶음을 올리고 테스터 폰에서 확인한 뒤 내보내요 (위의 '묶음 내보내기'). 그 버전을 N이라 해요
@@ -170,7 +220,7 @@ ANDROID_VERSION_CODE=5 ./gradlew :app:bundleRelease
 # → android/app/build/outputs/bundle/release/app-release.aab
 ```
 
-- `ANDROID_VERSION_CODE`는 올릴 때마다 1씩 올려요. `2.0.0`은 **5**예요 (`1.0.2`가 4). 마지막으로 만든 값은 [`docs/android.md`](android.md)에 적어 둬요.
+- `ANDROID_VERSION_CODE`는 올릴 때마다 1씩 올려요. `2.0.0`은 **5**예요 (`1.0.2`가 4). `2.1.0`은 **6**이고 `build.gradle`의 기본값이라 따로 주지 않아도 돼요. 마지막으로 만든 값은 [`docs/android.md`](android.md)에 적어 둬요.
 - 2가 멈추면: `bundlePublicKey`가 비었거나 운영 키의 것이 아니에요(1을 다시 봐요), 또는 이 맥에 운영 키가 없어요.
 - 3이 `스토어용 웹이 아니라 release를 만들지 않아요`로 멈추면: 마지막에 `android/`에 넣은 웹이 확인용 웹이에요 (`build:android:rehearsal`을 그 뒤에 돌렸음). 2를 다시 해요.
 - 만든 AAB는 운영자가 구글 플레이 콘솔 → 테스트 및 출시 → 비공개 테스트에 올려요. 처음 올린 뒤 생기는 앱 서명 키의 SHA-1로 구글 로그인의 안드로이드 클라이언트를 만들어요 (준비 2의 4).
@@ -248,3 +298,11 @@ npm run release:rollback -- --local
    (cd android && ./gradlew :app:assembleRehearsal)
    ```
 3. 깔고 설정 → 계정 → Google로 로그인. 묶음은 `ARCADE_BUNDLE_KEY=<운영 키> npm run release -- --local …`로 올려요. 개발용 키로 서명한 묶음은 서버가 받지 않고(공개 키가 달라요), 서버를 거쳐 오더라도 앱이 받지 않아요.
+
+### 진짜 카카오 로그인과 테스트 광고로 해 보기
+
+준비 5의 카카오 앱이 있으면, 로컬 서버와 확인용 앱으로 진짜 카카오 계정의 연결·이어 하기·로그아웃·삭제를 볼 수 있어요. 광고는 확인용 빌드라 늘 구글의 테스트 광고예요. 한 일의 예는 [`docs/verification/2026-12-ads-kakao.md`](verification/2026-12-ads-kakao.md)에 있어요.
+
+1. 로컬 서버를 개발용 로그인 없이 띄우고 카카오 키와 스위치를 넣어요. 저장소 밖 덮어쓰기 파일에 `AUTH_DEV: "0"`, `KAKAO_APP_KEYS: <네이티브 앱 키>`, `GOOGLE_CLIENT_IDS: <웹 클라이언트 ID>`를 두고(개발용 로그인을 끄면 구글 로그인도 진짜로 확인해서, `GOOGLE_CLIENT_IDS`가 없으면 구글 로그인이 모두 거절돼요. 어드민 키는 넣지 않으면 삭제 때 끊기가 기다림 표에 남아요), 뜬 뒤 `config set kakao_login_enabled 1`·`config set ads_enabled 1`.
+2. `app.config.json`에 `kakaoNativeAppKey`가 들어간 커밋에서 `ARCADE_LOCAL_API_BASE=http://localhost:<포트> ARCADE_DEV_LOGIN=0 npm run build:android:rehearsal` → `(cd android && ./gradlew :app:assembleRehearsal)` → 깔고 `adb reverse`.
+3. 설정 → 계정 → 카카오로 로그인. 이 맥의 디버그 키 해시가 카카오 앱에 있어야 해요 (준비 5의 3).

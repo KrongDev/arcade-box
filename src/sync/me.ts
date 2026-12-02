@@ -90,6 +90,14 @@ function readEquipped(v: unknown): EquippedRow[] {
   return out;
 }
 
+/** 광고 한 번의 코인을 서버가 주지 않았을 때 (옛 서버·옛 저장값): 서버의 처음 설정값 `ad_reward_coins`와 같다 */
+const DEFAULT_AD_REWARD_COINS = 100;
+
+/** 광고 한 번의 코인. 없거나 모양이 틀리면 처음 설정값으로 읽는다 (화면의 안내 글이라 내 상태 전체를 버리지 않는다) */
+function readAdRewardCoins(v: unknown): number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : DEFAULT_AD_REWARD_COINS;
+}
+
 /**
  * 서버 답이나 기기에 저장된 내 상태를 읽는다. 모르는 필드는 무시하고(서버가 필드를 더해도 된다), 목록 속 모양이 틀린 항목만 버린다.
  * 잔액·날짜·설정처럼 꼭 있어야 할 값이 없거나 틀리면 null (옛 모양의 저장값도 null이다).
@@ -115,7 +123,7 @@ export function readMe(raw: unknown): Me | null {
     owned: strings(raw.owned),
     equipped: readEquipped(raw.equipped),
     settings: { sound: settings.sound, haptic: settings.haptic },
-    rewards: { attendanceClaimedToday: rewards.attendanceClaimedToday, adRewardsLeft: rewards.adRewardsLeft },
+    rewards: { attendanceClaimedToday: rewards.attendanceClaimedToday, adRewardsLeft: rewards.adRewardsLeft, adRewardCoins: readAdRewardCoins(rewards.adRewardCoins) },
     runCoins: { earnedToday: runCoins.earnedToday, limit: runCoins.limit },
     boards,
     serverDate,
@@ -124,15 +132,21 @@ export function readMe(raw: unknown): Me | null {
 
 /**
  * 아직 못 보낸 설정과 장착을 내 상태 위에 얹는다 (기기에 먼저 반영한 것이 서버 값에 덮이지 않게).
- * 판은 얹지 않는다: 못 보낸 코인은 잔액에 미리 더하지 않고 따로 보여 주며 (스펙 5.7), 기록은 play가 기기 기록과 합친다.
+ * 못 보낸 광고 보상은 오늘 남은 횟수에서 뺀다 (끝까지 본 광고는 이미 쓴 몫이다).
+ * 판과 광고 보상의 코인은 잔액에 얹지 않는다: 못 보낸 코인은 잔액에 미리 더하지 않고 대기열의 pendingCoins로 따로 보여 주며 (스펙 5.7),
+ * 기록은 play가 기기 기록과 합친다.
  */
 export function overlayPending(me: Me, ops: readonly QueueOp[]): Me {
   let { settings, equipped } = me;
+  let ads = 0;
   for (const op of ops) {
     if (op.kind === 'settings') settings = { ...settings, ...op.patch };
     else if (op.kind === 'equip') equipped = [...equipped.filter((e) => !(e.gameId === op.gameId && e.slot === op.slot)), { gameId: op.gameId, slot: op.slot, productId: op.productId }];
+    else if (op.kind === 'ad_reward') ads++;
   }
-  return settings === me.settings && equipped === me.equipped ? me : { ...me, settings, equipped };
+  if (settings === me.settings && equipped === me.equipped && ads === 0) return me;
+  const rewards = ads === 0 ? me.rewards : { ...me.rewards, adRewardsLeft: Math.max(0, me.rewards.adRewardsLeft - ads) };
+  return { ...me, settings, equipped, rewards };
 }
 
 /** refreshMe가 대기열에서 보는 만큼 */

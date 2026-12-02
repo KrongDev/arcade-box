@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../../src/api/index.ts';
-import { isTooFast, keepForRetry, readQueue, RETRY_DELAYS, SyncQueue, TOO_FAST_DELAY_MS, type QueueOp, type QueueState } from '../../src/sync/index.ts';
+import type { ApiClient } from '../../src/api/index.ts';
+import { isTooFast, keepForRetry, readQueue, RETRY_DELAYS, sendOp, SyncQueue, TOO_FAST_DELAY_MS, type QueueOp, type QueueState } from '../../src/sync/index.ts';
 
 const run = (key: string, coins = 10, day: string | null = '2026-11-27'): QueueOp => ({
   kind: 'run',
@@ -12,6 +13,9 @@ const run = (key: string, coins = 10, day: string | null = '2026-11-27'): QueueO
   gameVersion: null,
   value: 1000 + coins,
 });
+
+/** 광고 보상 한 번 (광고·카카오 계획 Task 4): 끝까지 본 광고의 보상을 같은 키로 청한다 */
+const ad = (key: string, coins = 100): QueueOp => ({ kind: 'ad_reward', key, coins });
 
 const offline = () => new ApiError(0, 'network', '연결 없음');
 const rejected = (status: number, code: string) => new ApiError(status, code, '거절');
@@ -132,6 +136,29 @@ test('규칙으로 거절된 판(403 game_locked)은 버리고 onDropped를 부�
   assert.equal(t.queue.state().pendingCoins, 0);
 });
 
+test('대기열: ad_reward가 403 feature_off나 429 daily_limit이면 버리고 다음 항목을 보낸다', async () => {
+  const t = setup();
+  await t.queue.start();
+  t.failures.push(rejected(403, 'feature_off'), rejected(429, 'daily_limit'));
+  t.queue.enqueue(ad('key-ad-off1'));
+  t.queue.enqueue(ad('key-ad-lim1'));
+  t.queue.enqueue(run('key-after01', 20));
+  assert.equal(await t.queue.flush(), true, '대기열이 막히지 않는다');
+  assert.deepEqual(
+    t.dropped.map((d) => [d.op.kind === 'ad_reward' && d.op.key, (d.error as ApiError).code]),
+    [
+      ['key-ad-off1', 'feature_off'],
+      ['key-ad-lim1', 'daily_limit'],
+    ],
+  );
+  assert.deepEqual(
+    t.sent.map((op) => op.kind === 'run' && op.key),
+    ['key-after01'],
+  );
+  assert.equal(t.timers.length, 0, '다시 보내기를 걸지 않는다');
+  assert.deepEqual(t.saved(), []);
+});
+
 test('세션 문제(401)는 규칙 거절이 아니다: 버리지 않고 남겼다가 다시 보낸다', async () => {
   const t = setup();
   await t.queue.start();
@@ -173,6 +200,10 @@ test('keepForRetry: 버리는 것은 JSON 오류 답을 준 규칙 거절(400·4
     assert.equal(keep(rejected(status, code)), false, code);
   assert.equal(isTooFast(rejected(429, 'too_fast')), true);
   assert.equal(isTooFast(rejected(429, 'rate_limited')), false);
+  // 광고 보상의 하루 한도(429 daily_limit)와 꺼 둔 스위치(403 feature_off)는 다시 보내도 소용없는 거절이다
+  assert.equal(keep(rejected(429, 'daily_limit')), false);
+  assert.equal(keep(rejected(403, 'feature_off')), false);
+  assert.equal(isTooFast(rejected(429, 'daily_limit')), false);
 });
 
 test('too_fast면 버리지 않고 간격을 두고 다시 보낸다', async () => {
@@ -251,6 +282,44 @@ test('pendingCoins는 남은 판의 expected를 더한 값이다', async () => {
   assert.equal(t.states.at(-1)?.pendingCoins, 85, 'onChange로 알린다');
 });
 
+test('pendingCoins에는 못 보낸 광고 보상의 코인도 든다 ("연결되면 +100")', async () => {
+  const t = setup();
+  t.failures.push(offline());
+  await t.queue.start();
+  t.queue.enqueue(run('key-gggg3', 65));
+  t.queue.enqueue(ad('key-ad-ggg1', 100));
+  await settle();
+  assert.equal(t.queue.state().pendingCoins, 165);
+});
+
+test('앱을 껐다 켜도 못 보낸 광고 보상을 같은 키로 한 번 보낸다', async () => {
+  const first = setup();
+  first.failures.push(offline());
+  await first.queue.start();
+  first.queue.enqueue(ad('key-ad-hhh1'));
+  await settle();
+  const second = setup({ stored: JSON.stringify(first.saved()) });
+  await second.queue.start();
+  assert.equal(second.states[0].pendingCoins, 100);
+  assert.equal(await second.queue.flush(), true);
+  assert.deepEqual(second.sent, [ad('key-ad-hhh1')]);
+});
+
+test('sendOp: ad_reward는 POST /v2/me/ad-reward에 요청 키만 싣고 세션을 붙인다', async () => {
+  const calls: Array<{ method: string; path: string; body: unknown; auth: boolean | undefined }> = [];
+  const api: ApiClient = {
+    get: async () => undefined as never,
+    post: async (path, body, opts) => {
+      calls.push({ method: 'POST', path, body, auth: opts?.auth });
+      return undefined as never;
+    },
+    put: async () => undefined as never,
+    del: async () => undefined as never,
+  };
+  await sendOp(api, ad('key-ad-send1', 100));
+  assert.deepEqual(calls, [{ method: 'POST', path: '/v2/me/ad-reward', body: { idempotencyKey: 'key-ad-send1' }, auth: true }]);
+});
+
 test('앱을 껐다 켜도(새 SyncQueue + 같은 저장) 남은 판을 같은 키로 보낸다', async () => {
   const first = setup();
   first.failures.push(offline());
@@ -285,10 +354,19 @@ test('readQueue: 깨진 JSON, 배열이 아닌 값, 모르는 kind, 키가 없�
     { kind: 'settings', patch: {} },
     { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' },
     { kind: 'equip', gameId: 'pinball', slot: 'ball' },
+    ad('key-ad-iii1'),
+    { kind: 'ad_reward', key: 'bad key!', coins: 100 },
+    { kind: 'ad_reward', key: 'key-ad-iii2' },
+    { kind: 'ad_reward', key: 'key-ad-iii3', coins: -1 },
     null,
     'text',
   ];
-  assert.deepEqual(readQueue(JSON.stringify(items)), [good, { kind: 'settings', patch: { sound: false } }, { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' }]);
+  assert.deepEqual(readQueue(JSON.stringify(items)), [
+    good,
+    { kind: 'settings', patch: { sound: false } },
+    { kind: 'equip', gameId: 'pinball', slot: 'ball', productId: 'pinball.ball.gold' },
+    ad('key-ad-iii1'),
+  ]);
   // 이미 풀어낸 배열도 받는다. day와 gameVersion이 없던 판은 null로 읽는다
   const { day: _day, gameVersion: _v, value: _value, ...noDay } = good as Extract<QueueOp, { kind: 'run' }>;
   assert.deepEqual(readQueue([noDay]), [{ ...good, day: null, gameVersion: null, value: null }]);
@@ -595,6 +673,43 @@ test('저장된 대기열을 읽지 못하면 덮어쓰지 않는다. 그사이 
   assert.equal(await queue.flush(), true);
   assert.deepEqual(sent, ['key-tttt1', 'key-tttt2']);
   assert.deepEqual(readQueue(saved), []);
+});
+
+test('늦게 읽은 대기열과 그사이 넣은 광고 보상의 키가 같으면 하나만 남긴다 (연결되면 코인이 두 배로 보이지 않게)', async () => {
+  let saved: string | null = JSON.stringify([ad('key-ad-late1'), run('key-late-run')]);
+  let readBroken = true;
+  const queue = new SyncQueue({
+    send: async () => {
+      throw offline();
+    },
+    retryable: keepForRetry,
+    tooFast: isTooFast,
+    load: async () => {
+      if (readBroken) throw new Error('읽기 실패');
+      return saved;
+    },
+    save: async (ops) => {
+      saved = JSON.stringify(ops);
+    },
+    schedule: () => undefined,
+    onSent: () => undefined,
+    onDropped: () => undefined,
+    onChange: () => undefined,
+  });
+  await queue.start();
+  // 읽지 못한 동안 같은 키의 광고 보상과 새 광고 보상이 들어온다
+  queue.enqueue(ad('key-ad-late1'));
+  queue.enqueue(ad('key-ad-late2'));
+  await queue.flush();
+  // 다음 flush에서 읽기가 되면 저장된 것과 합친다
+  readBroken = false;
+  await queue.flush();
+  assert.deepEqual(
+    readQueue(saved).map((o) => (o.kind === 'run' || o.kind === 'ad_reward' ? `${o.kind}:${o.key}` : o.kind)),
+    // 저장된 것 가운데 겹친 것은 빼고 앞에, 이번 실행에서 넣은 것은 뒤에
+    ['run:key-late-run', 'ad_reward:key-ad-late1', 'ad_reward:key-ad-late2'],
+  );
+  assert.equal(queue.state().pendingCoins, 210, '판 10 + 광고 보상 둘(100씩)');
 });
 
 test('읽지 못한 채 clear하면 지우는 것이 뜻이라 빈 대기열을 저장한다', async () => {

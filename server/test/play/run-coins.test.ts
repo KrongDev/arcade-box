@@ -160,13 +160,13 @@ test('출석·광고 보상과 운영자 지급은 상한에 들어가지 않는
       await applyCoins(tx, { userId: me.userId, delta: -300, reason: 'purchase', now: NOW });
       await applyCoins(tx, { userId: me.userId, delta: 300, reason: 'refund', now: NOW });
     });
-    assert.equal(await getBalance(db, me.userId), 5200);
+    assert.equal(await getBalance(db, me.userId), 5350);
     assert.deepEqual(await runCoinStatus(db, me.userId, NOW), { earnedToday: 0, limit: 1500 }, '판으로 번 것만 센다');
 
     const out = await earn(db, me.userId, [400, 400, 400, 400], NOW);
-    assert.deepEqual([out.coins, out.coinsLeftToday, out.balance], [300, 0, 6700], '판으로는 1,500까지 다 번다');
+    assert.deepEqual([out.coins, out.coinsLeftToday, out.balance], [300, 0, 6850], '판으로는 1,500까지 다 번다');
     // 상한을 채운 뒤에도 보상은 받는다 (다음 날의 출석)
-    assert.equal((await claimAttendance(db, me.userId, at('2026-11-27T03:00:00Z'))).balance, 6750);
+    assert.equal((await claimAttendance(db, me.userId, at('2026-11-27T03:00:00Z'))).balance, 6900);
     assert.deepEqual(await runCoinStatus(db, me.userId, new Date(NOW.getTime() + 60_000)), { earnedToday: 1500, limit: 1500 });
   } finally {
     await close();

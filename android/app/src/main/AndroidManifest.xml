@@ -32,6 +32,28 @@
 
         </activity>
 
+        <!-- 애드몹 앱 ID (광고·카카오 설계 5.1). Gradle이 app.config.json의 admobAppId를 넣고, 확인용 빌드(debug·rehearsal)는
+             구글의 테스트 앱 ID를 넣는다. 스토어용(release)은 비었거나 테스트 ID면 빌드가 멈춘다 (build.gradle의 checkStoreNativeConfig) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
+
+        <!-- 카카오 로그인이 돌아오는 자리 (카카오 계정(웹)으로 로그인한 뒤 kakao{네이티브 앱 키}://oauth). 카카오 SDK의 요구다.
+             키는 Gradle이 app.config.json에서 넣고, 키가 비면 이 화면을 끈다(kakaoEnabled): 아무 주소나 받는 kakao:// 자리가 열리지 않게 -->
+        <activity
+            android:name="com.kakao.sdk.auth.AuthCodeHandlerActivity"
+            android:enabled="${kakaoEnabled}"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="oauth"
+                    android:scheme="kakao${kakaoNativeAppKey}" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

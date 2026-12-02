@@ -44,6 +44,12 @@ export const LAYERS: Record<string, string[]> = {
  */
 export const LEGACY: string[] = [];
 
+/**
+ * 폰 부품의 패키지 범위: 이 범위의 패키지는 src/platform/native/ 안에서만 가져온다 (나머지는 src/platform/index.ts로만 폰 기능을 쓴다).
+ * `@capacitor-community/*`는 애드몹 부품 (광고·카카오 계획 Global Constraints)
+ */
+export const NATIVE_SCOPES = ['@capacitor', '@capacitor-community', '@capawesome', '@aparajita'];
+
 /** 600줄을 넘어도 되는 파일 (그림 자료만 있는 파일)과 그 까닭. 경로는 src 기준 */
 export const BIG_DATA_FILES: Record<string, string> = {};
 

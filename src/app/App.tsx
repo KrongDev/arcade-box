@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { deleteAccount, linkGoogle, logout, type LinkDeps } from '../account/index.ts';
-import { canPlayGame, catalogStore, everyoneSet } from '../catalog/index.ts';
+import { deleteAccount, linkAccount, logout, signInChoices, type LinkDeps } from '../account/index.ts';
+import { canPlayGame, catalogStore, everyoneSet, featureOn, markFeatureOff } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import { GAME_MODULES, findGame } from '../games/index.ts';
 import { HomeScreen } from '../home/HomeScreen.tsx';
 import { fetchLeaderboard } from '../play/index.ts';
 import { LeaderboardScreen, type BoardTab } from '../play/LeaderboardScreen.tsx';
-import { claimAttendance } from '../reward/index.ts';
+import { AD_OFF_NOTICE, claimAttendance, rewardStore, watchAdForCoins } from '../reward/index.ts';
 import { platform } from '../platform';
 import { settingsStore } from '../settings/index.ts';
 import { syncStatusOf } from '../settings/index.ts';
@@ -197,6 +197,32 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
     if (result.kind === 'done' || result.kind === 'already') void services.refreshMe();
     return result;
   }, [services]);
+  // 광고 보고 코인 받기 (광고·카카오 설계 5.1): 광고 부품이 없으면(브라우저, 2.0.0) null이라 카드가 없다.
+  // 광고는 카드가 처음 보일 때 한 번, 본 뒤에 다시 미리 불러 둔다 (실패하면 다음에 카드가 보일 때 다시)
+  const adsPrepared = useRef(false);
+  const prepareAds = useCallback(() => {
+    const ads = platform.ads;
+    if (!ads || adsPrepared.current) return;
+    adsPrepared.current = true;
+    void ads.prepare().catch(() => {
+      adsPrepared.current = false;
+    });
+  }, []);
+  const watchAd = useMemo(() => {
+    const ads = platform.ads;
+    if (!ads) return null;
+    return async () => {
+      const result = await watchAdForCoins({ ads, queue: services.queue, newKey: services.newKey, coins: rewardStore.get().adRewardCoins });
+      if (result.kind === 'off') {
+        // 쓰는 도중 서버 스위치를 껐다: 카드를 바로 숨기고 서버의 글을 잠깐 보여 준다
+        markFeatureOff('ads');
+        setNotice(AD_OFF_NOTICE);
+        return result;
+      }
+      void ads.prepare().catch(() => undefined);
+      return result;
+    };
+  }, [services]);
   // 메인 화면이나 상점을 열 때: 목록을 받은 지 10분이 넘었으면 다시 받는다
   const onHomeShow = useCallback(() => void services.refreshCatalogIfStale(), [services]);
   const enqueue = useCallback((op: QueueOp) => services.queue.enqueue(op), [services]);
@@ -205,7 +231,7 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
     [services],
   );
   const loadBoard = useCallback((boardId: string) => fetchLeaderboard(services.api, boardId), [services]);
-  // 계정 흐름 (스펙 5.6): 연결·이어 하기·로그아웃·삭제. 구글 로그인 창은 플랫폼의 것 (없으면 버튼을 숨긴다)
+  // 계정 흐름 (스펙 5.6, 광고·카카오 설계 5.2): 연결·이어 하기·로그아웃·삭제. 구글·카카오 로그인 창은 플랫폼의 것 (없으면 버튼을 숨긴다)
   const linkDeps = useMemo<LinkDeps>(
     () => ({
       api: services.api,
@@ -213,16 +239,30 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
       queue: services.queue,
       googleSignIn: platform.googleSignIn,
       googleSignOut: platform.googleSignOut,
+      kakao: platform.kakao,
       resetLocal: () => resetLocal({ storage: services.storage, queue: services.queue }),
       refreshMe: () => services.refreshMe(),
     }),
     [services],
   );
+  // 카카오 버튼은 서버의 카카오 스위치(목록의 features.kakaoLogin)가 켜져 있을 때만 (받아 둔 목록이 없으면 꺼짐)
+  const kakaoOn = featureOn(catalog, 'kakaoLogin');
   const account = useMemo<AccountActions>(
-    () => ({ canSignIn: linkDeps.googleSignIn !== null, link: (progress) => linkGoogle(linkDeps, progress), logout: (progress) => logout(linkDeps, progress) }),
-    [linkDeps],
+    () => ({
+      canSignIn: signInChoices({ googleSignIn: linkDeps.googleSignIn, kakao: linkDeps.kakao, kakaoOn }),
+      link: async (provider, progress) => {
+        const result = await linkAccount(linkDeps, provider, progress);
+        // 쓰는 도중 서버가 카카오 스위치를 껐다: 버튼을 바로 숨긴다 (글은 계정 묶음이 보여 준다)
+        if (result.kind === 'off' && provider === 'kakao') markFeatureOff('kakaoLogin');
+        return result;
+      },
+      logout: (progress) => logout(linkDeps, progress),
+    }),
+    [linkDeps, kakaoOn],
   );
   const erase = useCallback(() => deleteAccount(linkDeps), [linkDeps]);
+  // 광고 개인정보 설정: 광고를 쓰는 동안(스위치 켜짐, 2.1.0 부품)만. 설정은 동의가 필요한 곳(유럽 등)에서만 줄을 보인다
+  const adPrivacy = featureOn(catalog, 'ads') ? (platform.ads?.privacyOptions ?? null) : null;
   // 지운 뒤에는 처음 화면 (맨 위, 첫 게임)
   const onErased = useCallback((message?: string) => {
     window.scrollTo(0, 0);
@@ -258,7 +298,9 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
               enqueue={enqueue}
             />
           )}
-          {screen.kind === 'settings' && <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} />}
+          {screen.kind === 'settings' && (
+            <SettingsScreen onExit={goHome} enqueue={enqueue} syncStatus={syncStatus} account={account} erase={erase} onErased={onErased} adPrivacy={adPrivacy} />
+          )}
           {screen.kind === 'leaderboard' && <LeaderboardScreen boards={boards} initialBoard={firstBoardOfGame} load={loadBoard} onExit={goHome} />}
           {screen.kind === 'home' && (
             <HomeScreen
@@ -270,6 +312,8 @@ function App({ services, startup }: { services: AppServices; startup: Startup })
               onOpenSettings={() => setScreen({ kind: 'settings' })}
               onOpenLeaderboard={() => setScreen({ kind: 'leaderboard' })}
               claimAttendance={claim}
+              watchAd={watchAd}
+              prepareAds={prepareAds}
               purchaseDeps={purchaseDeps}
               newKey={services.newKey}
               onShow={onHomeShow}

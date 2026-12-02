@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Catalog, CatalogGame, CatalogProduct } from '../../src/api/index.ts';
 import type { ItemDef } from '../../src/games/contract.ts';
-import { boardOrdering, canPlayGame, everyoneSet, gameOffer, isStale, readCatalog, shopEntries, visibleGames } from '../../src/catalog/index.ts';
+import { boardOrdering, canPlayGame, everyoneSet, featureOn, gameOffer, isStale, readCatalog, shopEntries, visibleGames } from '../../src/catalog/index.ts';
 
 const game = (id: string, sortOrder: number, product: CatalogGame['product']): CatalogGame => ({
   id,
@@ -29,6 +29,7 @@ const item = (id: string, over: Partial<CatalogProduct> = {}): CatalogProduct =>
 
 const CATALOG: Catalog = {
   serverDate: '2026-11-27',
+  features: { ads: false, kakaoLogin: false },
   games: [
     game('breakout', 3, { id: 'game.breakout', access: 'purchase', price: { currency: 'COIN', amount: 3000 } }),
     game('pinball', 1, { id: 'game.pinball', access: 'everyone', price: null }),
@@ -132,6 +133,25 @@ test('readCatalog: 가격이 문자열인 상품, id가 없는 게임은 그 항
   assert.equal(out.serverDate, '2026-11-27');
 });
 
+test('readCatalog: features가 없거나 모양이 틀리면 둘 다 false (꺼진 것으로 본다)', () => {
+  const base = { serverDate: '2026-11-27', games: [], products: [] };
+  for (const features of [undefined, null, 'on', [], { ads: 'true', kakaoLogin: 1 }, {}]) {
+    assert.deepEqual(readCatalog({ ...base, features })?.features, { ads: false, kakaoLogin: false }, JSON.stringify(features));
+  }
+  // 하나만 맞으면 그것만 읽고 나머지는 꺼진 것이다. 모르는 스위치는 무시한다
+  assert.deepEqual(readCatalog({ ...base, features: { ads: true, kakaoLogin: 'yes', iap: true } })?.features, { ads: true, kakaoLogin: false });
+  assert.deepEqual(readCatalog({ ...base, features: { ads: true, kakaoLogin: true } })?.features, { ads: true, kakaoLogin: true });
+});
+
+test('featureOn: 서버가 준 값을 따른다', () => {
+  assert.equal(featureOn(CATALOG, 'ads'), false);
+  assert.equal(featureOn(CATALOG, 'kakaoLogin'), false);
+  const on = { ...CATALOG, features: { ads: true, kakaoLogin: false } };
+  assert.equal(featureOn(on, 'ads'), true);
+  assert.equal(featureOn(on, 'kakaoLogin'), false);
+  assert.equal(featureOn({ ...CATALOG, features: { ads: false, kakaoLogin: true } }, 'kakaoLogin'), true);
+});
+
 test('readCatalog: 객체가 아니면 null', () => {
   for (const raw of [null, undefined, 'x', 5, [], { games: 'x', products: [] }, { games: [], products: null }]) assert.equal(readCatalog(raw), null, JSON.stringify(raw));
 });
@@ -148,6 +168,7 @@ test('isStale: 받은 적 없음 → 참, 9분 59초 → 거짓, 10분 1초 → 
 test('boardOrdering: 목록의 순위표 순서, 목록에 없는 순위표는 higher', () => {
   const catalog: Catalog = {
     serverDate: '2026-11-27',
+    features: { ads: false, kakaoLogin: false },
     games: [{ id: 'golf', name: '골프', description: '', iconUrl: null, sortOrder: 1, productId: null, product: null, boards: [{ id: 'golf.18', label: '18홀', ordering: 'lower' }] }],
     products: [],
   };

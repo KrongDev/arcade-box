@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { LIVE_UPDATE_FILE, liveUpdateProblems, nativeImporters, readSources, SRC_DIR } from './scan.ts';
 
-test('@capacitor/*, @capawesome/*, @aparajita/*를 가져오는 파일은 src/platform/native/ 안에만 있다', () => {
+test('@capacitor/*, @capacitor-community/*, @capawesome/*, @aparajita/*를 가져오는 파일은 src/platform/native/ 안에만 있다', () => {
   const real = readSources(SRC_DIR);
   assert.deepEqual(nativeImporters(real), []);
   // 검사기가 진짜 파일을 보고 있다: 폰 구현은 @capacitor/app을 가져온다
@@ -19,9 +19,19 @@ test('폰 부품 검사 자체: platform/native 밖에서 가져오면 잡아낸
       'platform/index.ts': `import { Capacitor } from "@capacitor/core";`,
       'update/flow.ts': `const m = await import('@capawesome/capacitor-live-update');`,
       'account/link.ts': `import type { GoogleSignIn } from '@capawesome/capacitor-google-sign-in';`,
+      'platform/native/ads.ts': `import { AdMob } from '@capacitor-community/admob';`,
+      'reward/ad.ts': `import { AdMob, RewardAdPluginEvents } from '@capacitor-community/admob';`,
+      'platform/ads-choice.ts': `const m = await import("@capacitor-community/admob");`,
       'ui/ok.ts': `import { useState } from 'react';\n// '@capacitor/app'은 주석이라 괜찮다는 뜻이 아니다`,
     }),
-    ['wallet/x.ts → @capacitor/app', 'platform/index.ts → @capacitor/core', 'update/flow.ts → @capawesome/capacitor-live-update', 'account/link.ts → @capawesome/capacitor-google-sign-in'],
+    [
+      'wallet/x.ts → @capacitor/app',
+      'platform/index.ts → @capacitor/core',
+      'update/flow.ts → @capawesome/capacitor-live-update',
+      'account/link.ts → @capawesome/capacitor-google-sign-in',
+      'reward/ad.ts → @capacitor-community/admob',
+      'platform/ads-choice.ts → @capacitor-community/admob',
+    ],
   );
 });
 

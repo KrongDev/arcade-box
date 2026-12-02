@@ -2,5 +2,8 @@
   "apiBase": "https://arcade-api.geonbox.com",
   "bundlePublicKey": "GD9OXGIOpQl1THoTlQXrbO4PDcq008PprOArhoyW0Zg=",
   "googleWebClientId": "390641483897-agh71pqt97fa4goa41romtrrevi9v7sc.apps.googleusercontent.com",
-  "minShellApi": 2
+  "minShellApi": 2,
+  "admobAppId": "ca-app-pub-3437899600795504~4514579514",
+  "admobRewardedUnitId": "ca-app-pub-3437899600795504/8666732466",
+  "kakaoNativeAppKey": "46e06111dd027c59c1b758f84a2f72d8"
 }

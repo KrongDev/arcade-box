@@ -1,14 +1,18 @@
 # 안드로이드 앱 (구글 플레이)
 
-아케이드박스 안드로이드 앱을 만들고 구글 플레이에 내는 방법이에요. 앱 v2(`2.0.0`)부터 안드로이드 앱이 아케이드박스의 본 앱이에요.
+아케이드박스 안드로이드 앱을 만들고 구글 플레이에 내는 방법이에요. 앱 v2(`2.0.0`)부터 안드로이드 앱이 아케이드박스의 본 앱이에요. 지금 버전은 `2.1.0`(광고 보상과 카카오 로그인의 부품을 더함)이에요.
 
 ## 무엇이 들어가나
 
-- 안드로이드 앱은 **껍데기**예요: Capacitor 8과 부품 셋(묶음 갈아 끼우기 `@capawesome/capacitor-live-update`, 구글 로그인 `@capawesome/capacitor-google-sign-in`, 비밀값 저장 `@aparajita/capacitor-secure-storage`). 폰 기능만 맡아요.
+- 안드로이드 앱은 **껍데기**예요: Capacitor 8과 부품 다섯(묶음 갈아 끼우기 `@capawesome/capacitor-live-update`, 구글 로그인 `@capawesome/capacitor-google-sign-in`, 비밀값 저장 `@aparajita/capacitor-secure-storage`, 보상형 광고 `@capacitor-community/admob`, 우리가 만든 카카오 로그인 부품 `KakaoLogin`(`android/app/src/main/java/com/geonbox/arcadebox/kakao/`, 카카오 SDK `v2-user`)). 폰 기능만 맡아요.
+- 애드몹 앱 ID와 카카오 네이티브 앱 키는 `app.config.json`(웹과 같은 파일)에서 Gradle이 읽어 매니페스트와 카카오 SDK에 넣어요. 확인용 빌드(`debug`·`rehearsal`)는 구글의 테스트 앱 ID를 써요. 카카오 키가 비면 카카오 부품을 등록하지 않아서 카카오 로그인 버튼이 없어요. 카카오 로그인은 그 앱을 서명한 키(이 맥의 디버그 키, 업로드 키, 구글 플레이 앱 서명 키)의 키 해시가 카카오 앱에 있어야 돼요. 카카오 앱과 애드몹을 만드는 법은 [`docs/release.md`](release.md)의 '처음 한 번 하는 준비' 5예요.
+- `2.0.0` 앱도 새 묶음을 받아요(껍데기 번호 2 그대로). 그 앱에는 애드몹·카카오 부품이 없어서 묶음이 광고·카카오 버튼을 그리지 않아요.
 - 화면·게임·규칙은 **웹 묶음**에 있어요. 앱에는 만들 때의 묶음이 하나 들어 있고, 켤 때 서버에서 새 묶음을 받아 갈아 끼워요. 묶음을 만들고 내보내는 법은 [`docs/release.md`](release.md)에 있어요.
 - 기록(코인, 산 게임과 아이템, 게임 기록)은 서버(`https://arcade-api.geonbox.com`)에 저장해요. 손님으로 시작하고, 구글 계정을 연결하면 다른 폰에서도 이어져요.
-- 권한은 인터넷, 진동, 연결 상태(`ACCESS_NETWORK_STATE`, 연결이 돌아오면 못 보낸 판을 바로 보내려고)예요. 셋 다 묻는 창이 없어요. 비밀값 저장 부품이 끌어오는 생체 인증 권한 둘은 뺐어요. 안드로이드 백업과 기기 옮기기에 앱 자료를 넣지 않아요 (`allowBackup="false"`, `data_extraction_rules.xml`).
-- 결제, 광고, 점수 공유는 없어요 (3번 작업).
+- 권한은 인터넷, 진동, 연결 상태(`ACCESS_NETWORK_STATE`, 연결이 돌아오면 못 보낸 판을 바로 보내려고)와, `2.1.0`부터 애드몹 광고 SDK가 더하는 광고 ID(`AD_ID`), 안드로이드 광고 서비스(`ACCESS_ADSERVICES_AD_ID`·`ATTRIBUTION`·`TOPICS`), 광고 SDK가 쓰는 WorkManager의 `WAKE_LOCK`·`FOREGROUND_SERVICE`예요. 모두 묻는 창이 없어요. 카카오 SDK는 권한을 더하지 않아요(카카오톡 앱과 브라우저를 찾는 `<queries>`만). 비밀값 저장 부품이 끌어오는 생체 인증 권한 둘은 뺐어요.
+  - 이 목록은 `android/app/build.gradle`의 `ALLOWED_PERMISSIONS`예요. 빌드할 때마다 합쳐진 매니페스트와 견줘서, 의존성이 권한을 더하거나 빼면 빌드가 멈춰요. 바꿀 때는 데이터 보안 양식도 함께 봐요.
+- 안드로이드 백업과 기기 옮기기에 앱 자료를 넣지 않아요 (`allowBackup="false"`, `data_extraction_rules.xml`).
+- 광고는 사용자가 누를 때만 나오는 보상형 광고뿐이에요. 결제와 점수 공유는 없어요.
 
 | 빌드 종류 | 웹 | 서버 | 서명 | 쓰는 곳 |
 |---|---|---|---|---|
@@ -66,11 +70,12 @@ adb -s <기기> reverse tcp:8080 tcp:8080
 ARCADE_BUNDLE_VERSION=<서버에 내보낸 묶음 버전> npm run build:android   # 공개 키 확인 + 스토어용 웹 + android/에 복사
 cd android
 ARCADE_KEYSTORE_PROPERTIES=~/dev/secrit/arcade-box-android/keystore.properties \
-ANDROID_VERSION_CODE=5 ./gradlew :app:bundleRelease
+./gradlew :app:bundleRelease   # 버전 코드는 build.gradle의 기본값 (2.1.0은 6)
 # → android/app/build/outputs/bundle/release/app-release.aab
 ```
 
-- 올릴 때마다 `ANDROID_VERSION_CODE`를 1씩 올려요(마지막으로 만든 값: 5, 버전 이름 2.0.0). 버전 이름의 첫 자리는 껍데기 번호예요: 묶음이 새 폰 기능을 꼭 써야 할 때만 올리고(`3.0.0`), 부품만 고친 업데이트는 뒤 자리만 올려요(`2.0.1`).
+- 올릴 때마다 버전 코드를 1씩 올려요. `build.gradle`의 `versionCode` 기본값이 지금 버전의 코드예요(2.1.0은 6, 2.0.0은 5). 다른 값으로 만들 때만 `ANDROID_VERSION_CODE`를 줘요. 버전 이름의 첫 자리는 껍데기 번호예요: 묶음이 새 폰 기능을 꼭 써야 할 때만 올리고(`3.0.0`), 부품을 더하거나 고친 업데이트는 뒤 자리만 올려요(`2.1.0`은 애드몹·카카오 부품을 더함).
+- Gradle은 `release` 앞에서 앱 설정도 봐요(`checkStoreNativeConfig`): `app.config.json`의 애드몹 앱 ID가 비었거나 구글의 테스트 앱 ID이면, 카카오 네이티브 앱 키가 비면 멈춰요. 이 관문이 웹 관문보다 먼저 돌아요.
 - Gradle은 시작 전에 `node tools/release/cli.ts store-check --web …`을 불러요. `node`가 PATH에 있어야 해요.
 - 출시 빌드는 R8(코드·리소스 줄이기, 최적화)이 켜져 있어요. 난독화 매핑 파일은 AAB 안에 함께 들어가서 구글 플레이가 비정상 종료 기록을 풀 때 써요. Capacitor와 부품 클래스는 그 라이브러리가 주는 보호 규칙으로 지켜져요. 코드 줄이기 뒤에도 부품이 도는지는 `rehearsal`로 확인해요.
 - 구글 플레이 'R8 구성'의 리소스 축소 최적화(`android/gradle.properties`의 `android.r8.optimizedResourceShrinking`)와 클래스 리패키징(`android/app/proguard-rules.pro`의 `-repackageclasses`)도 켜 두었어요.
@@ -82,11 +87,11 @@ ANDROID_VERSION_CODE=5 ./gradlew :app:bundleRelease
 3. **스토어 등록정보** (아래 문구 사용)
 4. **앱 콘텐츠**
    - 개인정보처리방침: `https://arcade-api.geonbox.com/privacy` (이용약관: `https://arcade-api.geonbox.com/terms`). 원본은 `docs/privacy-policy.md`·`docs/terms.md`이고, 고치면 `cd server && npm run legal`로 서버 페이지를 다시 만들어요
-   - 광고: 없음
+   - 광고: 예 (메인 화면에서 사용자가 누를 때만 보는 보상형 광고, 구글 애드몹. `2.1.0`부터)
    - 앱 액세스: 모든 기능을 제한 없이 쓸 수 있음
    - 콘텐츠 등급(IARC 설문): 아래 답변 참고
    - 타겟층: 13세 이상 (13세 미만을 고르면 가족 정책 요건이 추가돼요)
-   - 데이터 보안: `2.0.0`부터 서버에 저장해요. 적을 항목은 [`docs/release.md`](release.md)의 '4. 운영에 올릴 때 — 처음 출시'의 10에 있어요 (한곳에만 적어요)
+   - 데이터 보안: `2.0.0`부터 서버에 저장해요. 적을 항목은 [`docs/release.md`](release.md)의 '4. 운영에 올릴 때 — 처음 출시'의 10과, `2.1.0`의 애드몹 항목은 '5. 카카오 로그인과 애드몹'의 '구글 플레이 콘솔'에 있어요 (한곳에만 적어요)
 5. **테스트·출시**
    - 2023년 11월 13일 이후 만든 **개인** 개발자 계정은 테스터 12명이 14일 연속 비공개 테스트를 해야 프로덕션에 낼 수 있어요. 그 전에 만든 계정이나 조직 계정은 바로 프로덕션 출시를 신청할 수 있어요.
 
@@ -94,7 +99,7 @@ ANDROID_VERSION_CODE=5 ./gradlew :app:bundleRelease
 
 - **앱 이름** (30자): 아케이드박스
 - **간단한 설명** (80자): 핀볼, 지뢰찾기, 벽돌깨기를 한곳에 모은 픽셀 오락실 게임 모음
-- **자세한 설명** (1.0 때 문구예요. 게임을 코인으로 여는 v2 규칙과 서버 저장에 맞게 고치는 일은 3번 작업의 스토어 등록 정보에서 해요):
+- **자세한 설명** (1.0 때 문구예요. 게임을 코인으로 여는 v2 규칙과 서버 저장에 맞게 고치는 일은 3번 작업의 스토어 등록 정보에서 해요. 마지막 줄의 "광고와 유료 결제가 없어요"는 `2.1.0`부터 맞지 않아요: 원할 때만 보는 보상형 광고가 있어요):
 
 ```
 아케이드박스는 가볍게 즐기는 게임을 한곳에 모은 픽셀 오락실 게임 모음이에요.

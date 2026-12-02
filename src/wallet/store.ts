@@ -1,4 +1,4 @@
-import type { RunAnswer } from '../api/index.ts';
+import type { AdRewardAnswer, RunAnswer } from '../api/index.ts';
 import { markMeStale, onLocalReset, onMe, onQueueChange, onReach, onSent, type QueueOp, type QueueState } from '../sync/index.ts';
 import { createStore, type Store } from '../ui/store.ts';
 
@@ -66,7 +66,21 @@ function applyRunAnswer(op: Extract<QueueOp, { kind: 'run' }>, answer: Partial<R
   });
 }
 
-/** 지갑을 내 상태·대기열·판의 답에 잇는다 (켤 때 한 번). 끊는 함수를 돌려준다 */
+/**
+ * 광고 보상의 답으로 잔액을 맞춘다 (보내기 대기열로 보낸 것). 다시 보낸 답(replayed)은 처음 반영 때의 잔액이라 쓰지 않고
+ * (대기열이 비면 내 상태를 다시 받는다), 그사이 다른 쓰기의 답이 왔으면 내 상태를 다시 받게 한다
+ */
+function applyAdRewardAnswer(answer: Partial<AdRewardAnswer> | null, fresh: boolean): void {
+  if (!answer || answer.replayed === true || !isNum(answer.balance)) return;
+  if (!fresh) {
+    markMeStale();
+    return;
+  }
+  const balance = answer.balance;
+  walletStore.set((w) => (w.confirmed === balance ? w : { ...w, confirmed: balance }));
+}
+
+/** 지갑을 내 상태·대기열·판과 광고 보상의 답에 잇는다 (켤 때 한 번). 끊는 함수를 돌려준다 */
 export function bindWallet(): () => void {
   const offs = [
     onMe((me, meta) =>
@@ -80,6 +94,7 @@ export function bindWallet(): () => void {
     onReach((reached) => walletStore.set((w) => (w.reached === reached ? w : { ...w, reached }))),
     onSent((op, answer, meta) => {
       if (op.kind === 'run') applyRunAnswer(op, answer as Partial<RunAnswer> | null, meta?.fresh !== false);
+      else if (op.kind === 'ad_reward') applyAdRewardAnswer(answer as Partial<AdRewardAnswer> | null, meta?.fresh !== false);
     }),
     onLocalReset(() => walletStore.set(INITIAL_WALLET)),
   ];

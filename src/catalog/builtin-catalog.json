@@ -1,5 +1,9 @@
 {
   "serverDate": "",
+  "features": {
+    "ads": false,
+    "kakaoLogin": false
+  },
   "games": [
     {
       "id": "pinball",

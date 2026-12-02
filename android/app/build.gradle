@@ -1,4 +1,14 @@
 apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+
+// 앱에 넣는 공개 설정값의 정본은 저장소 맨 위의 app.config.json 하나다 (웹과 같은 파일, tools/app-config.ts).
+// 애드몹 앱 ID는 매니페스트의 메타데이터 자리(admobAppId)에 넣는다 (광고·카카오 설계 5.1).
+// 카카오 네이티브 앱 키는 카카오 SDK 초기화(BuildConfig)와 로그인이 돌아오는 자리(kakao{키}://oauth)에 넣는다 (설계 5.2).
+// 키가 비면 그 자리를 끄고(kakaoEnabled) 우리 카카오 부품을 등록하지 않는다 (MainActivity) → 웹의 카카오 버튼이 없다
+def appConfig = new groovy.json.JsonSlurper().parse(rootProject.file('../app.config.json'))
+// 구글이 공개한 테스트 앱 ID (tools/app-config.ts의 TEST_ADMOB_APP_ID와 같은 값, 구조 테스트가 본다).
+// 확인용 빌드(debug·rehearsal)는 이것만 쓴다: 진짜 광고 단위로 개발 중에 광고를 누르면 애드몹 계정이 막힐 수 있다
+def TEST_ADMOB_APP_ID = 'ca-app-pub-3940256099942544~3347511713'
 
 // 출시 서명 키 정보 — 저장소에 올리지 않는다.
 // ARCADE_KEYSTORE_PROPERTIES 환경 변수가 가리키는 파일(없으면 android/keystore.properties)에서 읽는다.
@@ -16,16 +26,26 @@ android {
         applicationId "com.geonbox.arcadebox"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 스토어에 올릴 때마다 versionCode를 올린다 (ANDROID_VERSION_CODE 환경 변수로 준다. 1.0.2를 4로 만들었고 2.0.0은 5)
-        versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1') as int)
-        // 첫 자리가 껍데기 번호(shell API)다 (스펙 5.4). 부품만 고친 스토어 업데이트는 뒤 자리만 올린다
-        versionName "2.0.0"
+        // 스토어에 올릴 때마다 versionCode를 올린다 (1.0.2는 4, 2.0.0은 5, 2.1.0은 6). ANDROID_VERSION_CODE 환경 변수로 바꿀 수 있다
+        versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '6') as int)
+        // 첫 자리가 껍데기 번호(shell API)다 (스펙 5.4). 부품만 더한 스토어 업데이트는 뒤 자리만 올린다:
+        // 2.1.0은 애드몹·카카오 부품을 더했고 껍데기 번호는 2 그대로라 2.0.0도 새 묶음을 받는다 (광고·카카오 설계 5.3, 묶음이 버튼만 숨긴다)
+        versionName "2.1.0"
+        manifestPlaceholders = [
+            admobAppId: appConfig.admobAppId,
+            kakaoNativeAppKey: appConfig.kakaoNativeAppKey,
+            kakaoEnabled: appConfig.kakaoNativeAppKey ? 'true' : 'false',
+        ]
+        buildConfigField "String", "KAKAO_NATIVE_APP_KEY", groovy.json.JsonOutput.toJson(appConfig.kakaoNativeAppKey)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+    buildFeatures {
+        buildConfig true
     }
     signingConfigs {
         release {
@@ -38,6 +58,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            manifestPlaceholders.admobAppId = TEST_ADMOB_APP_ID
+        }
         release {
             if (keystorePropsFile.exists()) {
                 signingConfig signingConfigs.release
@@ -56,6 +79,7 @@ android {
             initWith release
             signingConfig signingConfigs.debug
             matchingFallbacks = ['release']
+            manifestPlaceholders.admobAppId = TEST_ADMOB_APP_ID
         }
     }
 }
@@ -85,11 +109,71 @@ def checkStoreWebAssets = tasks.register('checkStoreWebAssets') {
         logger.lifecycle(output)
     }
 }
-tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkStoreWebAssets }
+
+// 스토어용 결과물(release)의 앱 설정 관문 (광고·카카오 설계 5.1·5.2): release 매니페스트에 들어갈 애드몹 앱 ID가 비었거나
+// (애드몹 SDK가 켤 때 멈춘다) 구글의 테스트 앱 ID이면, 카카오 네이티브 앱 키가 비면 release를 만들지 않는다.
+// 확인용 빌드(debug·rehearsal)는 테스트 앱 ID와 빈 카카오 키를 쓰고 이 관문을 지나지 않는다. 웹 쪽은 store-check --web이 같은 것을 본다
+def checkStoreNativeConfig = tasks.register('checkStoreNativeConfig') {
+    def placeholders = android.defaultConfig.manifestPlaceholders + android.buildTypes.release.manifestPlaceholders
+    def admobAppId = "${placeholders.admobAppId ?: ''}"
+    def kakaoNativeAppKey = "${placeholders.kakaoNativeAppKey ?: ''}"
+    doLast {
+        def problems = []
+        if (!(admobAppId ==~ /ca-app-pub-\d+~\d+/)) {
+            problems << '애드몹 앱 ID(admobAppId)가 비었거나 모양이 틀렸어요'
+        } else if (admobAppId == TEST_ADMOB_APP_ID) {
+            problems << '애드몹 앱 ID가 구글의 테스트 앱 ID예요'
+        }
+        if (!(kakaoNativeAppKey ==~ /[0-9A-Za-z]+/)) problems << '카카오 네이티브 앱 키(kakaoNativeAppKey)가 비었거나 모양이 틀렸어요'
+        if (problems) {
+            throw new GradleException("스토어용 앱 설정이 아니라 release를 만들지 않아요 (app.config.json): ${problems.join(', ')}")
+        }
+        logger.lifecycle('스토어용 앱 설정이에요 (애드몹 앱 ID, 카카오 네이티브 앱 키)')
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkStoreWebAssets, checkStoreNativeConfig }
+// 앱 설정 관문이 먼저 돈다: 웹 관문은 운영 키 파일에서 공개 키를 구하므로, 설정이 틀린 맥에서는 그 파일을 읽기 전에 멈춘다
+checkStoreWebAssets.configure { mustRunAfter checkStoreNativeConfig }
+
+// 합쳐진 매니페스트의 권한 허용 목록 (광고·카카오 설계 5.3). ./gradlew :app:processReleaseMainManifest의 결과로 정했다 (2026-12-01).
+// 빌드 종류마다 합쳐진 매니페스트를 만든 뒤 이 목록과 같은지 본다: 의존성이 권한을 몰래 더하거나 빼면 빌드가 멈춘다.
+// 바꿀 때는 데이터 보안 양식·개인정보처리방침과 구조 테스트(test/structure/android.test.ts)를 함께 본다.
+// androidx가 만드는 <앱 ID>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION은 앱 안에서만 쓰는 서명 권한이라 보지 않는다
+def ALLOWED_PERMISSIONS = [
+    // 원래 것: 인터넷, 연결 상태(웹뷰가 연결 변화를 알리게), 진동
+    'android.permission.INTERNET',
+    'android.permission.ACCESS_NETWORK_STATE',
+    'android.permission.VIBRATE',
+    // 애드몹 광고 SDK가 광고에 쓴다 (빼면 광고가 안 나올 수 있다): 광고 ID, 안드로이드 광고 서비스(Privacy Sandbox)
+    'com.google.android.gms.permission.AD_ID',
+    'android.permission.ACCESS_ADSERVICES_AD_ID',
+    'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+    'android.permission.ACCESS_ADSERVICES_TOPICS',
+    // 광고 SDK가 쓰는 WorkManager와 측정 라이브러리 (WorkManager의 RECEIVE_BOOT_COMPLETED는 광고 SDK가 스스로 뺀다)
+    'android.permission.WAKE_LOCK',
+    'android.permission.FOREGROUND_SERVICE',
+]
+tasks.matching { it.name ==~ /process(Debug|Rehearsal|Release)MainManifest/ }.configureEach { task ->
+    task.doLast {
+        def merged = task.mergedManifest.get().asFile.getText('UTF-8')
+        def own = "${android.defaultConfig.applicationId}."
+        def found = (merged =~ /<uses-permission(?:-sdk-23)?\s+android:name="([^"]+)"/).collect { it[1] }.findAll { !it.startsWith(own) }.toSorted()
+        if (found != ALLOWED_PERMISSIONS.toSorted()) {
+            throw new GradleException("합쳐진 매니페스트(${task.name})의 권한이 허용 목록과 달라요. 더해진 것: ${found - ALLOWED_PERMISSIONS}, 빠진 것: ${ALLOWED_PERMISSIONS - found}")
+        }
+    }
+}
 
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+    // 카카오 SDK는 카카오의 저장소에만 있다. 이 저장소에서는 카카오 묶음만 받는다 (다른 라이브러리가 여기서 섞여 들어오지 않게)
+    maven {
+        url = 'https://devrepo.kakao.com/nexus/content/groups/public/'
+        content {
+            includeGroupByRegex 'com\\.kakao(\\..*)?'
+        }
     }
 }
 
@@ -99,6 +183,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // 카카오 로그인 (광고·카카오 설계 5.2): 사용자 모듈만. 버전은 정확히 고정한다 (나온 지 2주 넘은 안정판)
+    implementation "com.kakao.sdk:v2-user:2.26.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -9,7 +9,7 @@ export function sampleMe(over: Partial<Me> = {}): Me {
     owned: [],
     equipped: [],
     settings: { sound: true, haptic: true },
-    rewards: { attendanceClaimedToday: false, adRewardsLeft: 0 },
+    rewards: { attendanceClaimedToday: false, adRewardsLeft: 0, adRewardCoins: 100 },
     runCoins: { earnedToday: 0, limit: 1500 },
     boards: {},
     serverDate: '2026-11-27',

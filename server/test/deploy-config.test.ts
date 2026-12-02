@@ -80,3 +80,42 @@ test('배포 설정(워크플로·compose·Dockerfile·.env 예시·Caddyfile)�
   // 공개 키가 없다는 경고는 지금 있는 명령을 가리킨다
   assert.match(workflow, /BUNDLE_PUBLIC_KEY가 없어요\. 앱 묶음을 올릴 수 없어요 \(app add-version\)/);
 });
+
+test('배포 워크플로는 variable KAKAO_APP_KEYS와 secret KAKAO_ADMIN_KEY를 서버 .env에 쓰고, 없으면 경고만 한다 (어드민 키는 찍지 않는다)', () => {
+  // 앱 키는 공개 값이라 variable, 어드민 키는 비밀값이라 secret이다 (광고·카카오 설계 3절)
+  assert.match(workflow, /KAKAO_APP_KEYS: \$\{\{ vars\.KAKAO_APP_KEYS \}\}/);
+  assert.match(workflow, /KAKAO_ADMIN_KEY: \$\{\{ secrets\.KAKAO_ADMIN_KEY \}\}/);
+  assert.doesNotMatch(workflow, /vars\.KAKAO_ADMIN_KEY|secrets\.KAKAO_APP_KEYS/);
+
+  // .env에 한 줄씩 쓴다 (다른 비밀값처럼 표준 입력으로 서버에 넘긴다)
+  const envStart = workflow.indexOf('echo "DOMAIN=$SERVER_DOMAIN"');
+  const envBlock = workflow.slice(envStart, workflow.indexOf("remote 'umask 077 && cat > ~/arcade-box/.env'", envStart));
+  assert.match(envBlock, /^\s*echo "KAKAO_APP_KEYS=\$KAKAO_APP_KEYS"$/m);
+  assert.match(envBlock, /^\s*echo "KAKAO_ADMIN_KEY=\$KAKAO_ADMIN_KEY"$/m);
+
+  // 없어도 배포는 된다: 경고만 한다 (카카오 연결이 거절되거나, 계정 삭제 때 끊기를 미룬다)
+  assert.match(workflow, /if \[ -z "\$KAKAO_APP_KEYS" \]; then echo "::warning::variable KAKAO_APP_KEYS가 없어요[^"\n]*"; fi/);
+  assert.match(workflow, /if \[ -z "\$KAKAO_ADMIN_KEY" \]; then echo "::warning::secret KAKAO_ADMIN_KEY가 없어요[^"\n]*"; fi/);
+
+  // 어드민 키의 값은 .env로 보내는 줄과 모양 확인 말고는 쓰지 않는다 (echo로 찍거나 명령줄 인자로 넘기지 않는다)
+  const uses = workflow
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /\$\{?KAKAO_ADMIN_KEY\b/.test(line));
+  for (const line of uses) {
+    assert.ok(
+      ['echo "KAKAO_ADMIN_KEY=$KAKAO_ADMIN_KEY"', 'case "$KAKAO_ADMIN_KEY" in', 'if [ -n "$KAKAO_ADMIN_KEY" ]; then'].includes(line) || line.startsWith('if [ -z "$KAKAO_ADMIN_KEY" ]; then echo "::warning::'),
+      `어드민 키를 쓰는 줄: ${line}`,
+    );
+  }
+  // 모양이 틀린 키(빈칸·줄바꿈)는 서버에 닿기 전에 막는다. 오류 글에 값을 넣지 않는다
+  assert.match(workflow, /case "\$KAKAO_ADMIN_KEY" in\s*\n\s*\*\[!A-Za-z0-9_-\]\*\) echo "::error::secret KAKAO_ADMIN_KEY[^"$\n]*"; exit 1 ;;/);
+  assert.match(workflow, /case "\$KAKAO_APP_KEYS" in\s*\n\s*\*\[!A-Za-z0-9,\]\*\) echo "::error::variable KAKAO_APP_KEYS[^"\n]*"; exit 1 ;;/);
+
+  // 운영 compose가 서버에 넘기고, .env 예시에도 (값 없이) 있다
+  assert.match(compose, /^\s*KAKAO_APP_KEYS: \$\{KAKAO_APP_KEYS:-\}$/m);
+  assert.match(compose, /^\s*KAKAO_ADMIN_KEY: \$\{KAKAO_ADMIN_KEY:-\}$/m);
+  const example = read('.env.example');
+  assert.match(example, /^KAKAO_APP_KEYS=$/m);
+  assert.match(example, /^KAKAO_ADMIN_KEY=$/m);
+});

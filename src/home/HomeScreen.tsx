@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { boardOrdering, catalogStore, everyoneSet } from '../catalog/index.ts';
+import { boardOrdering, catalogStore, everyoneSet, featureOn } from '../catalog/index.ts';
 import { entitlementStore, owns } from '../entitlement/index.ts';
 import type { GameModule } from '../games/contract.ts';
 import { platform } from '../platform';
 import { playStore, recordOf } from '../play/index.ts';
+import { AdRewardCard } from '../reward/AdRewardCard.tsx';
 import { AttendanceCard } from '../reward/AttendanceCard.tsx';
-import type { ClaimResult } from '../reward/index.ts';
+import { rewardStore, type AdRewardResult, type ClaimResult } from '../reward/index.ts';
 import { RewardPopup } from '../reward/RewardPopup.tsx';
 import type { PurchaseDeps } from '../shop/index.ts';
 import { PurchaseFlow } from '../shop/PurchaseFlow.tsx';
@@ -36,6 +37,8 @@ export function HomeScreen({
   onOpenSettings,
   onOpenLeaderboard,
   claimAttendance,
+  watchAd,
+  prepareAds,
   purchaseDeps,
   newKey,
   onShow,
@@ -53,6 +56,10 @@ export function HomeScreen({
   onOpenSettings: () => void;
   onOpenLeaderboard: () => void;
   claimAttendance: () => Promise<ClaimResult>;
+  /** 광고 보고 코인 받기. 광고 부품이 없으면(브라우저, 2.0.0) null이라 광고 카드가 없다 */
+  watchAd: (() => Promise<AdRewardResult>) | null;
+  /** 광고를 미리 불러 둔다 (광고 카드가 처음 보일 때) */
+  prepareAds: () => void;
   /** 게임을 코인으로 살 때 (대기열 비우기 → 사기 → 내 상태 다시 받기) */
   purchaseDeps: PurchaseDeps;
   newKey: () => string;
@@ -71,7 +78,8 @@ export function HomeScreen({
   const { catalog } = useStore(catalogStore);
   const { owned } = useStore(entitlementStore);
   const play = useStore(playStore);
-  const [reward, setReward] = useState<number | null>(null);
+  /** 받은 보상 창 (출석, 광고) */
+  const [reward, setReward] = useState<{ amount: number; title: string; note: string } | null>(null);
   const [exitOpen, setExitOpen] = useState(false);
   /** 살지 묻는 중인 게임 */
   const [buying, setBuying] = useState<CabinetSlide | null>(null);
@@ -82,6 +90,12 @@ export function HomeScreen({
     buyingBusy.current = busy;
   }, []);
   const closeReward = useCallback(() => setReward(null), []);
+  const onAttendance = useCallback((amount: number) => setReward({ amount, title: '출석 보상', note: '내일 또 받을 수 있어요' }), []);
+  // 광고 보상 창의 아래 줄은 받은 뒤 오늘 남은 횟수다 (카드의 글과 같다)
+  const onAdReward = useCallback((amount: number) => {
+    const left = rewardStore.get().adRewardsLeft;
+    setReward({ amount, title: '광고 보상', note: left > 0 ? `오늘 ${left}번 남았어요` : '내일 다시 받을 수 있어요' });
+  }, []);
 
   useEffect(() => {
     onShow();
@@ -139,9 +153,11 @@ export function HomeScreen({
 
       <Cabinet slides={slides} modules={modules} activeId={activeId} onActiveChange={onActiveChange} best={best} onStart={onStart} />
 
-      <AttendanceCard claim={claimAttendance} onReward={setReward} />
+      <AttendanceCard claim={claimAttendance} onReward={onAttendance} />
 
-      {reward !== null && <RewardPopup amount={reward} title="출석 보상" note="내일 또 받을 수 있어요" onClose={closeReward} />}
+      <AdRewardCard featureOn={featureOn(catalog, 'ads')} watch={watchAd} prepare={prepareAds} onReward={onAdReward} />
+
+      {reward !== null && <RewardPopup amount={reward.amount} title={reward.title} note={reward.note} onClose={closeReward} />}
 
       <div className="home-tiles">
         <button type="button" className="home-tile ab-card" onClick={onOpenShop}>

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { app } from '../shared/db/schema.ts';
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -24,10 +24,10 @@ export const users = app.table(
 );
 
 /**
- * 로그인 수단. 기기 수단(`guest`)은 기기 한 대를, 계정 수단(`google`, `apple`)은 사람을 가리킨다.
+ * 로그인 수단. 기기 수단(`guest`)은 기기 한 대를, 계정 수단(`google`, `kakao`, `apple`)은 사람을 가리킨다.
  * 한 사용자에 기기 수단은 여럿, 계정 수단은 종류마다 하나 붙는다.
  *
- * `subject`는 기기 수단이면 기기 비밀값의 SHA-256, 계정 수단이면 ID 토큰의 `sub`다.
+ * `subject`는 기기 수단이면 기기 비밀값의 SHA-256, 계정 수단이면 ID 토큰의 `sub`다 (카카오는 회원번호).
  * 이메일과 이름은 어디에도 저장하지 않는다.
  */
 export const userIdentities = app.table(
@@ -37,7 +37,7 @@ export const userIdentities = app.table(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id),
-    provider: text('provider', { enum: ['guest', 'google', 'apple'] }).notNull(),
+    provider: text('provider', { enum: ['guest', 'google', 'kakao', 'apple'] }).notNull(),
     subject: text('subject').notNull(),
     createdAt: at('created_at').notNull().defaultNow(),
     lastUsedAt: at('last_used_at').notNull().defaultNow(),
@@ -49,7 +49,7 @@ export const userIdentities = app.table(
       .on(t.userId, t.provider)
       .where(sql`${t.provider} <> 'guest'`),
     index('user_identities_user_id_idx').on(t.userId),
-    check('user_identities_provider_check', sql`${t.provider} in ('guest', 'google', 'apple')`),
+    check('user_identities_provider_check', sql`${t.provider} in ('guest', 'google', 'kakao', 'apple')`),
   ],
 );
 
@@ -88,3 +88,22 @@ export const userSettings = app.table('user_settings', {
   hapticOn: boolean('haptic_on').notNull().default(true),
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
+
+/**
+ * 끊어야 하는 카카오 연결 (광고·카카오 설계 5.2). 카카오가 이어진 계정을 지우면 같은 트랜잭션에서 회원번호를 넣고,
+ * 지운 뒤 서버가 어드민 키로 카카오의 연결 끊기를 부른다. 끊기면 지우고, 못 끊으면 `attempts`를 올려 남긴다.
+ * 다음 계정 삭제 때와 명령 `account kakao-unlink-retry`가 남은 것을 다시 해 본다. 5번 실패하면 저절로는 더 하지 않는다.
+ *
+ * `subject`는 카카오 회원번호다. 사용자는 이미 지워져서 사용자 ID는 두지 않는다.
+ */
+export const kakaoUnlinks = app.table(
+  'kakao_unlinks',
+  {
+    subject: text('subject').primaryKey(),
+    /** 실패한 횟수 */
+    attempts: integer('attempts').notNull().default(0),
+    lastTriedAt: at('last_tried_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [check('kakao_unlinks_attempts_check', sql`${t.attempts} >= 0`)],
+);

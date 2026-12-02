@@ -1,7 +1,7 @@
 import type { Args, Command } from '../shared/cli/index.ts';
 import type { Db } from '../shared/db/index.ts';
 import { RuleError } from '../shared/errors.ts';
-import { CONFIG_DEFAULTS, getNumber, isConfigKey, mutation, setNumber, type ConfigKey } from './service.ts';
+import { checkConfigValue, CONFIG_DEFAULTS, getNumber, isConfigKey, mutation, setNumber, type ConfigKey } from './service.ts';
 
 const KEYS = Object.keys(CONFIG_DEFAULTS) as ConfigKey[];
 
@@ -19,6 +19,8 @@ function setArgs(args: Args): { key: ConfigKey; value: number } {
   const text = args.positional[1];
   const value = Number(text);
   if (!/^\d{1,6}$/.test(text) || value > 100_000) throw new RuleError(400, 'invalid_value', '설정값은 0~100,000의 정수여야 해요');
+  // 그 설정이 받는 범위(스위치는 0과 1)도 확인을 묻기 전에 본다
+  checkConfigValue(key, value);
   return { key, value };
 }
 

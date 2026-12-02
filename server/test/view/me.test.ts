@@ -35,7 +35,7 @@ test('새 손님의 /v2/me: 잔액 0, owned는 비고, providers는 ["guest"], �
       owned: [],
       equipped: [],
       settings: { sound: true, haptic: true },
-      rewards: { attendanceClaimedToday: false, adRewardsLeft: 3 },
+      rewards: { attendanceClaimedToday: false, adRewardsLeft: 3, adRewardCoins: 100 },
       runCoins: { earnedToday: 0, limit: 1500 },
       boards: {},
       serverDate: '2026-11-26',
@@ -66,12 +66,12 @@ test('판 결과·출석·구매·장착 뒤의 /v2/me가 그 결과를 모두 �
     assert.deepEqual(res.body, {
       userId: me.userId,
       providers: ['guest'],
-      // 2000(지급) + 100(판) + 50(출석) + 50(광고) − 1000(노을 판)
-      balance: 1200,
+      // 2000(지급) + 100(판) + 50(출석) + 100(광고) − 1000(노을 판)
+      balance: 1250,
       owned: ['pinball.table.sunset'],
       equipped: [{ gameId: 'pinball', slot: 'table', productId: 'pinball.table.sunset' }],
       settings: { sound: false, haptic: true },
-      rewards: { attendanceClaimedToday: true, adRewardsLeft: 2 },
+      rewards: { attendanceClaimedToday: true, adRewardsLeft: 2, adRewardCoins: 100 },
       runCoins: { earnedToday: 100, limit: 1500 },
       boards: { pinball: { best: 1234, bestSeconds: null, cleared: false } },
       serverDate: '2026-11-26',
@@ -89,7 +89,7 @@ test('판 결과·출석·구매·장착 뒤의 /v2/me가 그 결과를 모두 �
     assert.deepEqual(theirs.owned, []);
     assert.deepEqual(theirs.equipped, []);
     assert.deepEqual(theirs.boards, {});
-    assert.deepEqual(theirs.rewards, { attendanceClaimedToday: false, adRewardsLeft: 3 });
+    assert.deepEqual(theirs.rewards, { attendanceClaimedToday: false, adRewardsLeft: 3, adRewardCoins: 100 });
     assert.deepEqual(theirs.runCoins, { earnedToday: 0, limit: null });
   } finally {
     await kit.close();
@@ -125,5 +125,25 @@ test('없는 사용자와 계정을 지워 deleted로만 남은 사용자에게�
     await assert.rejects(readMe(db, gone.userId, NOW), unauthorized);
   } finally {
     await close();
+  }
+});
+
+test('내 상태: rewards.adRewardCoins는 처음 100, config set ad_reward_coins 120 뒤 120', async () => {
+  const kit = await gameKit();
+  const { db } = kit;
+  try {
+    await seedView(kit);
+    const me = await loginGuest(db, NOW);
+    const handler = viewHandler(db, fakeClock(NOW.toISOString()));
+    const rewards = async () => ((await call(handler, 'GET', '/v2/me', { token: me.token })).body as { rewards: unknown }).rewards;
+    assert.deepEqual(await rewards(), { attendanceClaimedToday: false, adRewardsLeft: 3, adRewardCoins: 100 });
+    // 운영자가 명령줄로 바꾸는 것과 같은 일
+    await db.transaction((tx) => setNumber(tx, 'ad_reward_coins', 120));
+    assert.deepEqual(await rewards(), { attendanceClaimedToday: false, adRewardsLeft: 3, adRewardCoins: 120 });
+    // 받는 코인도 같은 값이다 (앱이 버튼에 보여 준 값과 들어오는 값이 같다)
+    assert.equal((await claimAdReward(db, me.userId, NOW)).coins, 120);
+    assert.deepEqual(await rewards(), { attendanceClaimedToday: false, adRewardsLeft: 2, adRewardCoins: 120 });
+  } finally {
+    await kit.close();
   }
 });

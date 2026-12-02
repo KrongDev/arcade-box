@@ -65,6 +65,16 @@ test('readMe: 모르는 필드는 무시하고, 모양이 틀린 항목만 버�
     assert.equal(readMe(broken), null, JSON.stringify(broken));
 });
 
+test('readMe: rewards.adRewardCoins가 없으면 100 (옛 서버·옛 저장값), 있으면 서버 값', () => {
+  const me = sampleMe();
+  const { adRewardCoins: _drop, ...oldRewards } = me.rewards;
+  assert.equal(readMe({ ...me, rewards: oldRewards })?.rewards.adRewardCoins, 100);
+  assert.equal(readMe({ ...me, rewards: { ...me.rewards, adRewardCoins: 120 } })?.rewards.adRewardCoins, 120);
+  // 모양이 틀린 값도 100으로 읽는다 (내 상태 전체를 버리지 않는다)
+  assert.equal(readMe({ ...me, rewards: { ...me.rewards, adRewardCoins: '120' } })?.rewards.adRewardCoins, 100);
+  assert.equal(readMe({ ...me, rewards: { ...me.rewards, adRewardCoins: -5 } })?.rewards.adRewardCoins, 100);
+});
+
 test('loadCachedMe: 저장된 값이 깨져 있으면 아무것도 펴지 않고 던지지 않는다', async () => {
   const got: Me[] = [];
   const off = onMe((me) => got.push(me));
@@ -102,6 +112,20 @@ test('loadCachedMe: 아직 못 보낸 설정과 장착은 저장된 내 상태 �
   } finally {
     off();
   }
+});
+
+test('overlayPending: 보내지 못한 광고 보상은 오늘 남은 횟수에서 뺀다 (0 아래로 가지 않는다). 잔액에는 미리 더하지 않는다', () => {
+  const me = sampleMe({ balance: 300, rewards: { attendanceClaimedToday: false, adRewardsLeft: 2, adRewardCoins: 100 } });
+  const one = overlayPending(me, [{ kind: 'ad_reward', key: 'key-ad-ov1', coins: 100 }]);
+  assert.equal(one.rewards.adRewardsLeft, 1);
+  assert.equal(one.balance, 300, '연결되면 들어갈 코인은 대기열의 pendingCoins로 따로 보인다');
+  const three = overlayPending(me, [
+    { kind: 'ad_reward', key: 'key-ad-ov1', coins: 100 },
+    { kind: 'ad_reward', key: 'key-ad-ov2', coins: 100 },
+    { kind: 'ad_reward', key: 'key-ad-ov3', coins: 100 },
+  ]);
+  assert.equal(three.rewards.adRewardsLeft, 0);
+  assert.equal(overlayPending(me, []), me, '얹을 것이 없으면 같은 객체');
 });
 
 test('overlayPending: 같은 게임·자리의 장착은 바꾸고 다른 자리는 남긴다. 판은 내 상태를 바꾸지 않는다', () => {

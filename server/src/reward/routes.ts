@@ -1,3 +1,4 @@
+import { requireFeature } from '../admin/index.ts';
 import type { Db } from '../shared/db/index.ts';
 import type { Route } from '../shared/http/index.ts';
 import { claimAdReward, claimAttendance } from './service.ts';
@@ -23,10 +24,13 @@ export function routes(deps: RewardDeps): Route[] {
       },
     },
     {
+      // 광고 스위치(ads_enabled)가 꺼져 있으면 본문을 읽기 전에 403 feature_off (광고·카카오 설계 5.5).
+      // 앱의 보내기 대기열에 남은 광고 보상도 이 답을 받고 버려진다 (막히지 않는다)
       method: 'POST',
       path: '/v2/me/ad-reward',
       auth: 'required',
       async handle(ctx) {
+        await requireFeature(db, 'ads');
         return claimAdReward(db, ctx.session!.userId, ctx.now, await ctx.json());
       },
     },

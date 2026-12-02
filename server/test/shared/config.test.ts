@@ -13,6 +13,8 @@ test('환경 변수가 DATABASE_URL뿐이면 기본값으로 채운다', () => {
     allowedOrigins: ['https://localhost', 'capacitor://localhost'],
     sessionTtlDays: 30,
     googleClientIds: [],
+    kakaoAppKeys: [],
+    kakaoAdminKey: null,
     bundlePublicKey: null,
     dataDir: './data',
     devAuth: false,
@@ -57,7 +59,20 @@ test('환경 변수로 준 값을 읽는다', () => {
 
 test('빈 글자열로 온 환경 변수는 정하지 않은 것으로 본다', () => {
   // compose에서 `ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}`처럼 넘기고 값을 안 정하면 빈 글자열이 온다
-  const config = loadConfig({ ...BASE, HOST: '', PORT: '', ALLOWED_ORIGINS: '', SESSION_TTL_DAYS: '', GOOGLE_CLIENT_IDS: '', BUNDLE_PUBLIC_KEY: '', DATA_DIR: '', AUTH_DEV: '', CLIENT_IP_HEADER: '' });
+  const config = loadConfig({
+    ...BASE,
+    HOST: '',
+    PORT: '',
+    ALLOWED_ORIGINS: '',
+    SESSION_TTL_DAYS: '',
+    GOOGLE_CLIENT_IDS: '',
+    KAKAO_APP_KEYS: '',
+    KAKAO_ADMIN_KEY: '',
+    BUNDLE_PUBLIC_KEY: '',
+    DATA_DIR: '',
+    AUTH_DEV: '',
+    CLIENT_IP_HEADER: '',
+  });
   assert.deepEqual(config, loadConfig(BASE));
   assert.deepEqual(loadConfig({ ...BASE, ALLOWED_ORIGINS: ' , ,' }).allowedOrigins, ['https://localhost', 'capacitor://localhost']);
   assert.throws(() => loadConfig({ DATABASE_URL: '' }), /DATABASE_URL/);
@@ -89,6 +104,19 @@ test('오류 메시지에 DATABASE_URL의 값이 들어가지 않는다', () => 
     assert.throws(
       () => loadConfig(env),
       (err: Error) => !err.message.includes('very-secret'),
+    );
+  }
+});
+
+test('카카오 앱 키(KAKAO_APP_KEYS, 쉼표)와 어드민 키(KAKAO_ADMIN_KEY)를 읽고, 모양이 틀린 어드민 키는 값을 적지 않고 던진다', () => {
+  const config = loadConfig({ ...BASE, KAKAO_APP_KEYS: ' 0123456789abcdef0123456789abcdef, fedcba9876543210fedcba9876543210 ,', KAKAO_ADMIN_KEY: 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6' });
+  assert.deepEqual(config.kakaoAppKeys, ['0123456789abcdef0123456789abcdef', 'fedcba9876543210fedcba9876543210']);
+  assert.equal(config.kakaoAdminKey, 'a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6');
+  for (const bad of ['has space in it', 'line\nbreak-0123456789', 'short', 'a'.repeat(129), 'KakaoAK abcdef0123456789']) {
+    assert.throws(
+      () => loadConfig({ ...BASE, KAKAO_ADMIN_KEY: bad }),
+      (err: unknown) => err instanceof Error && /KAKAO_ADMIN_KEY/.test(err.message) && !err.message.includes(bad),
+      JSON.stringify(bad),
     );
   }
 });

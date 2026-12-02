@@ -29,6 +29,7 @@ import {
   isAccountProvider,
   parseDeviceSecret,
   parseSettingsPatch,
+  PROVIDER_ORDER,
   sessionExpiry,
   unauthorized,
   type AccountProvider,
@@ -109,11 +110,10 @@ export async function updateSettings(db: Db, userId: string, patch: unknown, now
   });
 }
 
-/** 이 사용자에게 붙은 로그인 수단의 종류 (중복 없이, guest → google → apple 순서) */
+/** 이 사용자에게 붙은 로그인 수단의 종류 (중복 없이, guest → google → kakao → apple 순서) */
 export async function listProviders(q: Q, userId: string): Promise<Provider[]> {
-  const order: Provider[] = ['guest', 'google', 'apple'];
   const found = await distinctProviders(q, userId);
-  return order.filter((p) => found.includes(p));
+  return PROVIDER_ORDER.filter((p) => found.includes(p));
 }
 
 /**

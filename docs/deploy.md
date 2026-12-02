@@ -33,6 +33,7 @@ npm run dev                                                             # http:/
 | `SERVER_DOMAIN` | 서버 도메인 이름만 (예: `arcade-api.geonbox.com`) |
 | `CF_ORIGIN_CERT`, `CF_ORIGIN_KEY` | (Cloudflare 프록시를 켤 때) Cloudflare Origin 인증서와 개인 키. 없으면 Caddy가 Let's Encrypt로 직접 발급해요 |
 | `POSTGRES_PASSWORD` | DB 비밀번호 — 영문·숫자·`-`·`_`만 (예: `openssl rand -hex 32`) |
+| `KAKAO_ADMIN_KEY` | (카카오 로그인을 켤 때) 카카오 개발자 사이트 › 내 애플리케이션 › 앱 키의 **어드민 키**. 계정을 지울 때 서버가 카카오와의 연결을 끊는 데만 써요. **운영자가 직접 복사해 넣어요** (저장소·앱·로그·에이전트에 두지 않아요). 없어도 배포는 되고(경고만), 끊기를 미뤄 운영 기록에 남겨요 |
 
 ### 서버 배포에 쓰는 variable (비밀값이 아닌 설정)
 
@@ -42,6 +43,7 @@ npm run dev                                                             # http:/
 |---|---|
 | `GOOGLE_CLIENT_IDS` | 구글 로그인에서 받아들이는 우리 앱의 클라이언트 ID. 여러 개면 쉼표로 이어요 (빈칸 없이). 없으면 구글 계정 연결이 모두 거절돼요 |
 | `BUNDLE_PUBLIC_KEY` | 앱 묶음 서명을 확인하는 Ed25519 **공개 키**의 base64 한 줄. 공개 키라 비밀값이 아니에요. 없으면 앱 묶음을 올릴 수 없어요 (`app add-version`) |
+| `KAKAO_APP_KEYS` | 카카오 로그인에서 받아들이는 우리 앱의 **네이티브 앱 키** (`app.config.json`의 `kakaoNativeAppKey`와 같은 값). 카카오 ID 토큰의 대상(aud)이 이 값이에요. 여러 개면 쉼표로 이어요 (빈칸 없이). 없으면 카카오 계정 연결이 모두 거절돼요 (배포는 경고만) |
 | `ALLOWED_ORIGINS` | (선택) 앱의 origin을 쉼표로. 비우면 `https://localhost,capacitor://localhost` (안드로이드와 아이폰 앱) |
 | `ALLOW_SERVER_V2_DEPLOY` | 배포 잠금. `yes`가 아니면 `서버 배포`가 맨 앞에서 실패해요. 운영자가 서버 v2를 배포하기로 정했을 때 `yes`를 넣어요 (배포하면 `/v1`이 없어져요) |
 
@@ -55,6 +57,8 @@ npm run dev                                                             # http:/
 openssl rand -hex 32 | gh secret set POSTGRES_PASSWORD
 gh variable set GOOGLE_CLIENT_IDS --body "<클라이언트 ID>"
 gh variable set BUNDLE_PUBLIC_KEY --body "<공개 키 base64>"
+gh variable set KAKAO_APP_KEYS --body "<카카오 네이티브 앱 키>"
+gh secret set KAKAO_ADMIN_KEY            # 값을 물어보면 붙여 넣어요 (명령줄·셸 기록에 남지 않게)
 ```
 
 토스 연결을 걷어 내서 `TOSS_MTLS_CERT`, `TOSS_MTLS_KEY` secret은 더 쓰지 않아요. 토스 미니앱을 접는 것이 확정되면 이 두 secret과, 예전 배포가 서버에 써 둔 `~/arcade-box/mtls/`를 지워요 (배포 워크플로는 이 폴더를 만들지도 지우지도 않아요).
@@ -199,4 +203,26 @@ server/scripts/admin.sh wallet verify
 
 - 서버가 진짜인지는 ssh가 `known_hosts`로 확인해요. 처음이라면 `setup-gcp.sh`가 출력한 `DEPLOY_KNOWN_HOSTS` 한 줄을 `~/.ssh/known_hosts`에 더해 둬요.
 - 바꾸는 명령은 `--reason`이 꼭 있어야 하고, 실행 전에 요약을 보여 주고 확인을 받아요. 누가·무엇을·왜 했는지 `admin_actions`에 남아요.
+
+### 광고 보상과 카카오 로그인 켜고 끄기
+
+광고 보상과 카카오 로그인은 서버의 스위치 둘로 켜고 꺼요 (광고·카카오 설계 5.5). 처음에는 둘 다 꺼져(`0`) 있고, 꺼져 있으면 앱은 버튼을 그리지 않고 서버도 받지 않아요(`403 feature_off`). 목록(`/v2/catalog`)이 60초 캐시라 바꾼 값은 1분 안에 앱에 퍼져요.
+
+```bash
+server/scripts/admin.sh config get                                                    # 지금 값 (ad_reward_coins, ads_enabled, kakao_login_enabled …)
+server/scripts/admin.sh config set ad_reward_coins 100 --reason "광고 보상 100코인"      # 값이 따로 들어 있지 않으면 처음 값 100이라 할 필요 없어요
+server/scripts/admin.sh config set kakao_login_enabled 1 --reason "새 개인정보처리방침 시행일"
+server/scripts/admin.sh config set ads_enabled 1 --reason "구글 플레이 공개 출시"
+server/scripts/admin.sh config set ads_enabled 0 --reason "애드몹 문제로 잠시 끔"       # 문제가 생기면 앱 업데이트 없이 바로 꺼요
+```
+
+- 켜는 때: 카카오 로그인은 새 개인정보처리방침의 시행일, 광고는 공개 출시 날이에요. 스위치는 `0`과 `1`만 받아요.
+- 카카오 로그인에는 `KAKAO_APP_KEYS`(variable)가, 계정을 지울 때의 카카오 연결 끊기에는 `KAKAO_ADMIN_KEY`(secret)가 있어야 해요 (위 표).
+
+**카카오 연결 끊기.** 카카오가 이어진 계정을 지우면 서버가 어드민 키로 카카오의 연결 끊기를 불러요. 계정 삭제는 카카오의 답을 기다리지 않고 끝나요. 끊지 못한 것은 기다림 표(`kakao_unlinks`)에 남아서 다음 계정 삭제 때(10분 넘게 지난 것) 다시 해 보고, 5번 실패하면 저절로는 더 하지 않고 운영 기록(`admin_actions`의 `account.kakao_unlink_gave_up`)에 남겨요. 어드민 키가 없으면 부르지 않고 `account.kakao_unlink_no_admin_key`로 남겨요. 사용자가 카카오 계정을 탈퇴해 카카오가 계속 오류로 답하는 것처럼 끊을 수 없는 기다림은, 운영 기록의 해시로 골라 `account kakao-unlink-forget`으로 빼요 (`account.kakao_unlink_forget`이 남아요). 운영 기록에는 회원번호 대신 그 SHA-256을 적어요. 이 해시는 기다림 표의 행과 맞춰 보는 값이고 가리는 값이 아니에요: 회원번호는 자릿수가 적은 숫자라 해시를 되돌리기 쉬워요 (운영 기록은 운영자만 봐요). 카카오 쪽에서 이미 끊긴 사용자(카카오 오류 코드 -101)는 끊은 것으로 보고, 끊기 바로 전에 그 카카오 계정을 다시 이었으면 끊지 않고 기다림 표에서 빼요.
+
+```bash
+server/scripts/admin.sh account kakao-unlink-retry --reason "어드민 키를 넣음"          # 남은 것을 (5번 실패한 것도) 지금 다시 해 봐요. 확인 전에 남은 수를 보여 줘요
+server/scripts/admin.sh account kakao-unlink-forget --hash <운영 기록의 target_ref> --reason "카카오 계정을 탈퇴해 끊을 수 없음"   # 끊을 수 없는 기다림 하나를 빼요 (카카오를 부르지 않아요, 운영 기록을 남겨요)
+```
 - 명령의 목록과 앱 묶음을 올리는 순서는 [`server/README.md`](../server/README.md)에 있어요. v1 테이블을 지우는 SQL도 거기에 있어요 (사용자가 정한 때에만 실행해요).
