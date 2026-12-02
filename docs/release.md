@@ -303,6 +303,6 @@ npm run release:rollback -- --local
 
 준비 5의 카카오 앱이 있으면, 로컬 서버와 확인용 앱으로 진짜 카카오 계정의 연결·이어 하기·로그아웃·삭제를 볼 수 있어요. 광고는 확인용 빌드라 늘 구글의 테스트 광고예요. 한 일의 예는 [`docs/verification/2026-12-ads-kakao.md`](verification/2026-12-ads-kakao.md)에 있어요.
 
-1. 로컬 서버를 개발용 로그인 없이 띄우고 카카오 키와 스위치를 넣어요. 저장소 밖 덮어쓰기 파일에 `AUTH_DEV: "0"`, `KAKAO_APP_KEYS: <네이티브 앱 키>`를 두고(어드민 키는 넣지 않으면 삭제 때 끊기가 기다림 표에 남아요), 뜬 뒤 `config set kakao_login_enabled 1`·`config set ads_enabled 1`.
+1. 로컬 서버를 개발용 로그인 없이 띄우고 카카오 키와 스위치를 넣어요. 저장소 밖 덮어쓰기 파일에 `AUTH_DEV: "0"`, `KAKAO_APP_KEYS: <네이티브 앱 키>`, `GOOGLE_CLIENT_IDS: <웹 클라이언트 ID>`를 두고(개발용 로그인을 끄면 구글 로그인도 진짜로 확인해서, `GOOGLE_CLIENT_IDS`가 없으면 구글 로그인이 모두 거절돼요. 어드민 키는 넣지 않으면 삭제 때 끊기가 기다림 표에 남아요), 뜬 뒤 `config set kakao_login_enabled 1`·`config set ads_enabled 1`.
 2. `app.config.json`에 `kakaoNativeAppKey`가 들어간 커밋에서 `ARCADE_LOCAL_API_BASE=http://localhost:<포트> ARCADE_DEV_LOGIN=0 npm run build:android:rehearsal` → `(cd android && ./gradlew :app:assembleRehearsal)` → 깔고 `adb reverse`.
 3. 설정 → 계정 → 카카오로 로그인. 이 맥의 디버그 키 해시가 카카오 앱에 있어야 해요 (준비 5의 3).

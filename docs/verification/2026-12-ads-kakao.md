@@ -14,12 +14,13 @@
 | 에뮬레이터 | AVD `arcade-m15` (`sdk_gphone64_arm64`, `emulator-5554`). 카카오톡이 깔려 있지 않아 카카오 계정(웹) 로그인 |
 | 앱 | 2.1.0 `rehearsal` (`versionCode` 6, R8 켬, 디버그 키 서명). 매니페스트의 카카오 리다이렉트 화면 `enabled=true`, 스킴 `kakao46e06111dd027c59c1b758f84a2f72d8`, 애드몹 앱 ID는 테스트 ID |
 | 묶음 | 로컬 서버에 `ac4b3e4`의 묶음 `26120107`을 올리고 내보냄 (개발용 키). 앱이 그 묶음을 받아 씀 |
-| 로컬 서버 | `127.0.0.1:58080`, 프로젝트 `arcade-m15`, 개발용 로그인 끔(`AUTH_DEV=0`), `KAKAO_APP_KEYS`=네이티브 앱 키, 어드민 키 없음, `kakao_login_enabled 1`, `ads_enabled 1`, `ad_reward_coins 100`, `ad_rewards_per_day 3` |
+| 로컬 서버 | `127.0.0.1:58080`, 프로젝트 `arcade-m15`, 개발용 로그인 끔(`AUTH_DEV=0`), `KAKAO_APP_KEYS`=네이티브 앱 키, `GOOGLE_CLIENT_IDS`=구글 웹 클라이언트 ID(12-02에 더함, 아래), 어드민 키 없음, `kakao_login_enabled 1`, `ads_enabled 1`, `ad_reward_coins 100`, `ad_rewards_per_day 3` |
 
 ### 명령
 
 ```bash
-# 로컬 서버 (저장소의 server 폴더). real.override.yml: AUTH_DEV "0", KAKAO_APP_KEYS <네이티브 앱 키> (저장소 밖)
+# 로컬 서버 (저장소의 server 폴더). real.override.yml (저장소 밖): AUTH_DEV "0", KAKAO_APP_KEYS <네이티브 앱 키>,
+#   GOOGLE_CLIENT_IDS <구글 웹 클라이언트 ID> — 개발용 로그인을 끄면 진짜 구글 확인기가 이 목록을 써서, 없으면 구글 로그인이 모두 거절돼요
 docker compose --env-file /Users/geon/dev/toystory/.mission-15/dev.env -p arcade-m15 \
   -f docker-compose.dev.yml -f /Users/geon/dev/toystory/.mission-15/dev.override.yml \
   -f /Users/geon/dev/toystory/.mission-17/real.override.yml up -d --build
@@ -34,6 +35,8 @@ adb -s emulator-5554 install app-rehearsal.apk && adb -s emulator-5554 reverse t
 COMPOSE_PROJECT_NAME=arcade-m15 ARCADE_BUNDLE_KEY=<시험용 키> npm run release -- --local --yes --notes "finish: 진짜 카카오 확인 (ac4b3e4)"
 COMPOSE_PROJECT_NAME=arcade-m15 npm run release:publish -- 26120107 --local --yes --reason "finish 진짜 카카오 확인"
 ```
+
+- 12-02: 운영자가 에뮬레이터에서 Google 로그인을 하지 못했어요 (처음 띄울 때 덮어쓰기에 `GOOGLE_CLIENT_IDS`를 넣지 않아, 개발용 로그인을 끈 서버의 구글 확인기가 빈 목록으로 모든 토큰을 거절함). 지휘자가 `real.override.yml`에 `GOOGLE_CLIENT_IDS`(웹 클라이언트 ID, 공개 값)를 더하고 server 컨테이너만 다시 띄웠어요 (DB 그대로). 아래 카카오·광고 확인은 그 전에 한 것이라 영향이 없어요.
 
 ## 본 것
 
