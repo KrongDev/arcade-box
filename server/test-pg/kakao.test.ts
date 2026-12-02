@@ -19,7 +19,7 @@ async function kakaoBody(db: Db, userId: string, sub: string) {
   return { provider: 'kakao', idToken: await kakao.sign({ sub, nonce: await issueNonce(db, userId, NOW) }) };
 }
 
-test('진짜 PostgreSQL: 카카오와 구글을 한 사용자에 둘 다 잇고, providers는 [guest, google, kakao]다', { skip: SKIP }, async () => {
+test('진짜 PostgreSQL: 카카오를 이은 사용자는 구글을 더 잇지 못하고(409 already_linked), 예전에 둘 다 이은 행은 DB가 받아 providers는 [guest, google, kakao]다', { skip: SKIP }, async () => {
   const { db, close } = await pgTestDb();
   try {
     const handler = accountHandler(db, fakeClock(NOW.toISOString()), { verify });
@@ -29,7 +29,10 @@ test('진짜 PostgreSQL: 카카오와 구글을 한 사용자에 둘 다 잇고,
     assert.deepEqual(kakaoLinked.body, { linked: true, providers: ['guest', 'kakao'] });
     const nonce = await issueNonce(db, me.userId, NOW);
     const googleLinked = await call(handler, 'POST', '/v2/auth/link', { token: me.token, body: { provider: 'google', idToken: `dev:google-sub-1:${nonce}` } });
-    assert.deepEqual(googleLinked.body, { linked: true, providers: ['guest', 'google', 'kakao'] });
+    assert.equal(codeOf(googleLinked), '409 already_linked', '한 기록에는 로그인 수단 하나만 (운영자 결정 12-02)');
+    assert.deepEqual(await listProviders(db, me.userId), ['guest', 'kakao']);
+    // 12-02 전에 둘 다 이은 기록: 공급자마다 하나라 DB는 받는다
+    await db.insert(userIdentities).values({ userId: me.userId, provider: 'google', subject: 'google-sub-1' });
     assert.deepEqual(await listProviders(db, me.userId), ['guest', 'google', 'kakao']);
     // 체크 제약이 kakao를 받는다 (마이그레이션 0014). 모르는 수단은 DB도 받지 않는다
     await assert.rejects(db.insert(userIdentities).values({ userId: me.userId, provider: 'line' as 'kakao', subject: 'x' }));

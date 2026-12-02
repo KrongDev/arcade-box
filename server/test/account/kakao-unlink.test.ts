@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { test } from 'node:test';
 import { devVerifier, kakaoUnlinkApi, MAX_UNLINK_ATTEMPTS, type KakaoUnlink } from '../../src/account/index.ts';
-import { kakaoUnlinks as kakaoUnlinksTable } from '../../src/account/schema.ts';
+import { kakaoUnlinks as kakaoUnlinksTable, userIdentities as userIdentitiesTable } from '../../src/account/schema.ts';
 import { setNumber } from '../../src/admin/index.ts';
 import { adminActions } from '../../src/admin/schema.ts';
 import { kakaoUnlinkForgetCommand, kakaoUnlinkRetryCommand, kakaoUnlinks } from '../../src/kakao.ts';
@@ -148,8 +148,10 @@ test('계정 삭제: 카카오가 이어진 사용자를 지우면 끊기를 그
   try {
     const fake = fakeUnlink(() => 'done');
     const { handler, unlinks } = await world(db, fake.unlink);
-    // 구글과 카카오를 둘 다 이은 사람: 카카오 끊기는 한 번 (Review Focus 3)
-    const both = await userWith(db, handler, [['google', 'google-sub-1'], ['kakao', '3141592653']]);
+    // 구글과 카카오를 둘 다 이은 사람: 카카오 끊기는 한 번 (Review Focus 3).
+    // 12-02부터 새로 둘 다 잇지는 않지만(409 already_linked) 그 전에 둘 다 이은 기록이 있을 수 있어 표에 바로 넣는다
+    const both = await userWith(db, handler, [['kakao', '3141592653']]);
+    await db.insert(userIdentitiesTable).values({ userId: both.userId, provider: 'google', subject: 'google-sub-1', createdAt: new Date(START), lastUsedAt: new Date(START) });
     const res = await call(handler, 'DELETE', '/v2/me', { token: both.token });
     assert.deepEqual([res.status, res.body], [200, { deleted: true }]);
     await unlinks.settled();

@@ -209,8 +209,11 @@ test('검토 1차: 공개 출시 날 애드몹 앱을 스토어와 잇고, 어�
 test('계정은 Google이나 카카오 가운데 하나만 잇는다 (운영자 결정 12-02): 방침·약관·서버 안내·설계가 "함께 이을 수 있다"고 하지 않는다', () => {
   for (const path of ['docs/privacy-policy.md', 'docs/terms.md', 'server/README.md', 'docs/superpowers/specs/2026-12-01-ads-kakao-design.md']) {
     const doc = read(path);
-    assert.doesNotMatch(doc, /함께 이을 수|둘 다 이을 수 있어요|둘 다 이을 수도|도 연결하기"처럼 남겨요/, path);
+    assert.doesNotMatch(doc, /함께 이을 수|둘 다 이을 수 있어요|둘 다 이을 수도|도 연결하기"처럼 남겨요|둘 다 받을 수|하나씩 받아요/, path);
   }
   assert.match(read('docs/privacy-policy.md'), /가운데 하나만 이어요/);
   assert.match(read('docs/terms.md'), /가운데 하나만 이어요/);
+  // 서버도 거절한다
+  assert.match(read('server/README.md'), /409 already_linked/);
+  assert.match(read('docs/superpowers/specs/2026-12-01-ads-kakao-design.md'), /사용자 결정 2026-12-02: 한 기록에 수단 하나/);
 });

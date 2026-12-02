@@ -35,7 +35,7 @@ async function googleToken(db: Db, userId: string, now: Date, sub: string): Prom
   return google.sign({ sub, nonce: await issueNonce(db, userId, now) });
 }
 
-test('연결: provider kakao로 손님 기록을 잇고 providers는 [guest, kakao], 구글도 이으면 [guest, google, kakao]', async () => {
+test('연결: provider kakao로 손님 기록을 잇고 providers는 [guest, kakao]. 한 기록에는 로그인 수단 하나만: 구글을 더 이으려 하면 409 already_linked (운영자 결정 12-02)', async () => {
   const { db, close } = await testDb();
   try {
     const now = new Date(START);
@@ -45,28 +45,34 @@ test('연결: provider kakao로 손님 기록을 잇고 providers는 [guest, kak
     assert.equal(await findUserByIdentity(db, 'kakao', '3141592653'), me.userId);
     assert.equal(await findUserByIdentity(db, 'google', '3141592653'), null, '수단마다 따로다');
 
-    // 같은 사용자에 구글도 잇는다 (수단마다 하나). 차례는 guest → google → kakao
-    const both = await linkIdentity(db, me.session, { provider: 'google', idToken: await googleToken(db, me.userId, now, 'google-sub-1') }, verify, now, summarize);
-    assert.deepEqual(both, { linked: true, providers: ['guest', 'google', 'kakao'] });
-    assert.deepEqual(await listProviders(db, me.userId), ['guest', 'google', 'kakao']);
+    // 다른 수단(구글)은 더 잇지 않는다
+    await assert.rejects(
+      linkIdentity(db, me.session, { provider: 'google', idToken: await googleToken(db, me.userId, now, 'google-sub-1') }, verify, now, summarize),
+      rule(409, 'already_linked'),
+    );
+    assert.deepEqual(await listProviders(db, me.userId), ['guest', 'kakao']);
+    assert.equal(await findUserByIdentity(db, 'google', 'google-sub-1'), null);
 
-    // 같은 카카오 계정을 다시 이으면 그대로 성공, 다른 카카오 계정은 409 already_linked
+    // 같은 카카오 계정을 다시 이으면 그대로 성공 (멱등), 다른 카카오 계정은 409 already_linked
     const again = await linkIdentity(db, me.session, { provider: 'kakao', idToken: await kakaoToken(db, me.userId, now, '3141592653') }, verify, now, summarize);
-    assert.deepEqual(again.providers, ['guest', 'google', 'kakao']);
+    assert.deepEqual(again.providers, ['guest', 'kakao']);
     await assert.rejects(
       linkIdentity(db, me.session, { provider: 'kakao', idToken: await kakaoToken(db, me.userId, now, '2718281828') }, verify, now, summarize),
       rule(409, 'already_linked'),
     );
 
-    // 반대 차례(구글 먼저)로 이어도 같은 목록이다
+    // 반대 차례(구글 먼저)도 같다: 카카오는 더 잇지 않는다
     const other = await loginGuest(db, now);
     await linkIdentity(db, other.session, { provider: 'google', idToken: await googleToken(db, other.userId, now, 'google-sub-2') }, verify, now, summarize);
-    const second = await linkIdentity(db, other.session, { provider: 'kakao', idToken: await kakaoToken(db, other.userId, now, '1618033988') }, verify, now, summarize);
-    assert.deepEqual(second.providers, ['guest', 'google', 'kakao']);
+    await assert.rejects(
+      linkIdentity(db, other.session, { provider: 'kakao', idToken: await kakaoToken(db, other.userId, now, '1618033988') }, verify, now, summarize),
+      rule(409, 'already_linked'),
+    );
+    assert.deepEqual(await listProviders(db, other.userId), ['guest', 'google']);
 
     // 저장하는 것은 회원번호(sub)뿐이다: 닉네임·이메일은 어디에도 없다
     const rows = await db.select({ provider: userIdentities.provider, subject: userIdentities.subject }).from(userIdentities);
-    assert.deepEqual(rows.filter((r) => r.provider === 'kakao').map((r) => r.subject).sort(), ['1618033988', '3141592653']);
+    assert.deepEqual(rows.filter((r) => r.provider === 'kakao').map((r) => r.subject).sort(), ['3141592653']);
   } finally {
     await close();
   }
@@ -137,14 +143,15 @@ test('연결: kakao_login_enabled 0이면 403 feature_off (구글은 그대로 �
       assert.match((off.body as { error: { message: string } }).error.message, /카카오/);
     }
     assert.deepEqual(await listProviders(db, me.userId), ['guest']);
-    // 구글은 스위치와 상관없다
-    assert.equal((await linkOver(handler, me.token, 'google', 'google-sub-1')).status, 200);
+    // 구글은 스위치와 상관없다 (다른 손님으로: 한 기록에는 수단 하나만)
+    const googleUser = await loginGuest(db, new Date(START));
+    assert.equal((await linkOver(handler, googleUser.token, 'google', 'google-sub-1')).status, 200);
 
     // 운영자가 켜면 카카오도 이어진다
     await db.transaction((tx) => setNumber(tx, 'kakao_login_enabled', 1));
     const on = await linkOver(handler, me.token, 'kakao', '3141592653');
     assert.equal(on.status, 200);
-    assert.deepEqual(on.body, { linked: true, providers: ['guest', 'google', 'kakao'] });
+    assert.deepEqual(on.body, { linked: true, providers: ['guest', 'kakao'] });
 
     // 다시 꺼도 이미 이은 사람은 그대로 쓰고(세션·로그아웃·삭제), 새로 잇는 것만 막힌다
     await db.transaction((tx) => setNumber(tx, 'kakao_login_enabled', 0));

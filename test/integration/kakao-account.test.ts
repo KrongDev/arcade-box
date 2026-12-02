@@ -93,7 +93,7 @@ test('왕복: 빈 새 폰에서 카카오로 들어가면 묻지 않고 그 계�
     assert.equal(walletStore.get().confirmed, 40);
   }));
 
-test('왕복: 한 계정에 구글과 카카오를 함께 잇고(providers guest·google·kakao), 로그아웃하면 두 부품 모두 로그아웃하고 새 손님이 된다', () =>
+test('왕복: 한 기록에는 로그인 수단 하나만 (운영자 결정 12-02): 구글을 이은 계정에 카카오를 더 이으면 서버가 409 already_linked로 거절하고, 로그아웃하면 쓸 수 있는 두 부품 모두 로그아웃하고 새 손님이 된다', () =>
   withWorld(async (w) => {
     await switchKakao(w, true);
     await w.session.ensure();
@@ -101,18 +101,19 @@ test('왕복: 한 계정에 구글과 카카오를 함께 잇고(providers guest
     await earn(w, w, 30);
     const deps = w.linkDeps('park');
     assert.deepEqual(await linkAccount(deps, 'google'), { kind: 'linked' });
-    assert.deepEqual(await linkAccount(deps, 'kakao'), { kind: 'linked' });
-    assert.deepEqual((await serverMe(w)).providers, ['guest', 'google', 'kakao']);
-    assert.deepEqual(accountStore.get().providers, ['guest', 'google', 'kakao']);
+    // 새 화면에는 버튼이 없지만 옛 묶음이 불러도 서버가 받지 않는다 (앱은 일반 오류 글)
+    assert.deepEqual(await linkAccount(deps, 'kakao'), { kind: 'error' });
+    assert.deepEqual((await serverMe(w)).providers, ['guest', 'google']);
+    assert.deepEqual(accountStore.get().providers, ['guest', 'google']);
 
-    // 다른 기기에서 카카오로 들어가도 같은 계정이다 (구글로 이은 기록과 하나)
+    // 다른 기기에서 구글로 들어가면 같은 계정이다
     const b = await w.newDevice();
     await b.session.ensure();
-    assert.deepEqual(await linkAccount(b.linkDeps('park'), 'kakao'), { kind: 'continued' });
+    assert.deepEqual(await linkAccount(b.linkDeps('park'), 'google'), { kind: 'continued' });
     assert.equal(b.session.userId(), accountId);
 
     assert.equal(await logout(b.linkDeps('park')), 'done');
-    assert.deepEqual(b.signOuts.sort(), ['google', 'kakao'], '이은 공급자 모두의 부품 로그아웃을 부른다');
+    assert.deepEqual(b.signOuts.sort(), ['google', 'kakao'], '쓸 수 있는 부품 모두의 로그아웃을 부른다');
     assert.notEqual(b.session.userId(), accountId, '새 손님이다');
     assert.equal(walletStore.get().confirmed, 0);
     assert.equal((await serverMe(w)).balance, 30, '계정의 잔액은 그대로다');
